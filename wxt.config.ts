@@ -9,7 +9,7 @@ export default defineConfig({
   }),
   manifest: {
     name: 'Riff',
-    description: 'Practice English by shadowing short riffs from YouTube',
+    description: 'Practice English by repeating short riffs from YouTube',
     permissions: ['storage', 'sidePanel'],
     host_permissions: ['https://www.youtube.com/*'],
     action: {
