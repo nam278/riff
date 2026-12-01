@@ -1,0 +1,691 @@
+/**
+ * YouTube caption parsing: URL/video id, track selection, srv3/json3 cue
+ * parsing, and sentence-ish segment merging. Pure TypeScript; no chrome.*.
+ *
+ * Design spec §6 and §12.1: prefer srv3, fall back to json3 with rolling-cue
+ * dedupe, `end = next cue start`, and never trust json3 `dDurationMs` as an
+ * end time.
+ */
+
+import type { Segment, TranscriptFailureReason } from './messages';
+
+export type {
+  Segment,
+  TranscriptFailureReason,
+  TranscriptFormat,
+  TranscriptResult,
+  TranscriptTrackKind,
+} from './messages';
+
+export const PARSER_VERSION = 1;
+
+const YOUTUBE_ORIGIN = 'https://www.youtube.com';
+const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+
+export type CaptionFormat = 'srv3' | 'json3';
+
+export type ParsedYouTubeUrl = {
+  videoId: string;
+  /** Start offset from `t`/`start` params, in milliseconds. */
+  startMs: number | null;
+};
+
+export type CaptionTrack = {
+  baseUrl: string;
+  languageCode: string;
+  kind?: string;
+  vssId?: string;
+  name?: {
+    simpleText?: string;
+    runs?: Array<{ text?: string }>;
+  };
+  isTranslatable?: boolean;
+};
+
+export type TrackSelection = {
+  track: CaptionTrack;
+  kind: 'manual' | 'asr';
+};
+
+export type PlayabilityStatus = {
+  status?: string;
+  reason?: string;
+};
+
+export type AvailabilityInput = {
+  isLive?: boolean;
+  trackCount?: number;
+  playabilityStatus?: PlayabilityStatus | null;
+};
+
+/**
+ * Parse the six supported YouTube URL shapes and their `t` offset.
+ * Supported: /watch?v=, youtu.be/, /shorts/, /embed/, /live/, and `t=1m30s`.
+ */
+export function parseYouTubeUrl(input: string): ParsedYouTubeUrl | null {
+  if (!input || typeof input !== 'string') {
+    return null;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return null;
+  }
+
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    return null;
+  }
+
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const isShortHost = host === 'youtu.be';
+  const isYouTubeHost =
+    host === 'youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'music.youtube.com' ||
+    host === 'youtube-nocookie.com';
+
+  if (!isShortHost && !isYouTubeHost) {
+    return null;
+  }
+
+  let videoId: string | null = null;
+
+  if (isShortHost) {
+    const [first] = url.pathname.split('/').filter(Boolean);
+    videoId = first ?? null;
+  } else if (url.pathname === '/watch') {
+    videoId = url.searchParams.get('v');
+  } else {
+    const match = url.pathname.match(/^\/(?:shorts|embed|live)\/([^/?#]+)/);
+    videoId = match?.[1] ?? null;
+  }
+
+  if (!videoId || !VIDEO_ID_PATTERN.test(videoId)) {
+    return null;
+  }
+
+  return {
+    videoId,
+    startMs: parseTimeParam(url.searchParams.get('t') ?? url.searchParams.get('start')),
+  };
+}
+
+function parseTimeParam(raw: string | null): number | null {
+  if (!raw) {
+    return null;
+  }
+
+  const value = raw.trim();
+  if (/^\d+$/.test(value)) {
+    return Number(value) * 1000;
+  }
+
+  const match = value.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/i);
+  if (!match || (!match[1] && !match[2] && !match[3])) {
+    return null;
+  }
+
+  const hours = Number(match[1] ?? 0);
+  const minutes = Number(match[2] ?? 0);
+  const seconds = Number(match[3] ?? 0);
+  return (hours * 3600 + minutes * 60 + seconds) * 1000;
+}
+
+/**
+ * Pick the best English caption track: human-made first, then ASR.
+ * `vssId` starting with `a.` is ASR even when `kind` is missing.
+ */
+export function selectEnglishTrack(
+  tracks: readonly CaptionTrack[] | null | undefined,
+): TrackSelection | null {
+  if (!tracks?.length) {
+    return null;
+  }
+
+  const english = tracks.filter(
+    (track) =>
+      typeof track.baseUrl === 'string' &&
+      track.baseUrl.length > 0 &&
+      typeof track.languageCode === 'string' &&
+      track.languageCode.toLowerCase().startsWith('en'),
+  );
+
+  const manual = english.find((track) => !isAsrTrack(track));
+  if (manual) {
+    return { track: manual, kind: 'manual' };
+  }
+
+  const asr = english.find(isAsrTrack) ?? english[0];
+  return asr ? { track: asr, kind: 'asr' } : null;
+}
+
+function isAsrTrack(track: CaptionTrack): boolean {
+  return track.kind === 'asr' || (track.vssId ?? '').startsWith('a.');
+}
+
+export function getTrackName(track: CaptionTrack): string {
+  return track.name?.simpleText ?? track.name?.runs?.[0]?.text ?? '';
+}
+
+/**
+ * Build a fetchable caption URL. `baseUrl` may be relative or HTML-escaped and
+ * may already carry `fmt`; `URLSearchParams.set` replaces it rather than
+ * appending a second `fmt` (which YouTube ignores, returning srv3 XML).
+ */
+export function buildCaptionUrl(baseUrl: string, format: CaptionFormat = 'srv3'): string | null {
+  if (!baseUrl || typeof baseUrl !== 'string') {
+    return null;
+  }
+
+  const decoded = decodeHtmlEntities(baseUrl).replace(/\\u0026/gi, '&').trim();
+  if (!decoded) {
+    return null;
+  }
+
+  const looksAbsolute = /^[a-z][a-z0-9+.-]*:/i.test(decoded);
+  if (!looksAbsolute && !decoded.startsWith('/')) {
+    return null;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(decoded, YOUTUBE_ORIGIN);
+  } catch {
+    return null;
+  }
+
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    return null;
+  }
+
+  url.searchParams.set('fmt', format);
+  return url.toString();
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
+export function decodeHtmlEntities(value: string): string {
+  return value.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, entity: string) => {
+    const lower = entity.toLowerCase();
+
+    if (lower.startsWith('#x')) {
+      return decodeCodePoint(Number.parseInt(lower.slice(2), 16), match);
+    }
+
+    if (lower.startsWith('#')) {
+      return decodeCodePoint(Number.parseInt(lower.slice(1), 10), match);
+    }
+
+    return NAMED_ENTITIES[lower] ?? match;
+  });
+}
+
+function decodeCodePoint(codePoint: number, fallback: string): string {
+  if (!Number.isFinite(codePoint) || codePoint < 0 || codePoint > 0x10ffff) {
+    return fallback;
+  }
+
+  try {
+    return String.fromCodePoint(codePoint);
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Map player-response failure states onto the transcript error taxonomy.
+ * Returns null when the response looks usable.
+ */
+export function classifyAvailability(input: AvailabilityInput): TranscriptFailureReason | null {
+  const status = input.playabilityStatus?.status?.toUpperCase();
+
+  if (input.isLive || status === 'LIVE_STREAM_OFFLINE') {
+    return 'live-unsupported';
+  }
+
+  if (status === 'LOGIN_REQUIRED') {
+    return 'login-required';
+  }
+
+  if (status === 'UNPLAYABLE' || status === 'ERROR') {
+    return 'blocked';
+  }
+
+  if (input.trackCount === 0) {
+    return 'no-captions';
+  }
+
+  return null;
+}
+
+/** A parsed caption cue before sentence merging. */
+export type CaptionCue = {
+  startMs: number;
+  endMs: number;
+  text: string;
+};
+
+export type ParsedTranscript =
+  | {
+      ok: true;
+      format: CaptionFormat;
+      cues: CaptionCue[];
+      segments: Segment[];
+    }
+  | {
+      ok: false;
+      reason: 'empty-track' | 'parse-failed';
+    };
+
+export function parseSrv3(body: string): CaptionCue[] {
+  if (!body) {
+    return [];
+  }
+
+  const rawCues: RawCue[] = [];
+  const paragraphPattern = /<p\b([^>]*)>([\s\S]*?)<\/p\s*>/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = paragraphPattern.exec(body)) !== null) {
+    const attributes = match[1] ?? '';
+    const inner = match[2] ?? '';
+    const startMs = readTimestamp(getAttribute(attributes, 't'));
+    if (startMs === null) {
+      continue;
+    }
+
+    const text = normalizeText(decodeHtmlEntities(readSrv3Text(inner)));
+    if (!text) {
+      continue; // includes empty <p a="1"> timing markers
+    }
+
+    rawCues.push({
+      startMs,
+      durationMs: readDuration(getAttribute(attributes, 'd')),
+      text,
+    });
+  }
+
+  rawCues.sort((a, b) => a.startMs - b.startMs);
+  return assignCueEnds(rawCues);
+}
+
+type Json3Segment = { utf8?: string };
+type Json3Event = {
+  tStartMs?: number;
+  dDurationMs?: number;
+  aAppend?: number | boolean;
+  segs?: Json3Segment[];
+};
+
+export function parseJson3(body: string): CaptionCue[] {
+  if (!body) {
+    return [];
+  }
+
+  const parsed = JSON.parse(body) as { events?: unknown };
+  if (!parsed || !Array.isArray(parsed.events)) {
+    return [];
+  }
+
+  const rawCues: RawCue[] = [];
+  let windowTokens: string[] = [];
+  let windowStartMs = 0;
+  let windowDurationMs = 0;
+
+  const rememberWindow = (tokens: string[], startMs: number, durationMs: number) => {
+    windowTokens = tokens;
+    windowStartMs = startMs;
+    windowDurationMs = durationMs;
+  };
+
+  for (const item of parsed.events) {
+    if (!item || typeof item !== 'object') {
+      continue;
+    }
+
+    const event = item as Json3Event;
+    if (event.aAppend) {
+      continue; // line-break / append markers carry no new words
+    }
+
+    if (!Array.isArray(event.segs)) {
+      continue;
+    }
+
+    const joined = event.segs
+      .map((segment) => (typeof segment?.utf8 === 'string' ? segment.utf8 : ''))
+      .join('');
+    const text = normalizeText(decodeHtmlEntities(joined.replace(/<[^>]*>/g, '')));
+    if (!text) {
+      continue;
+    }
+
+    const startMs = readTimestamp(event.tStartMs) ?? 0;
+    const durationMs = readDuration(event.dDurationMs);
+    const tokens = text.split(' ');
+    const windowOverlaps =
+      windowTokens.length > 0 &&
+      (windowDurationMs <= 0 || startMs < windowStartMs + windowDurationMs);
+
+    if (sameTokens(windowTokens, tokens)) {
+      rememberWindow(tokens, startMs, durationMs);
+      continue;
+    }
+
+    let emittedTokens = tokens;
+    if (windowOverlaps) {
+      const overlap = tokenOverlapLength(windowTokens, tokens);
+      if (overlap === tokens.length) {
+        // A shrinking window adds no new words; keep the wider window for
+        // the next overlap check instead of regressing it.
+        continue;
+      }
+      if (overlap > 0) {
+        emittedTokens = tokens.slice(overlap);
+      }
+    }
+
+    const emittedText = emittedTokens.join(' ');
+    const previous = rawCues[rawCues.length - 1];
+    if (previous && startMs <= previous.startMs) {
+      // Two windows can share a timestamp; keep one cue and append new words.
+      if (!previous.text.toLowerCase().endsWith(emittedText.toLowerCase())) {
+        previous.text = normalizeText(`${previous.text} ${emittedText}`);
+      }
+      previous.durationMs = durationMs;
+    } else {
+      rawCues.push({ startMs, durationMs, text: emittedText });
+    }
+
+    rememberWindow(tokens, startMs, durationMs);
+  }
+
+  return assignCueEnds(rawCues);
+}
+
+const GAP_SPLIT_MS = 700;
+const BUFFER_HARD_CHARS = 90;
+const BUFFER_SOFT_CHARS = 60;
+const TARGET_MAX_MS = 8000;
+const SEGMENT_MIN_MS = 2500;
+const SEGMENT_MAX_MS = 12_000;
+const SHORT_SEGMENT_MS = 1500;
+const COMMA_SOFT_DURATION_MS = 8000;
+const LONG_SPLIT_PAUSE_MS = 250;
+
+const SENTENCE_END_PATTERN = /[.?!…]+["'”’)\]]*\s*$/;
+const COMMA_END_PATTERN = /[,]["'”’)\]]*\s*$/;
+
+type DraftSegment = {
+  startMs: number;
+  endMs: number;
+  text: string;
+};
+
+/**
+ * Merge caption cues into riff-sized segments.
+ * Cut on gaps > 700ms, > 90 chars, sentence punctuation, or the 12s cap.
+ * Commas are only soft boundaries past 60 chars or 8s.
+ */
+export function mergeCuesIntoSegments(cues: readonly CaptionCue[]): Segment[] {
+  const sorted = [...cues]
+    .filter((cue) => cue.text.trim().length > 0)
+    .sort((a, b) => a.startMs - b.startMs);
+
+  const drafts: DraftSegment[] = [];
+  let current: DraftSegment | null = null;
+
+  for (const cue of sorted) {
+    const text = normalizeText(cue.text);
+    if (!text) {
+      continue;
+    }
+
+    const cueStart = Math.max(0, Math.round(cue.startMs));
+    const cueEnd = Math.max(cueStart, Math.round(cue.endMs));
+
+    if (!current) {
+      current = { startMs: cueStart, endMs: cueEnd, text };
+      if (shouldCloseSegment(current)) {
+        drafts.push(current);
+        current = null;
+      }
+      continue;
+    }
+
+    const gap = cueStart - current.endMs;
+    const currentDuration = current.endMs - current.startMs;
+    const combinedText = joinText(current.text, text);
+    const combinedDuration = Math.max(current.endMs, cueEnd) - current.startMs;
+
+    const mustSplitBefore =
+      gap > GAP_SPLIT_MS ||
+      combinedText.length > BUFFER_HARD_CHARS ||
+      (combinedDuration > SEGMENT_MAX_MS && currentDuration >= SEGMENT_MIN_MS) ||
+      (currentDuration >= TARGET_MAX_MS && gap > LONG_SPLIT_PAUSE_MS);
+
+    if (mustSplitBefore) {
+      drafts.push(current);
+      current = { startMs: cueStart, endMs: cueEnd, text };
+      continue;
+    }
+
+    current.endMs = Math.max(current.endMs, cueEnd);
+    current.text = combinedText;
+
+    if (shouldCloseSegment(current)) {
+      drafts.push(current);
+      current = null;
+    }
+  }
+
+  if (current) {
+    drafts.push(current);
+  }
+
+  const merged = mergeShortFragments(drafts);
+  return merged.map((segment) => ({
+    id: `seg_${segment.startMs}`,
+    startMs: segment.startMs,
+    endMs: segment.endMs,
+    text: normalizeText(segment.text),
+  }));
+}
+
+function mergeShortFragments(segments: readonly DraftSegment[]): DraftSegment[] {
+  const result: DraftSegment[] = [];
+
+  for (const segment of segments) {
+    const previous = result[result.length - 1];
+    const isShort = segment.endMs - segment.startMs < SHORT_SEGMENT_MS;
+    const canMerge =
+      previous &&
+      segment.startMs - previous.endMs <= GAP_SPLIT_MS &&
+      segment.endMs - previous.startMs <= SEGMENT_MAX_MS;
+
+    if (isShort && canMerge) {
+      previous.endMs = Math.max(previous.endMs, segment.endMs);
+      previous.text = joinText(previous.text, segment.text);
+      continue;
+    }
+
+    result.push({ ...segment });
+  }
+
+  // A short first segment has no previous; fold it into the next one.
+  const first = result[0];
+  const second = result[1];
+  if (
+    first &&
+    second &&
+    first.endMs - first.startMs < SHORT_SEGMENT_MS &&
+    second.startMs - first.endMs <= GAP_SPLIT_MS &&
+    second.endMs - first.startMs <= SEGMENT_MAX_MS
+  ) {
+    second.startMs = first.startMs;
+    second.text = joinText(first.text, second.text);
+    result.shift();
+  }
+
+  return result;
+}
+
+function shouldCloseSegment(segment: DraftSegment): boolean {
+  const duration = segment.endMs - segment.startMs;
+  if (duration < SEGMENT_MIN_MS) {
+    return false;
+  }
+
+  if (SENTENCE_END_PATTERN.test(segment.text)) {
+    return true;
+  }
+
+  return (
+    COMMA_END_PATTERN.test(segment.text) &&
+    (segment.text.length > BUFFER_SOFT_CHARS || duration > COMMA_SOFT_DURATION_MS)
+  );
+}
+
+function joinText(left: string, right: string): string {
+  if (!left) {
+    return right;
+  }
+  if (!right) {
+    return left;
+  }
+  return `${left} ${right}`;
+}
+
+export function parseTranscriptBody(body: string, format?: CaptionFormat): ParsedTranscript {
+  if (typeof body !== 'string' || body.trim().length === 0) {
+    return { ok: false, reason: 'empty-track' };
+  }
+
+  const detected = format ?? detectCaptionFormat(body);
+
+  let cues: CaptionCue[];
+  try {
+    if (detected === 'json3') {
+      const parsed = JSON.parse(body) as { events?: unknown } | null;
+      if (!parsed || !Array.isArray(parsed.events)) {
+        return { ok: false, reason: 'parse-failed' };
+      }
+      cues = parseJson3(body);
+    } else {
+      if (!/<(?:p|timedtext|body)\b/i.test(body)) {
+        return { ok: false, reason: 'parse-failed' };
+      }
+      cues = parseSrv3(body);
+    }
+  } catch {
+    return { ok: false, reason: 'parse-failed' };
+  }
+
+  if (cues.length === 0) {
+    return { ok: false, reason: 'empty-track' };
+  }
+
+  return {
+    ok: true,
+    format: detected,
+    cues,
+    segments: mergeCuesIntoSegments(cues),
+  };
+}
+
+type RawCue = {
+  startMs: number;
+  durationMs: number;
+  text: string;
+};
+
+function detectCaptionFormat(body: string): CaptionFormat {
+  return body.trimStart().startsWith('{') ? 'json3' : 'srv3';
+}
+
+function assignCueEnds(rawCues: readonly RawCue[]): CaptionCue[] {
+  return rawCues.map((cue, index) => {
+    const next = rawCues[index + 1];
+    // Non-final cues always end at the next cue's start. Only the final cue
+    // falls back to dDurationMs (or 1s when json3 omits it).
+    const fallbackEnd = cue.startMs + (cue.durationMs > 0 ? cue.durationMs : 1000);
+    const endMs = next ? next.startMs : fallbackEnd;
+
+    return {
+      startMs: cue.startMs,
+      endMs: endMs > cue.startMs ? endMs : fallbackEnd,
+      text: cue.text,
+    };
+  });
+}
+
+function readSrv3Text(inner: string): string {
+  return inner
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/(?:s|c|span)>/gi, ' ')
+    .replace(/<[^>]*>/g, '');
+}
+
+function getAttribute(attributes: string, name: string): string | null {
+  const pattern = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
+  const match = attributes.match(pattern);
+  if (!match) {
+    return null;
+  }
+  return match[1] ?? match[2] ?? '';
+}
+
+function normalizeText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function readTimestamp(value: string | number | undefined | null): number | null {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return null;
+  }
+  return Math.max(0, Math.round(numeric));
+}
+
+function readDuration(value: string | number | undefined | null): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return 0;
+  }
+  return Math.round(numeric);
+}
+
+function sameTokens(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((token, index) => token === b[index]);
+}
+
+/** Longest suffix of `previous` that equals a prefix of `current`. */
+function tokenOverlapLength(previous: readonly string[], current: readonly string[]): number {
+  const max = Math.min(previous.length, current.length);
+  for (let length = max; length > 0; length -= 1) {
+    let matches = true;
+    for (let index = 0; index < length; index += 1) {
+      if (previous[previous.length - length + index] !== current[index]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) {
+      return length;
+    }
+  }
+  return 0;
+}
