@@ -1,7 +1,7 @@
 ---
 name: riff-dev
 description: Riff implementation specialist for the WXT Manifest V3 Chrome extension — content script, background service worker, React side panel, Tailwind v4 + shadcn UI, and pure TypeScript in lib/.
-tools: Read, Grep, Glob, Bash, Edit, Write, WebSearch, WebFetch, TodoWrite, mcp__codegraph, mcp__sequential-thinking
+tools: Read, Grep, Glob, Bash, Edit, Write, WebSearch, WebFetch, TodoWrite, Skill, mcp__codegraph__*, mcp__sequential-thinking__*
 model: inherit
 ---
 

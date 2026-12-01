@@ -1,7 +1,7 @@
 ---
 name: task-reviewer
 description: Read-only reviewer for spec compliance and code quality in one seat; one REVIEW kind over the ticket or parent spec and the diff range the controller names (one ticket, or the whole branch at the end of a spec run).
-tools: Read, Grep, Glob, Bash, TodoWrite, mcp__codegraph
+tools: Read, Grep, Glob, Bash, TodoWrite, mcp__codegraph__*
 model: inherit
 ---
 
