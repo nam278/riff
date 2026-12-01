@@ -59,5 +59,30 @@ export const ASR_JSON3_LONG_DISPLAY_DURATION = `{
   ]
 }`;
 
+/** The same words genuinely repeat after a gap; non-overlapping windows must both survive. */
+export const ASR_JSON3_REPEATED_PHRASE = `{
+  "events": [
+    { "tStartMs": 0, "dDurationMs": 1000, "segs": [{ "utf8": "we go again" }] },
+    { "tStartMs": 10000, "dDurationMs": 1000, "segs": [{ "utf8": "we go again" }] }
+  ]
+}`;
+
+/** Repeated phrase with no dDurationMs: a missing display duration must not imply overlap. */
+export const ASR_JSON3_REPEATED_PHRASE_NO_DURATION = `{
+  "events": [
+    { "tStartMs": 0, "segs": [{ "utf8": "we go again" }] },
+    { "tStartMs": 10000, "segs": [{ "utf8": "we go again" }] }
+  ]
+}`;
+
+/** A shrinking window drops its tail then grows a new one; the prefix is not new text. */
+export const ASR_JSON3_PREFIX_SHRINK = `{
+  "events": [
+    { "tStartMs": 0, "dDurationMs": 3000, "segs": [{ "utf8": "alpha beta gamma" }] },
+    { "tStartMs": 1000, "dDurationMs": 3000, "segs": [{ "utf8": "alpha beta" }] },
+    { "tStartMs": 2000, "dDurationMs": 3000, "segs": [{ "utf8": "alpha beta delta" }] }
+  ]
+}`;
+
 export const EMPTY_SRV3 = `<?xml version="1.0" encoding="utf-8" ?>
 <timedtext format="3"><body></body></timedtext>`;

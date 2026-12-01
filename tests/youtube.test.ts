@@ -18,6 +18,9 @@ import {
 import {
   ASR_JSON3_LONG_DISPLAY_DURATION,
   ASR_JSON3_MISSING_DURATION,
+  ASR_JSON3_PREFIX_SHRINK,
+  ASR_JSON3_REPEATED_PHRASE,
+  ASR_JSON3_REPEATED_PHRASE_NO_DURATION,
   ASR_JSON3_ROLLING,
   ASR_SRV3,
   EMPTY_SRV3,
@@ -103,6 +106,27 @@ describe('selectEnglishTrack', () => {
     expect(selectEnglishTrack([])).toBeNull();
     expect(selectEnglishTrack(undefined)).toBeNull();
   });
+
+  it('treats an English track with no kind or vssId as manual', () => {
+    const bare = {
+      baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=en',
+      languageCode: 'en',
+    } satisfies CaptionTrack;
+    expect(selectEnglishTrack([bare])).toEqual({ track: bare, kind: 'manual' });
+  });
+
+  it('keeps list order among manual English tracks (no default signal on timedtext tracks)', () => {
+    const manualEnGb = {
+      ...manualEn,
+      baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=en-GB',
+      languageCode: 'en-GB',
+      vssId: '.en-GB',
+    } satisfies CaptionTrack;
+    expect(selectEnglishTrack([manualEnGb, manualEn])).toEqual({
+      track: manualEnGb,
+      kind: 'manual',
+    });
+  });
 });
 
 describe('getTrackName', () => {
@@ -125,6 +149,12 @@ describe('buildCaptionUrl', () => {
   it('resolves a relative baseUrl against youtube.com', () => {
     const url = buildCaptionUrl('/api/timedtext?v=abc&lang=en', 'srv3');
     expect(url).toBe('https://www.youtube.com/api/timedtext?v=abc&lang=en&fmt=srv3');
+  });
+
+  it('accepts a slashless relative baseUrl', () => {
+    expect(buildCaptionUrl('api/timedtext?v=abc&lang=en')).toBe(
+      'https://www.youtube.com/api/timedtext?v=abc&lang=en&fmt=srv3',
+    );
   });
 
   it('decodes escaped ampersands and keeps existing params', () => {
@@ -214,14 +244,14 @@ describe('parseJson3', () => {
       { startMs: 2000, endMs: 3000, text: 'how' },
       { startMs: 3000, endMs: 4500, text: 'are you' },
       { startMs: 4500, endMs: 6000, text: 'ready' },
-      { startMs: 6000, endMs: 8000, text: 'i am ready' },
+      { startMs: 6000, endMs: 7000, text: 'i am ready' },
     ]);
   });
 
-  it('uses the next start for every non-final cue, with dDurationMs only for the final cue', () => {
+  it('uses the next start for every non-final cue and a fixed fallback for the final cue', () => {
     expect(parseJson3(ASR_JSON3_LONG_DISPLAY_DURATION)).toEqual([
       { startMs: 0, endMs: 2000, text: 'first' },
-      { startMs: 2000, endMs: 11000, text: 'second' },
+      { startMs: 2000, endMs: 3000, text: 'second' },
     ]);
   });
 
@@ -232,6 +262,35 @@ describe('parseJson3', () => {
       { startMs: 3000, endMs: 4000, text: 'last cue' },
     ]);
   });
+
+  it('keeps an identical phrase repeated after a gap', () => {
+    expect(parseJson3(ASR_JSON3_REPEATED_PHRASE)).toEqual([
+      { startMs: 0, endMs: 10_000, text: 'we go again' },
+      { startMs: 10_000, endMs: 11_000, text: 'we go again' },
+    ]);
+  });
+
+  it('keeps an identical phrase repeated after a gap when dDurationMs is missing', () => {
+    expect(parseJson3(ASR_JSON3_REPEATED_PHRASE_NO_DURATION)).toEqual([
+      { startMs: 0, endMs: 10_000, text: 'we go again' },
+      { startMs: 10_000, endMs: 11_000, text: 'we go again' },
+    ]);
+  });
+
+  it('does not re-emit the prefix of a shrinking window', () => {
+    expect(parseJson3(ASR_JSON3_PREFIX_SHRINK)).toEqual([
+      { startMs: 0, endMs: 2000, text: 'alpha beta gamma' },
+      { startMs: 2000, endMs: 3000, text: 'delta' },
+    ]);
+  });
+
+  it.each(['', 'not json', '{"events":', '{"events":"nope"}', 'null'])(
+    'returns no cues instead of throwing for malformed input: %s',
+    (body) => {
+      expect(() => parseJson3(body)).not.toThrow();
+      expect(parseJson3(body)).toEqual([]);
+    },
+  );
 });
 
 describe('parseTranscriptBody', () => {
@@ -360,7 +419,7 @@ describe('mergeCuesIntoSegments', () => {
     ]);
   });
 
-  it('never emits a segment longer than 12s', () => {
+  it('splits multi-cue segments at the 12s cap and starts the next segment there', () => {
     const segments = mergeCuesIntoSegments([
       cue(0, 3000, 'one'),
       cue(3000, 6000, 'two'),
@@ -376,6 +435,93 @@ describe('mergeCuesIntoSegments', () => {
     for (const segment of segments) {
       expect(segment.endMs - segment.startMs).toBeLessThanOrEqual(12_000);
     }
+  });
+
+  it('splits before a cue that would push a segment past 12s even from a short start', () => {
+    const segments = mergeCuesIntoSegments([
+      cue(0, 2000, 'Short intro'),
+      cue(2000, 14_000, 'A long final stretch that would otherwise overrun the cap'),
+    ]);
+
+    expect(segments).toEqual([
+      { id: 'seg_0', startMs: 0, endMs: 2000, text: 'Short intro' },
+      {
+        id: 'seg_2000',
+        startMs: 2000,
+        endMs: 14_000,
+        text: 'A long final stretch that would otherwise overrun the cap',
+      },
+    ]);
+    for (const segment of segments) {
+      expect(segment.endMs - segment.startMs).toBeLessThanOrEqual(12_000);
+    }
+  });
+
+  it('keeps a single cue longer than 12s whole instead of cutting mid-word', () => {
+    // Documented exception: the 12s cap splits between cues, never inside one.
+    const segments = mergeCuesIntoSegments([
+      cue(0, 14_000, 'A single unbroken cue runs the whole time'),
+    ]);
+
+    expect(segments).toEqual([
+      { id: 'seg_0', startMs: 0, endMs: 14_000, text: 'A single unbroken cue runs the whole time' },
+    ]);
+  });
+
+  it('leaves a cue shorter than 2.5s short when a real gap bounds it', () => {
+    // Documented exception: closing on a gap can yield a segment below the
+    // 2.5s minimum; padding would overlap the next segment or add silence.
+    expect(
+      mergeCuesIntoSegments([cue(0, 2000, 'Short.'), cue(3000, 6000, 'Next part')]),
+    ).toEqual([
+      { id: 'seg_0', startMs: 0, endMs: 2000, text: 'Short.' },
+      { id: 'seg_3000', startMs: 3000, endMs: 6000, text: 'Next part' },
+    ]);
+  });
+
+  it('closes a gap-split segment that already ends a sentence', () => {
+    expect(
+      mergeCuesIntoSegments([
+        cue(0, 3000, 'First thought without a stop'),
+        cue(4000, 7000, 'Ready.'),
+        cue(7000, 9000, 'Next part'),
+      ]),
+    ).toEqual([
+      { id: 'seg_0', startMs: 0, endMs: 3000, text: 'First thought without a stop' },
+      { id: 'seg_4000', startMs: 4000, endMs: 7000, text: 'Ready.' },
+      { id: 'seg_7000', startMs: 7000, endMs: 9000, text: 'Next part' },
+    ]);
+  });
+
+  it('closes a buffer-split segment that already ends a sentence', () => {
+    const first = 'This first cue is long enough to nearly fill the hard buffer but not end a sentence';
+    expect(`${first} All done.`.length).toBeGreaterThan(90);
+
+    expect(
+      mergeCuesIntoSegments([
+        cue(0, 4000, first),
+        cue(4000, 7000, 'All done.'),
+        cue(7000, 9000, 'Next part'),
+      ]),
+    ).toEqual([
+      { id: 'seg_0', startMs: 0, endMs: 4000, text: first },
+      { id: 'seg_4000', startMs: 4000, endMs: 7000, text: 'All done.' },
+      { id: 'seg_7000', startMs: 7000, endMs: 9000, text: 'Next part' },
+    ]);
+  });
+
+  it('closes a 12s-split segment that already ends a sentence', () => {
+    expect(
+      mergeCuesIntoSegments([
+        cue(0, 6000, 'First part without punctuation'),
+        cue(6000, 13_000, 'Second part.'),
+        cue(13_000, 15_000, 'Next part'),
+      ]),
+    ).toEqual([
+      { id: 'seg_0', startMs: 0, endMs: 6000, text: 'First part without punctuation' },
+      { id: 'seg_6000', startMs: 6000, endMs: 13_000, text: 'Second part.' },
+      { id: 'seg_13000', startMs: 13_000, endMs: 15_000, text: 'Next part' },
+    ]);
   });
 
   it('merges a fragment shorter than 1.5s into its neighbor', () => {

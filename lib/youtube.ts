@@ -17,7 +17,7 @@ export type {
   TranscriptTrackKind,
 } from './messages';
 
-export const PARSER_VERSION = 1;
+export const PARSER_VERSION = 2;
 
 const YOUTUBE_ORIGIN = 'https://www.youtube.com';
 const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
@@ -154,10 +154,15 @@ export function selectEnglishTrack(
 
   const manual = english.find((track) => !isAsrTrack(track));
   if (manual) {
+    // The timedtext track shape carries no default-track signal, so a manual
+    // `en`/`en-US`/`en-GB` track is chosen in player order. A default flag can
+    // be layered in by the transport work in #5.
     return { track: manual, kind: 'manual' };
   }
 
-  const asr = english.find(isAsrTrack) ?? english[0];
+  // No manual track means every remaining English track is ASR; keep player
+  // order rather than searching for an ASR marker that must already be there.
+  const asr = english[0];
   return asr ? { track: asr, kind: 'asr' } : null;
 }
 
@@ -170,9 +175,10 @@ export function getTrackName(track: CaptionTrack): string {
 }
 
 /**
- * Build a fetchable caption URL. `baseUrl` may be relative or HTML-escaped and
- * may already carry `fmt`; `URLSearchParams.set` replaces it rather than
- * appending a second `fmt` (which YouTube ignores, returning srv3 XML).
+ * Build a fetchable caption URL. `baseUrl` may be absolute, root-relative, or
+ * slashless-relative (resolved against youtube.com), and may be HTML-escaped or
+ * already carry `fmt`; `URLSearchParams.set` replaces it rather than appending a
+ * second `fmt` (which YouTube ignores, returning srv3 XML).
  */
 export function buildCaptionUrl(baseUrl: string, format: CaptionFormat = 'srv3'): string | null {
   if (!baseUrl || typeof baseUrl !== 'string') {
@@ -185,8 +191,13 @@ export function buildCaptionUrl(baseUrl: string, format: CaptionFormat = 'srv3')
   }
 
   const looksAbsolute = /^[a-z][a-z0-9+.-]*:/i.test(decoded);
-  if (!looksAbsolute && !decoded.startsWith('/')) {
-    return null;
+  if (!looksAbsolute) {
+    // Allow slashless relative paths (`api/timedtext?...`), but reject broken
+    // refs such as `://bad`, which `new URL` would silently turn into a path.
+    const firstSegment = decoded.split(/[/?#]/, 1)[0] ?? '';
+    if (firstSegment.includes(':')) {
+      return null;
+    }
   }
 
   let url: URL;
@@ -316,7 +327,7 @@ export function parseSrv3(body: string): CaptionCue[] {
   }
 
   rawCues.sort((a, b) => a.startMs - b.startMs);
-  return assignCueEnds(rawCues);
+  return assignCueEnds(rawCues, 'cue-duration');
 }
 
 type Json3Segment = { utf8?: string };
@@ -327,26 +338,37 @@ type Json3Event = {
   segs?: Json3Segment[];
 };
 
+/** Near-start gap used as the display window when json3 omits `dDurationMs`. */
+const JSON3_ASSUMED_WINDOW_MS = 1000;
+
+/**
+ * Parse a json3 caption body into cues.
+ *
+ * Best-effort and never throws: malformed JSON or a body without an `events`
+ * array yields `[]`. `dDurationMs` is display time, so it is only used to tell
+ * whether two rolling windows were on screen together — never as a cue end.
+ * Dedupe happens only when those windows actually overlap; an identical phrase
+ * after a gap is real speech and is kept.
+ */
 export function parseJson3(body: string): CaptionCue[] {
   if (!body) {
     return [];
   }
 
-  const parsed = JSON.parse(body) as { events?: unknown };
+  let parsed: { events?: unknown } | null;
+  try {
+    parsed = JSON.parse(body) as { events?: unknown } | null;
+  } catch {
+    return [];
+  }
+
   if (!parsed || !Array.isArray(parsed.events)) {
     return [];
   }
 
   const rawCues: RawCue[] = [];
   let windowTokens: string[] = [];
-  let windowStartMs = 0;
-  let windowDurationMs = 0;
-
-  const rememberWindow = (tokens: string[], startMs: number, durationMs: number) => {
-    windowTokens = tokens;
-    windowStartMs = startMs;
-    windowDurationMs = durationMs;
-  };
+  let windowEndMs = 0;
 
   for (const item of parsed.events) {
     if (!item || typeof item !== 'object') {
@@ -372,24 +394,29 @@ export function parseJson3(body: string): CaptionCue[] {
 
     const startMs = readTimestamp(event.tStartMs) ?? 0;
     const durationMs = readDuration(event.dDurationMs);
+    // Without a display duration, assume only a short near-start window; a
+    // missing duration must never imply that a later repeat overlaps.
+    const eventEndMs = startMs + (durationMs > 0 ? durationMs : JSON3_ASSUMED_WINDOW_MS);
+    const windowsOverlap = windowTokens.length > 0 && startMs < windowEndMs;
     const tokens = text.split(' ');
-    const windowOverlaps =
-      windowTokens.length > 0 &&
-      (windowDurationMs <= 0 || startMs < windowStartMs + windowDurationMs);
 
-    if (sameTokens(windowTokens, tokens)) {
-      rememberWindow(tokens, startMs, durationMs);
+    if (windowsOverlap && containsTokenRun(windowTokens, tokens)) {
+      // A shrunk or repeated window adds no new words. Keep the wider token run
+      // for the next comparison, but extend its display end so a later redisplay
+      // still counts as overlapping.
+      windowEndMs = Math.max(windowEndMs, eventEndMs);
       continue;
     }
 
     let emittedTokens = tokens;
-    if (windowOverlaps) {
-      const overlap = tokenOverlapLength(windowTokens, tokens);
-      if (overlap === tokens.length) {
-        // A shrinking window adds no new words; keep the wider window for
-        // the next overlap check instead of regressing it.
-        continue;
-      }
+    if (windowsOverlap) {
+      // Rolling windows can advance (shared suffix→prefix) or keep their head
+      // while the tail is corrected (shared prefix); take the larger overlap so
+      // neither a shrink nor a same-start correction re-emits known words.
+      const overlap = Math.max(
+        tokenOverlapLength(windowTokens, tokens),
+        tokenLeadingOverlapLength(windowTokens, tokens),
+      );
       if (overlap > 0) {
         emittedTokens = tokens.slice(overlap);
       }
@@ -407,10 +434,11 @@ export function parseJson3(body: string): CaptionCue[] {
       rawCues.push({ startMs, durationMs, text: emittedText });
     }
 
-    rememberWindow(tokens, startMs, durationMs);
+    windowTokens = tokens;
+    windowEndMs = eventEndMs;
   }
 
-  return assignCueEnds(rawCues);
+  return assignCueEnds(rawCues, 'fixed-fallback');
 }
 
 const GAP_SPLIT_MS = 700;
@@ -434,8 +462,13 @@ type DraftSegment = {
 
 /**
  * Merge caption cues into riff-sized segments.
- * Cut on gaps > 700ms, > 90 chars, sentence punctuation, or the 12s cap.
- * Commas are only soft boundaries past 60 chars or 8s.
+ *
+ * Cut on gaps > 700ms, > 90 chars, sentence punctuation, or when adding a cue
+ * would pass the 12s cap. Commas are only soft boundaries past 60 chars or 8s.
+ *
+ * Two documented edge exceptions: a single cue longer than 12s is kept whole
+ * (splitting would cut mid-word), and a cue bounded by a real gap can yield a
+ * segment below the 2.5s minimum (padding would overlap the next segment).
  */
 export function mergeCuesIntoSegments(cues: readonly CaptionCue[]): Segment[] {
   const sorted = [...cues]
@@ -471,12 +504,19 @@ export function mergeCuesIntoSegments(cues: readonly CaptionCue[]): Segment[] {
     const mustSplitBefore =
       gap > GAP_SPLIT_MS ||
       combinedText.length > BUFFER_HARD_CHARS ||
-      (combinedDuration > SEGMENT_MAX_MS && currentDuration >= SEGMENT_MIN_MS) ||
+      combinedDuration > SEGMENT_MAX_MS ||
       (currentDuration >= TARGET_MAX_MS && gap > LONG_SPLIT_PAUSE_MS);
 
     if (mustSplitBefore) {
       drafts.push(current);
       current = { startMs: cueStart, endMs: cueEnd, text };
+      // The split-created segment can itself end a sentence (e.g. a gap split
+      // before a punctuated cue); close it now instead of merging the next cue
+      // into it.
+      if (shouldCloseSegment(current)) {
+        drafts.push(current);
+        current = null;
+      }
       continue;
     }
 
@@ -613,17 +653,28 @@ function detectCaptionFormat(body: string): CaptionFormat {
   return body.trimStart().startsWith('{') ? 'json3' : 'srv3';
 }
 
-function assignCueEnds(rawCues: readonly RawCue[]): CaptionCue[] {
+const FINAL_CUE_FALLBACK_MS = 1000;
+
+/**
+ * Every non-final cue ends at the next cue's start. For the final cue, srv3 may
+ * use `t+d` (the ticket allows it there); json3 must not, because
+ * `dDurationMs` is display time — it gets a fixed fallback instead.
+ */
+function assignCueEnds(
+  rawCues: readonly RawCue[],
+  finalCueEnd: 'cue-duration' | 'fixed-fallback',
+): CaptionCue[] {
   return rawCues.map((cue, index) => {
     const next = rawCues[index + 1];
-    // Non-final cues always end at the next cue's start. Only the final cue
-    // falls back to dDurationMs (or 1s when json3 omits it).
-    const fallbackEnd = cue.startMs + (cue.durationMs > 0 ? cue.durationMs : 1000);
-    const endMs = next ? next.startMs : fallbackEnd;
+    const fallbackEnd =
+      finalCueEnd === 'cue-duration' && cue.durationMs > 0
+        ? cue.startMs + cue.durationMs
+        : cue.startMs + FINAL_CUE_FALLBACK_MS;
+    const endMs = next && next.startMs > cue.startMs ? next.startMs : fallbackEnd;
 
     return {
       startMs: cue.startMs,
-      endMs: endMs > cue.startMs ? endMs : fallbackEnd,
+      endMs,
       text: cue.text,
     };
   });
@@ -668,8 +719,41 @@ function readDuration(value: string | number | undefined | null): number {
   return Math.round(numeric);
 }
 
-function sameTokens(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((token, index) => token === b[index]);
+/** True when `needle` appears as a contiguous run inside `haystack`. */
+function containsTokenRun(haystack: readonly string[], needle: readonly string[]): boolean {
+  if (needle.length === 0) {
+    return true;
+  }
+
+  const lastStart = haystack.length - needle.length;
+  if (lastStart < 0) {
+    return false;
+  }
+
+  for (let start = 0; start <= lastStart; start += 1) {
+    let matches = true;
+    for (let offset = 0; offset < needle.length; offset += 1) {
+      if (haystack[start + offset] !== needle[offset]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/** Longest prefix shared by `previous` and `current`. */
+function tokenLeadingOverlapLength(previous: readonly string[], current: readonly string[]): number {
+  const max = Math.min(previous.length, current.length);
+  let length = 0;
+  while (length < max && previous[length] === current[length]) {
+    length += 1;
+  }
+  return length;
 }
 
 /** Longest suffix of `previous` that equals a prefix of `current`. */
