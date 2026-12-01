@@ -4,7 +4,7 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-- **`docs/superpowers/specs/2026-12-01-riff-design.md`** — the approved design truth for v1: terminology, architecture, message contract, loop semantics, storage shape, and non-goals.
+- **`docs/product-truth/projects/riff/design-spec.md`** — the approved design truth for v1: terminology, architecture, message contract, loop semantics, storage shape, and non-goals.
 - **`GLOSSARY.md`** at the repo root, if it exists.
 - **`docs/adr/`** — read ADRs that touch the area you're about to work in.
 
@@ -16,11 +16,13 @@ Single-context repo:
 
 ```
 /
-├── GLOSSARY.md
 ├── docs/
-│   ├── adr/
+│   ├── adr/                                         ← when decisions are recorded
 │   ├── agents/
-│   └── superpowers/specs/2026-12-01-riff-design.md   ← frozen design truth
+│   └── product-truth/
+│       ├── glossary.md
+│       ├── projects/riff/design-spec.md             ← design truth
+│       └── flows/shadowing-loop.md
 └── lib/
 ```
 

@@ -20,7 +20,7 @@ Repository root: the checkout supplied in the dispatch (`cwd`). Riff is one repo
 - `components/` — side-panel components; `components/ui/` holds shadcn copy-ins
 - `tests/` — Vitest
 
-Read `AGENTS.md` and `docs/superpowers/specs/2026-12-01-riff-design.md` before coding. The spec is frozen; implement it, don't redesign it.
+Read `AGENTS.md` and `docs/product-truth/projects/riff/design-spec.md` before coding. The spec is frozen; implement it, don't redesign it.
 
 ## Ticket intake
 
@@ -61,16 +61,16 @@ Read `AGENTS.md` and `docs/superpowers/specs/2026-12-01-riff-design.md` before c
 Ticket gate (default while implementing):
 
 ```bash
-npm run compile
-npx vitest run tests/<focused>.test.ts
+pnpm run compile
+pnpm exec vitest run tests/<focused>.test.ts
 ```
 
 Full lane (when the dispatch names it, or before a PR):
 
 ```bash
-npm run compile
-npm test
-npm run build
+pnpm run compile
+pnpm test
+pnpm run build
 ```
 
 The production build must land in `.output/chrome-mv3/`. If a command cannot run yet because the scaffold is incomplete, report that as `BLOCKED` with the exact error instead of inventing results.

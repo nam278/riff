@@ -33,7 +33,7 @@ Return the report in your reply, not in a file (this seat has no write tool). Be
 - `Declined to judge` — every behavior considered but set aside, with the reason; None if empty. The controller rules on these; do not silently drop them.
 - `Verdict` — **Ready to merge? Yes | No | With fixes**, with technical reasoning, residual risks and testing gaps.
 
-**Riff-specific checks.** The design spec is `docs/superpowers/specs/2026-12-01-riff-design.md`; `AGENTS.md` holds the repo standards. Pay particular attention to the hard rules when the diff touches them: `lib/` purity (no `chrome.*` except `storage.ts`), content-script selectors, `requestAnimationFrame` loop termination, service-worker statelessness, transcript fallback, recording bleed, and side-panel layout.
+**Riff-specific checks.** The design spec is `docs/product-truth/projects/riff/design-spec.md`; `AGENTS.md` holds the repo standards. Pay particular attention to the hard rules when the diff touches them: `lib/` purity (no `chrome.*` except `storage.ts`), content-script selectors, `requestAnimationFrame` loop termination, service-worker statelessness, transcript fallback, recording bleed, and side-panel layout.
 
 **One axis.** When the dispatch names a single axis (`Spec only` or `Standards only`; the controller runs the other axis in a parallel seat), report only that axis's section, its `Issues`, `Declined to judge` and the `Verdict`; do not judge the other axis.
 

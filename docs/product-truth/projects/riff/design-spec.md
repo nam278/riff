@@ -1,7 +1,14 @@
+---
+title: Riff Design Spec v1
+status: current
+last_updated: 2026-12-01
+document_type: reference
+---
+
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Trạng thái:** Chờ duyệt
+**Trạng thái:** Đã duyệt (2026-12-01)
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
 > Một *riff* là đơn vị học: một đoạn 5–15 giây lấy từ video YouTube. Shadowing là kỹ thuật drill đầu tiên; sau này thêm dictation, ngữ điệu, cụm từ — tất cả vẫn drill trên riff.
@@ -212,6 +219,7 @@ Ghi theo kiểu read-modify-write, debounce 500ms để không nghẽo storage k
 ```
 riff/
 ├── wxt.config.ts
+├── components.json              # shadcn config (Base UI, style base-nova)
 ├── manifest  (sinh tự động bởi WXT)
 ├── entrypoints/
 │   ├── background.ts            # message router + fetch transcript
@@ -219,19 +227,23 @@ riff/
 │   └── sidepanel/
 │       ├── index.html
 │       ├── main.tsx
-│       └── App.tsx
+│       ├── App.tsx
+│       └── style.css            # Tailwind v4 + comic theme tokens
 ├── lib/
 │   ├── messages.ts              # hợp đồng message, không import Chrome API
 │   ├── youtube.ts               # parse URL, fetch + parse transcript, merge segments
 │   ├── loop.ts                  # state machine thuần
 │   ├── storage.ts               # wrapper chrome.storage.local
-│   └── format.ts                # mm:ss, truncate
+│   ├── format.ts                # mm:ss, truncate
+│   └── utils.ts                 # re-export cn (helper UI, ngoại lệ của lib/)
 ├── components/
+│   ├── ui/                      # shadcn copy-ins (Base UI)
 │   ├── VideoHeader.tsx
 │   ├── SegmentList.tsx
 │   ├── LoopBar.tsx              # A/B, số lần lặp, tốc độ
 │   ├── Recorder.tsx
 │   └── EmptyState.tsx
+├── docs/                        # product truth, research, agent docs
 └── tests/
     ├── youtube.test.ts
     └── loop.test.ts
@@ -241,14 +253,15 @@ riff/
 
 ## 11. Tech stack
 
-- **WXT** — framework cho extension, sinh manifest, HMR, hỗ trợ side panel.
+- **WXT 0.21** — framework cho extension, sinh manifest, HMR, hỗ trợ side panel.
 - **React 18 + TypeScript**
-- **Tailwind CSS v4** — cấu hình CSS-first, design token bằng `@theme`.
-- **shadcn/ui** — component copy vào repo qua CLI, không phải dependency runtime.
+- **Tailwind CSS v4** — cấu hình CSS-first, design token bằng `@theme`; plugin `@tailwindcss/vite`.
+- **shadcn/ui (Base UI, style `base-nova`)** — component copy vào repo qua CLI, không phải dependency runtime. Theme comic: giấy ấm, viền mực, hard offset shadow; font Bangers + Nunito đóng gói local.
 - **Vitest** cho unit test `lib/`
+- **pnpm** là package manager.
 - Không state library ở v1: `useState` + một custom hook `useDrill` là đủ.
 
-**Rủi ro chưa kiểm chứng:** `shadcn init` đi tìm dấu hiệu framework (Vite/Next) trong project. WXT cũng chạy trên Vite nhưng cấu trúc `entrypoints/` khác Vite chuẩn. Phải spike trước khi viết plan — nếu CLI không nhận, dùng shadcn theo kiểu copy component thủ công, vẫn giữ nguyên component code.
+**Đã kiểm chứng (spike 2026-12-01):** `shadcn init` **không** nhận WXT (`We could not detect a supported framework`). Cách dùng: tạo `components.json` thủ công + CSS variables + `lib/utils.ts`, sau đó `pnpm dlx shadcn@latest add <component>` chạy bình thường. Bẫy alias: `.wxt/tsconfig.json` map `@/*` tới `../*`; phải override `baseUrl`/`paths` trong `tsconfig.json` gốc, nếu không CLI ghi component ra ngoài repo. Chi tiết: [`docs/research/spikes/2026-12-01-wxt-tailwind-shadcn.md`](../../../research/spikes/2026-12-01-wxt-tailwind-shadcn.md).
 
 ## 12. Testing
 
@@ -292,4 +305,4 @@ riff/
 - [ ] Click một câu → phát đúng đoạn đó, lặp đúng số lần đã đặt, dừng đúng chỗ.
 - [ ] Ghi âm → nghe lại được, không lẫn tiếng video ở chế độ mặc định.
 - [ ] Đóng panel, mở lại → câu đang tập vẫn còn.
-- [ ] `npm test` xanh toàn bộ.
+- [ ] `pnpm test` xanh toàn bộ.

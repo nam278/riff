@@ -9,13 +9,15 @@ Riff turns any YouTube video with English captions into a drill: caption → sen
 | Layer | Stack | Role |
 |---|---|---|
 | Extension shell | WXT 0.21 · Manifest V3 · TypeScript | Side panel, content script, background service worker, manifest generation |
-| UI | React 18 · Tailwind CSS v4 · shadcn/ui (copy-in) | Side panel only, single column, ~400px |
+| UI | React 18 · Tailwind CSS v4 · shadcn/ui (Base UI, copy-in) | Side panel only, single column, ~400px |
 | Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop state machine, storage types |
 | Storage | `chrome.storage.local` | Videos, segments, loop marks, attempt stats. No cloud. |
 
-**Design truth:** `docs/superpowers/specs/2026-12-01-riff-design.md` — approved and frozen. Do not re-brainstorm or edit it. New decisions go into a new issue/spec or an ADR.
+**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved. Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
 
-**Status:** spec approved; infrastructure + spike only. Product code starts in `lib/`.
+For product truth maintenance, use the `maintain-product-truth-skill`.
+
+**Status:** spec approved; infrastructure + spike done. Product code starts in `lib/`.
 
 ## Workflow — MANDATORY
 
@@ -76,7 +78,7 @@ Rules:
 
 ### Hard rules
 
-1. **`lib/` never imports `chrome.*`** except `lib/storage.ts`. Pure TS, Vitest without Chrome. Playback portability depends on this.
+1. **`lib/` never imports `chrome.*`** except `lib/storage.ts`; `lib/utils.ts` is the only UI helper (`cn`) allowed there. Pure TS otherwise, Vitest without Chrome. Playback portability depends on this.
 2. **Depend only on `document.querySelector('video')` and `#movie_player`** on YouTube. Never bind to class names.
 3. **Loop with `requestAnimationFrame`**, pause at `currentTime >= end - 0.03`, then seek to `start`. Never use `playerVars.end` or `timeupdate`.
 4. **No long-lived state in the service worker.** State lives in `chrome.storage.local` and the side panel.
@@ -103,12 +105,13 @@ riff/
 ## Commands
 
 ```bash
-npm install            # first time
-npm run dev            # WXT dev (Chrome, HMR)
-npm run compile        # tsc --noEmit — ticket-gate typecheck
-npm test               # Vitest, full lane
-npx vitest run tests/youtube.test.ts   # focused ticket-gate test
-npm run build          # production build → .output/chrome-mv3
+pnpm install           # first time
+pnpm dev               # WXT dev (Chrome, HMR)
+pnpm run compile       # tsc --noEmit — ticket-gate typecheck
+pnpm test              # Vitest, full lane
+pnpm exec vitest run tests/youtube.test.ts   # focused ticket-gate test
+pnpm run build         # production build → .output/chrome-mv3
+pnpm dlx shadcn@latest add <component>       # add a shadcn (Base UI) component
 ```
 
 Load `.output/chrome-mv3` via `chrome://extensions` → Developer mode → Load unpacked. Requires Chrome/Edge 114+ (side panel API).
@@ -125,4 +128,4 @@ Five canonical labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-f
 
 ### Domain docs
 
-Single-context: the approved design spec is the domain truth; `GLOSSARY.md` and `docs/adr/` appear lazily when terms or decisions are settled. See [`docs/agents/domain.md`](docs/agents/domain.md).
+Single-context: product truth lives in `docs/product-truth/` (overview, glossary, project, roadmap, design spec, flow); `docs/adr/` appears lazily when a decision needs a home. See [`docs/agents/domain.md`](docs/agents/domain.md).

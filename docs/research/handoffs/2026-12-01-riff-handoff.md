@@ -1,5 +1,7 @@
 # Handoff — Riff
 
+> **Lịch sử.** File này là bản bàn giao của phiên 2026-12-01, viết trước khi chuyển sang workflow Matt Pocock. Đọc `AGENTS.md` và `docs/README.md` để biết trạng thái hiện tại. Giữ file để truy nguyên.
+
 **Ngày:** 2026-12-01
 **Repo:** https://github.com/nam278/riff (public, branch `main`)
 **Trạng thái:** setup + spec xong. **Chưa có một dòng code sản phẩm nào.**
@@ -10,9 +12,10 @@
 
 Theo thứ tự:
 
-1. **File này** — trạng thái và việc tiếp theo.
-2. **`docs/superpowers/specs/2026-12-01-riff-design.md`** — spec đầy đủ, đã chốt. Là nguồn sự thật duy nhất về thiết kế.
-3. **`.agents/skills/`** — 21 skill. Workflow bắt buộc: `brainstorming` → `writing-plans` → `executing-plans` (hoặc `subagent-driven-development`).
+1. **`AGENTS.md`** — workflow hiện tại (Matt Pocock skills).
+2. **`docs/README.md`** — bản đồ tài liệu.
+3. **`docs/product-truth/projects/riff/design-spec.md`** — spec đầy đủ, đã chốt. Là nguồn sự thật duy nhất về thiết kế.
+4. **`.agents/skills/`** — Matt Pocock skills (`mattpocock/skills`).
 
 Brainstorm và chốt spec đã xong. **Đừng làm lại bước brainstorming.**
 
@@ -54,7 +57,7 @@ Chỉ có hạ tầng tài liệu và skill:
 
 - Git repo, 6 commit, branch `main`, đã push lên GitHub.
 - `README.md` — mô tả ngắn + lệnh dev/build/test (các lệnh này **chưa chạy được** vì chưa có `package.json`).
-- `docs/superpowers/specs/2026-12-01-riff-design.md` — spec 14 mục, đã self-review, không có placeholder.
+- `docs/product-truth/projects/riff/design-spec.md` — spec 14 mục, đã self-review, không có placeholder.
 - `.gitignore` — `node_modules/`, `.output/`, `.wxt/`, `dist/`.
 - 21 skill trong `.agents/skills/`, có `skills-lock.json` pin commit cho từng cái.
 - `.claude/skills/` — 21 symlink tương đối trỏ `../../.agents/skills/<name>`.
@@ -105,7 +108,7 @@ npm run build
 
 **Nếu thất bại:** không sao, đổi cách. shadcn là copy-paste theo thiết kế — có thể copy trực tiếp file component từ registry vào `components/ui/`, tự viết `lib/utils.ts` (`cn` = `clsx` + `tailwind-merge`), và tự khai báo CSS variables trong `@theme`. Ghi lại cách nào đã dùng vào spec mục 11 trước khi viết plan.
 
-**Sau khi spike xong:** dùng skill `writing-plans` viết `docs/superpowers/plans/2026-12-01-riff-v1.md`, chia task theo spec. Plan phải có code thật cho `lib/youtube.ts`, `lib/loop.ts`, `entrypoints/content.ts`, `entrypoints/background.ts` — đó là 4 chỗ khó nhất.
+**Sau khi spike xong:** ghi kết quả vào `docs/research/spikes/` và cập nhật `design-spec.md` nếu quyết định đổi. Dùng `/to-tickets` để chia spec thành ticket, rồi `/implement` từng ticket. Bốn chỗ khó nhất cần code thật: `lib/youtube.ts`, `lib/loop.ts`, `entrypoints/content.ts`, `entrypoints/background.ts`.
 
 ---
 
@@ -154,4 +157,4 @@ Chưa cần trả lời ngay, nhưng sẽ phải chốt khi làm UI:
 
 ## 9. Một câu tóm tắt
 
-> Spec đã chốt và đã push. Việc còn lại là spike WXT + Tailwind v4 + shadcn để xác nhận `shadcn init` nhận project, rồi viết plan bằng skill `writing-plans` và bắt đầu code từ `lib/`.
+> Spec đã chốt và đã push. Việc còn lại là spike WXT + Tailwind v4 + shadcn để xác nhận `shadcn init` nhận project, rồi chia ticket và bắt đầu code từ `lib/`.

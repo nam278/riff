@@ -14,8 +14,8 @@ V1 làm shadowing. Các kỹ thuật khác (dictation, ngữ điệu, cụm từ
 ## Dev
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Sau đó load extension unpacked từ `.output/chrome-mv3-dev`.
@@ -23,7 +23,7 @@ Sau đó load extension unpacked từ `.output/chrome-mv3-dev`.
 ## Build
 
 ```bash
-npm run build
+pnpm build
 ```
 
 Load từ `.output/chrome-mv3`.
@@ -31,10 +31,13 @@ Load từ `.output/chrome-mv3`.
 ## Test
 
 ```bash
-npm test
+pnpm test
+pnpm run compile
 ```
 
 ## Tài liệu
 
-- Handoff (trạng thái + việc tiếp theo): `docs/HANDOFF.md`
-- Design: `docs/superpowers/specs/2026-12-01-riff-design.md`
+- Bắt đầu ở `docs/README.md` — bản đồ tài liệu.
+- Design spec: `docs/product-truth/projects/riff/design-spec.md`.
+- Workflow và gate cho agent: `AGENTS.md`.
+- Handoff cũ (lịch sử): `docs/research/handoffs/2026-12-01-riff-handoff.md`.

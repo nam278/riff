@@ -34,4 +34,4 @@ Read it as in **Read an issue** above.
 
 ## The approved design spec
 
-`docs/superpowers/specs/2026-12-01-riff-design.md` predates the tracker and is frozen. `to-tickets` may read it as the source spec; new specs go to GitHub Issues.
+`docs/product-truth/projects/riff/design-spec.md` predates the tracker and is frozen. `to-tickets` may read it as the source spec; new specs go to GitHub Issues.
