@@ -1,0 +1,792 @@
+/**
+ * Local persistence over `chrome.storage.local` (design spec §9).
+ *
+ * Keys stay split so a progress write never rewrites the transcript:
+ *   video:<videoId>    -> VideoRecord
+ *   progress:<videoId> -> Progress
+ *   index              -> Index
+ *
+ * This is the only `lib/` module allowed to touch `chrome.*`, and even here
+ * the dependency is injected as a `StorageAreaLike`. Logic is exercised by
+ * Vitest with an in-memory fake; `getRiffStorage()` binds the real area only
+ * when `chrome.storage.local` exists.
+ *
+ * Persisted values are validated with zod at the boundary. Invalid data is
+ * treated as missing and the broken key is dropped instead of surfacing an
+ * exception into the side panel. Writes from the panel go through
+ * `enqueue`/`flush`; the caller owns the 500ms progress debounce and the
+ * `pagehide`/`visibilitychange` flush. This module contains no timers.
+ */
+
+import { z } from 'zod';
+
+import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
+
+export type RiffStatus = 'new' | 'again' | 'good';
+
+export type RiffState = {
+  status: RiffStatus;
+  repeats: number;
+  attempts: number;
+  goodCount: number;
+  lastAt: number;
+};
+
+export type LoopMark = {
+  id: string;
+  startMs: number;
+  endMs: number;
+  label?: string;
+};
+
+export type Progress = {
+  activeSegmentId: string | null;
+  loopMarks: LoopMark[];
+  riffState: Record<string, RiffState>;
+  lastOpenedAt: number;
+};
+
+export type TranscriptRecord = {
+  segments: Segment[];
+  track: TranscriptTrackKind;
+  format: TranscriptFormat;
+  lang: string;
+  fetchedAt: number;
+  parserVersion: number;
+};
+
+export type VideoRecord = {
+  videoId: string;
+  title: string;
+  channel: string;
+  durationMs: number;
+  thumbnailUrl: string;
+  transcript: TranscriptRecord;
+};
+
+export type GapMode = 'short' | 'normal' | 'long';
+export type UiLang = 'vi' | 'en';
+
+export type Settings = {
+  defaultRepeats: number;
+  defaultRate: number;
+  gapMode: GapMode;
+  uiLang: UiLang;
+};
+
+export type Index = {
+  version: 1;
+  videoIds: string[];
+  settings: Settings;
+};
+
+export const INDEX_KEY = 'index';
+export const INDEX_VERSION = 1;
+
+export const DEFAULT_SETTINGS: Settings = {
+  defaultRepeats: 3,
+  defaultRate: 1,
+  gapMode: 'normal',
+  uiLang: 'vi',
+};
+
+export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const MAX_VIDEOS = 50;
+export const MAX_VIDEO_BYTES = 5 * 1024 * 1024;
+
+const VIDEO_KEY_PREFIX = 'video:';
+const PROGRESS_KEY_PREFIX = 'progress:';
+const YOUTUBE_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+const STORAGE_KEY_PATTERN = /^(?:index|video:.+|progress:.+)$/;
+
+export function videoKey(videoId: string): string {
+  return `${VIDEO_KEY_PREFIX}${videoId}`;
+}
+
+export function progressKey(videoId: string): string {
+  return `${PROGRESS_KEY_PREFIX}${videoId}`;
+}
+
+/** `Segment.id` is derived from the start time, so a re-fetch keeps it. */
+export function segmentId(startMs: number): string {
+  return `seg_${startMs}`;
+}
+
+export function createDefaultIndex(): Index {
+  return {
+    version: INDEX_VERSION,
+    videoIds: [],
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}
+
+export class StorageValidationError extends Error {
+  constructor(message = 'invalid riff storage payload') {
+    super(message);
+    this.name = 'StorageValidationError';
+  }
+}
+
+export class StorageQuotaError extends Error {
+  constructor(message = 'chrome.storage.local quota exceeded') {
+    super(message);
+    this.name = 'StorageQuotaError';
+  }
+}
+
+const nonNegativeInt = z.number().int().nonnegative();
+const epochMs = nonNegativeInt;
+const videoIdSchema = z.string().regex(YOUTUBE_VIDEO_ID);
+const segmentIdSchema = z.string().regex(/^seg_(0|[1-9]\d*)$/);
+
+const segmentSchema = z
+  .object({
+    id: segmentIdSchema,
+    startMs: nonNegativeInt,
+    endMs: nonNegativeInt,
+    text: z.string(),
+  })
+  .strict()
+  .superRefine((segment, ctx) => {
+    if (segment.id !== segmentId(segment.startMs)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['id'],
+        message: 'segment id must be seg_<startMs>',
+      });
+    }
+    if (segment.endMs <= segment.startMs) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endMs'],
+        message: 'endMs must be after startMs',
+      });
+    }
+  });
+
+const transcriptSchema = z
+  .object({
+    segments: z.array(segmentSchema),
+    track: z.enum(['manual', 'asr']),
+    format: z.enum(['srv3', 'json3']),
+    lang: z.string().min(1),
+    fetchedAt: epochMs,
+    parserVersion: nonNegativeInt,
+  })
+  .strict();
+
+const riffStateSchema = z
+  .object({
+    status: z.enum(['new', 'again', 'good']),
+    repeats: nonNegativeInt,
+    attempts: nonNegativeInt,
+    goodCount: nonNegativeInt,
+    lastAt: epochMs,
+  })
+  .strict();
+
+const loopMarkSchema = z
+  .object({
+    id: z.string().min(1),
+    startMs: nonNegativeInt,
+    endMs: nonNegativeInt,
+    label: z.string().optional(),
+  })
+  .strict()
+  .refine((mark) => mark.endMs > mark.startMs, {
+    path: ['endMs'],
+    message: 'endMs must be after startMs',
+  });
+
+const progressSchema = z
+  .object({
+    activeSegmentId: z.string().min(1).nullable(),
+    loopMarks: z.array(loopMarkSchema),
+    riffState: z.record(z.string(), riffStateSchema),
+    lastOpenedAt: epochMs,
+  })
+  .strict();
+
+const settingsSchema = z
+  .object({
+    defaultRepeats: z.number().int().min(1),
+    defaultRate: z.number().positive().finite(),
+    gapMode: z.enum(['short', 'normal', 'long']),
+    uiLang: z.enum(['vi', 'en']),
+  })
+  .strict();
+
+const videoRecordSchema = z
+  .object({
+    videoId: videoIdSchema,
+    title: z.string(),
+    channel: z.string(),
+    durationMs: nonNegativeInt,
+    thumbnailUrl: z.string(),
+    transcript: transcriptSchema,
+  })
+  .strict();
+
+const indexSchema = z
+  .object({
+    version: z.literal(INDEX_VERSION),
+    videoIds: z.array(videoIdSchema),
+    settings: settingsSchema,
+  })
+  .strict()
+  .refine((index) => new Set(index.videoIds).size === index.videoIds.length, {
+    path: ['videoIds'],
+    message: 'videoIds must be unique',
+  });
+
+/**
+ * The subset of `chrome.storage.StorageArea` used by Riff. Keeping it
+ * structural lets tests pass an in-memory fake with no chrome globals.
+ */
+export type StorageAreaLike = {
+  get(keys?: string | string[] | null): Promise<Record<string, unknown>>;
+  set(items: Record<string, unknown>): Promise<void>;
+  remove(keys: string | string[]): Promise<void>;
+  getBytesInUse?(keys?: string | string[] | null): Promise<number>;
+  setAccessLevel?(options: { accessLevel: 'TRUSTED_CONTEXTS' }): Promise<void>;
+  QUOTA_BYTES?: number;
+};
+
+export type RiffStorageOptions = {
+  /** Injected clock for cache freshness checks. */
+  now?: () => number;
+  limits?: {
+    maxVideos?: number;
+    maxVideoBytes?: number;
+  };
+};
+
+export type RiffStorage = {
+  getIndex(): Promise<Index>;
+  saveIndex(index: Index): Promise<void>;
+  getVideo(videoId: string): Promise<VideoRecord | null>;
+  putVideo(video: VideoRecord): Promise<void>;
+  removeVideo(videoId: string): Promise<void>;
+  getProgress(videoId: string): Promise<Progress | null>;
+  /** Stage a write; `flush()` applies the queued values in order. */
+  enqueue(key: string, value: unknown): void;
+  /** Apply queued writes, serialized behind any in-flight write. */
+  flush(): Promise<void>;
+  getBytesInUse(): Promise<number>;
+  /** Transcript freshness using the injected clock. */
+  isFresh(video: Pick<VideoRecord, 'transcript'>, parserVersion: number): boolean;
+};
+
+/**
+ * A transcript is reusable only when the merge/parser version matches and it
+ * was fetched within the last seven days. Future timestamps are treated as
+ * stale rather than trusted.
+ */
+export function isTranscriptFresh(
+  record: Pick<VideoRecord, 'transcript'>,
+  now: number,
+  parserVersion: number,
+): boolean {
+  const { fetchedAt, parserVersion: storedVersion } = record.transcript;
+  if (storedVersion !== parserVersion || fetchedAt > now) {
+    return false;
+  }
+  return now - fetchedAt < TRANSCRIPT_TTL_MS;
+}
+
+function byteSize(key: string, value: unknown): number {
+  const json = JSON.stringify(value);
+  return key.length + (json === undefined ? 0 : json.length);
+}
+
+function isQuotaError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /QUOTA_BYTES|quota/i.test(message);
+}
+
+function salvageSettings(raw: unknown): Settings {
+  if (raw !== null && typeof raw === 'object' && 'settings' in raw) {
+    const parsed = settingsSchema.safeParse((raw as Record<string, unknown>).settings);
+    if (parsed.success) {
+      return parsed.data;
+    }
+  }
+  return { ...DEFAULT_SETTINGS };
+}
+
+export function createRiffStorage(
+  area: StorageAreaLike,
+  options: RiffStorageOptions = {},
+): RiffStorage {
+  const now = options.now ?? Date.now;
+  const maxVideos = options.limits?.maxVideos ?? MAX_VIDEOS;
+  const maxVideoBytes = options.limits?.maxVideoBytes ?? MAX_VIDEO_BYTES;
+
+  let configured: Promise<void> | null = null;
+  let writeChain: Promise<void> = Promise.resolve();
+  const queued = new Map<string, unknown>();
+
+  function ensureConfigured(): Promise<void> {
+    if (configured === null) {
+      configured = (async () => {
+        if (typeof area.setAccessLevel !== 'function') {
+          return;
+        }
+        try {
+          await area.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+        } catch {
+          // Older builds or a managed policy may reject the access level.
+          // Storage still works; keep the failure out of the panel.
+        }
+      })();
+    }
+    return configured;
+  }
+
+  function serialize<T>(task: () => Promise<T>): Promise<T> {
+    const run = writeChain.then(task, task);
+    writeChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  async function readValue(key: string): Promise<unknown> {
+    const items = await area.get(key);
+    return items[key];
+  }
+
+  async function readAll(): Promise<Record<string, unknown> | null> {
+    try {
+      return await area.get(null);
+    } catch {
+      return null;
+    }
+  }
+
+  async function readLastOpened(videoIds: string[]): Promise<Map<string, number>> {
+    const opened = new Map<string, number>();
+    if (videoIds.length === 0) {
+      return opened;
+    }
+
+    let items: Record<string, unknown> = {};
+    try {
+      items = await area.get(videoIds.map(progressKey));
+    } catch {
+      items = {};
+    }
+
+    for (const videoId of videoIds) {
+      const parsed = progressSchema.safeParse(items[progressKey(videoId)]);
+      opened.set(videoId, parsed.success ? parsed.data.lastOpenedAt : 0);
+    }
+    return opened;
+  }
+
+  async function measureKeysBytes(keys: string[]): Promise<number> {
+    if (keys.length === 0) {
+      return 0;
+    }
+
+    if (typeof area.getBytesInUse === 'function') {
+      try {
+        return await area.getBytesInUse(keys);
+      } catch {
+        // Fall through to the JSON estimate.
+      }
+    }
+
+    let items: Record<string, unknown> = {};
+    try {
+      items = await area.get(keys);
+    } catch {
+      items = {};
+    }
+    return keys.reduce((total, key) => total + byteSize(key, items[key]), 0);
+  }
+
+  function oldestFirst(videoIds: string[], opened: Map<string, number>): string[] {
+    return [...videoIds].sort(
+      (left, right) => (opened.get(left) ?? 0) - (opened.get(right) ?? 0),
+    );
+  }
+
+  async function dropVideoIfInvalid(videoId: string, key: string): Promise<void> {
+    await serialize(async () => {
+      let raw: unknown;
+      try {
+        raw = await readValue(key);
+      } catch {
+        return;
+      }
+      const parsed = videoRecordSchema.safeParse(raw);
+      if (parsed.success && parsed.data.videoId === videoId) {
+        return;
+      }
+      try {
+        await area.remove(key);
+      } catch {
+        // Treat as missing; the next read retries the cleanup.
+      }
+    });
+  }
+
+  async function dropProgressIfInvalid(key: string): Promise<void> {
+    await serialize(async () => {
+      let raw: unknown;
+      try {
+        raw = await readValue(key);
+      } catch {
+        return;
+      }
+      if (progressSchema.safeParse(raw).success) {
+        return;
+      }
+      try {
+        await area.remove(key);
+      } catch {
+        // Treat as missing; the next read retries the cleanup.
+      }
+    });
+  }
+
+  function parseQueuedValue(key: string, value: unknown): { ok: true; value: unknown } | { ok: false } {
+    if (key === INDEX_KEY) {
+      const parsed = indexSchema.safeParse(value);
+      return parsed.success ? { ok: true, value: parsed.data } : { ok: false };
+    }
+    if (key.startsWith(VIDEO_KEY_PREFIX)) {
+      const parsed = videoRecordSchema.safeParse(value);
+      if (!parsed.success || videoKey(parsed.data.videoId) !== key) {
+        return { ok: false };
+      }
+      return { ok: true, value: parsed.data };
+    }
+    if (key.startsWith(PROGRESS_KEY_PREFIX)) {
+      const parsed = progressSchema.safeParse(value);
+      return parsed.success ? { ok: true, value: parsed.data } : { ok: false };
+    }
+    return { ok: false };
+  }
+
+  async function rebuildIndex(
+    raw: unknown,
+  ): Promise<{ index: Index; canPersist: boolean }> {
+    const rebuilt: Index = {
+      version: INDEX_VERSION,
+      videoIds: [],
+      settings: salvageSettings(raw),
+    };
+
+    const all = await readAll();
+    if (all === null) {
+      return { index: rebuilt, canPersist: false };
+    }
+
+    const lastOpened = new Map<string, number>();
+
+    for (const [key, value] of Object.entries(all)) {
+      if (key.startsWith(VIDEO_KEY_PREFIX)) {
+        const videoId = key.slice(VIDEO_KEY_PREFIX.length);
+        if (!videoIdSchema.safeParse(videoId).success) {
+          continue;
+        }
+        if (!videoRecordSchema.safeParse(value).success) {
+          continue;
+        }
+        rebuilt.videoIds.push(videoId);
+      } else if (key.startsWith(PROGRESS_KEY_PREFIX)) {
+        const videoId = key.slice(PROGRESS_KEY_PREFIX.length);
+        const parsed = progressSchema.safeParse(value);
+        if (parsed.success) {
+          lastOpened.set(videoId, parsed.data.lastOpenedAt);
+        }
+      }
+    }
+
+    rebuilt.videoIds.sort(
+      (left, right) => (lastOpened.get(right) ?? 0) - (lastOpened.get(left) ?? 0),
+    );
+    return { index: rebuilt, canPersist: true };
+  }
+
+  async function loadIndex(): Promise<Index> {
+    let raw: unknown;
+    let readFailed = false;
+    try {
+      raw = await readValue(INDEX_KEY);
+    } catch {
+      readFailed = true;
+    }
+
+    const parsed = indexSchema.safeParse(raw);
+    if (parsed.success) {
+      return parsed.data;
+    }
+
+    const rebuilt = await rebuildIndex(raw);
+    // Never persist a rebuild over an index we could not read, or when the
+    // scan failed: a transient API error must not orphan saved videos behind
+    // a fresh, valid-looking empty index.
+    if (rebuilt.canPersist && !readFailed) {
+      try {
+        await area.set({ [INDEX_KEY]: rebuilt.index });
+      } catch {
+        // Keep serving the rebuilt index in memory; the next read retries.
+      }
+    }
+    return rebuilt.index;
+  }
+
+  async function getIndex(): Promise<Index> {
+    await ensureConfigured();
+    return serialize(loadIndex);
+  }
+
+  async function saveIndex(index: Index): Promise<void> {
+    await ensureConfigured();
+    const parsed = indexSchema.safeParse(index);
+    if (!parsed.success) {
+      throw new StorageValidationError('invalid index');
+    }
+    await serialize(() => area.set({ [INDEX_KEY]: parsed.data }));
+  }
+
+  async function getVideo(videoId: string): Promise<VideoRecord | null> {
+    await ensureConfigured();
+    const key = videoKey(videoId);
+
+    let raw: unknown;
+    try {
+      raw = await readValue(key);
+    } catch {
+      return null;
+    }
+
+    const parsed = videoRecordSchema.safeParse(raw);
+    if (parsed.success && parsed.data.videoId === videoId) {
+      return parsed.data;
+    }
+    if (raw !== undefined) {
+      await dropVideoIfInvalid(videoId, key);
+    }
+    return null;
+  }
+
+  async function putVideo(video: VideoRecord): Promise<void> {
+    await ensureConfigured();
+    const parsed = videoRecordSchema.safeParse(video);
+    if (!parsed.success) {
+      throw new StorageValidationError('invalid video record');
+    }
+    const value: VideoRecord = parsed.data;
+    const incomingBytes = byteSize(videoKey(value.videoId), value);
+
+    if (incomingBytes > maxVideoBytes) {
+      throw new StorageQuotaError('video exceeds the local video byte cap');
+    }
+    if (maxVideos < 1) {
+      throw new StorageQuotaError('the video cap must allow at least one video');
+    }
+
+    await serialize(async () => {
+      const index = await loadIndex();
+      let videoIds = [...index.videoIds];
+      const others = videoIds.filter((id) => id !== value.videoId);
+      const opened = await readLastOpened(others);
+      const candidates = oldestFirst(others, opened);
+
+      let projectedCount = others.length + 1;
+      let otherBytes = await measureKeysBytes(others.map(videoKey));
+
+      while (
+        candidates.length > 0 &&
+        (projectedCount > maxVideos || otherBytes + incomingBytes > maxVideoBytes)
+      ) {
+        const victim = candidates.shift();
+        if (victim === undefined) {
+          break;
+        }
+        await area.remove([videoKey(victim), progressKey(victim)]);
+        videoIds = videoIds.filter((id) => id !== victim);
+        projectedCount -= 1;
+        otherBytes = await measureKeysBytes(
+          videoIds.filter((id) => id !== value.videoId).map(videoKey),
+        );
+      }
+
+      if (projectedCount > maxVideos || otherBytes + incomingBytes > maxVideoBytes) {
+        throw new StorageQuotaError('video does not fit the local storage caps');
+      }
+
+      if (!videoIds.includes(value.videoId)) {
+        videoIds = [...videoIds, value.videoId];
+      }
+      let nextIndex: Index = { ...index, version: INDEX_VERSION, videoIds };
+
+      for (;;) {
+        try {
+          await area.set({ [videoKey(value.videoId)]: value, [INDEX_KEY]: nextIndex });
+          return;
+        } catch (error) {
+          if (!isQuotaError(error)) {
+            throw error;
+          }
+
+          // Our byte estimate can disagree with Chrome's JSON accounting.
+          // Evict the next-oldest video (never the one being written) and
+          // retry until the write fits or nothing is left to evict.
+          const remaining = nextIndex.videoIds.filter((id) => id !== value.videoId);
+          if (remaining.length === 0) {
+            try {
+              await area.set({ [INDEX_KEY]: nextIndex });
+            } catch {
+              // The index is still stale, but the video write already failed.
+            }
+            throw new StorageQuotaError('chrome.storage.local quota exceeded');
+          }
+          const remainingOpened = await readLastOpened(remaining);
+          const victim = oldestFirst(remaining, remainingOpened)[0];
+          if (victim === undefined) {
+            throw new StorageQuotaError('chrome.storage.local quota exceeded');
+          }
+          await area.remove([videoKey(victim), progressKey(victim)]);
+          nextIndex = {
+            ...nextIndex,
+            videoIds: nextIndex.videoIds.filter((id) => id !== victim),
+          };
+        }
+      }
+    });
+  }
+
+  async function removeVideo(videoId: string): Promise<void> {
+    await ensureConfigured();
+
+    await serialize(async () => {
+      await area.remove([videoKey(videoId), progressKey(videoId)]);
+      const index = await loadIndex();
+      if (!index.videoIds.includes(videoId)) {
+        return;
+      }
+      await area.set({
+        [INDEX_KEY]: {
+          ...index,
+          videoIds: index.videoIds.filter((id) => id !== videoId),
+        },
+      });
+    });
+  }
+
+  async function getProgress(videoId: string): Promise<Progress | null> {
+    await ensureConfigured();
+    const key = progressKey(videoId);
+
+    let raw: unknown;
+    try {
+      raw = await readValue(key);
+    } catch {
+      return null;
+    }
+
+    const parsed = progressSchema.safeParse(raw);
+    if (parsed.success) {
+      return parsed.data;
+    }
+    if (raw !== undefined) {
+      await dropProgressIfInvalid(key);
+    }
+    return null;
+  }
+
+  function enqueue(key: string, value: unknown): void {
+    if (!STORAGE_KEY_PATTERN.test(key)) {
+      throw new StorageValidationError(`unsupported storage key: ${key}`);
+    }
+    queued.set(key, value);
+  }
+
+  async function flush(): Promise<void> {
+    await ensureConfigured();
+    if (queued.size === 0) {
+      return writeChain;
+    }
+
+    const batch = new Map(queued);
+    queued.clear();
+
+    return serialize(async () => {
+      const items: Record<string, unknown> = {};
+      for (const [key, value] of batch) {
+        const parsed = parseQueuedValue(key, value);
+        if (parsed.ok) {
+          items[key] = parsed.value;
+        }
+      }
+      if (Object.keys(items).length > 0) {
+        await area.set(items);
+      }
+    });
+  }
+
+  async function getBytesInUse(): Promise<number> {
+    await ensureConfigured();
+    if (typeof area.getBytesInUse === 'function') {
+      try {
+        return await area.getBytesInUse(null);
+      } catch {
+        // Fall through to the JSON estimate below.
+      }
+    }
+    const all = await readAll();
+    if (all === null) {
+      return 0;
+    }
+    return Object.entries(all).reduce(
+      (total, [key, value]) => total + byteSize(key, value),
+      0,
+    );
+  }
+
+  function isFresh(video: Pick<VideoRecord, 'transcript'>, parserVersion: number): boolean {
+    return isTranscriptFresh(video, now(), parserVersion);
+  }
+
+  return {
+    getIndex,
+    saveIndex,
+    getVideo,
+    putVideo,
+    removeVideo,
+    getProgress,
+    enqueue,
+    flush,
+    getBytesInUse,
+    isFresh,
+  };
+}
+
+let defaultStorage: RiffStorage | null = null;
+
+/**
+ * Default adapter bound to `chrome.storage.local`. Only call this inside the
+ * extension; tests inject a fake area through `createRiffStorage`.
+ */
+export function getRiffStorage(): RiffStorage {
+  if (defaultStorage !== null) {
+    return defaultStorage;
+  }
+  const chromeApi = (
+    globalThis as {
+      chrome?: { storage?: { local?: StorageAreaLike } };
+    }
+  ).chrome;
+  const area = chromeApi?.storage?.local;
+  if (!area) {
+    throw new Error('chrome.storage.local is unavailable');
+  }
+  defaultStorage = createRiffStorage(area);
+  return defaultStorage;
+}
