@@ -62,7 +62,7 @@ Extension Manifest V3, bốn context chính và một trang phụ:
 | Context | Trách nhiệm | Không được làm |
 |---|---|---|
 | **Content script — isolated** (chạy trên `youtube.com`) | Tìm `#movie_player video`, đọc `currentTime`, ra lệnh play/pause/seek/rate, chạy loop, phát hiện đổi video/ads/tab ẩn | Không chứa UI, không chứa logic drill |
-| **Content script — MAIN world** (`youtube-main.ts`) | Đọc `ytInitialPlayerResponse`, `#movie_player.getAudioTrack()`, gửi track list qua `window.postMessage` | Không dùng `chrome.*`; không `eval`/`new Function` |
+| **Content script — MAIN world** (`youtube-main.content.ts`) | Đọc `ytInitialPlayerResponse`, `#movie_player.getAudioTrack()`, gửi track list qua `window.postMessage` | Không dùng `chrome.*`; không `eval`/`new Function` |
 | **Background service worker** | Message router, resolve tab, fallback fetch transcript, không giữ state | Không giữ state lâu dài (SW bị kill bất kỳ lúc nào) |
 | **Side panel** (React app) | Toàn bộ UI: danh sách riff, loop, ghi âm, review, lưu trữ | Không gọi thẳng `document` của trang YouTube |
 | **Mic permission page** (`mic-permission.html`) | Xin quyền micro một lần từ extension origin | Không chứa drill UI |
@@ -150,6 +150,7 @@ export type TranscriptResult =
       durationMs: number;
       thumbnailUrl: string;
       track: 'manual' | 'asr';
+      lang: string;
       format: 'srv3' | 'json3';
       segments: Segment[];
       parserVersion: number;
@@ -168,7 +169,7 @@ export type TranscriptResult =
 
 export type LoopEvent =
   | { type: 'LOOP_PHASE'; phase: 'playing' | 'gap' | 'done'; repeatIndex: number; repeats: number }
-  | { type: 'LOOP_STOPPED'; reason: 'user' | 'ended' | 'video-changed' | 'hidden' | 'ad' }
+  | { type: 'LOOP_STOPPED'; reason: 'user' | 'ended' | 'video-changed' | 'hidden' | 'ad' | 'autoplay-blocked' }
   | { type: 'VIDEO_CHANGED'; videoId: string | null };
 ```
 
@@ -370,7 +371,8 @@ riff/
 ├── entrypoints/
 │   ├── background.ts            # message router + tab resolution + fallback fetch
 │   ├── content.ts               # video controller + loop + SPA/ads/visibility
-│   ├── youtube-main.ts          # MAIN world: player response + getAudioTrack
+│   ├── content/transcript.ts    # runtime caption fetch + srv3 parse
+│   ├── youtube-main.content.ts  # MAIN world: player response + getAudioTrack
 │   ├── mic-permission/          # extension page xin quyền micro
 │   │   ├── index.html
 │   │   └── main.tsx
@@ -383,6 +385,7 @@ riff/
 │       └── style.css
 ├── lib/
 │   ├── messages.ts              # contract
+│   ├── player-relay.ts          # MAIN ↔ isolated relay protocol
 │   ├── youtube.ts               # URL, track, srv3/json3 parse, merge, errors
 │   ├── youtube-dom.ts           # fallback transcript panel (DOM; optional)
 │   ├── loop.ts                  # state machine + gap

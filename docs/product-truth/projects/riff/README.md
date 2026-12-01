@@ -21,7 +21,7 @@ Repo duy nhất của sản phẩm: extension Chrome MV3 xây bằng WXT, React 
 | --- | --- | --- |
 | Side panel | `entrypoints/sidepanel/` | UI, recording, drill orchestration, storage |
 | Content script — isolated | `entrypoints/content.ts` | Điều khiển `#movie_player video`, loop có gap, báo video state/events |
-| Content script — MAIN world | `entrypoints/youtube-main.ts` | Đọc player response + `getAudioTrack`, gửi caption track/metadata |
+| Content script — MAIN world | `entrypoints/youtube-main.content.ts` | Đọc player response + `getAudioTrack`, gửi caption track/metadata |
 | Background | `entrypoints/background.ts` | Message router, resolve tab, fallback fetch transcript |
 | Mic permission | `entrypoints/mic-permission/` | Xin quyền micro một lần, disclosure |
 

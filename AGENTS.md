@@ -81,7 +81,7 @@ Rules:
 ```
 
 - **Content script — isolated** (`entrypoints/content.ts`): finds `#movie_player video`, reads `currentTime`, obeys play/pause/seek/rate, runs the loop with gap, reports SPA/ads/visibility changes. No UI, no drill logic.
-- **Content script — MAIN** (`entrypoints/youtube-main.ts`): reads `ytInitialPlayerResponse` and `#movie_player.getAudioTrack()`, posts tracks/metadata to the isolated script. No `chrome.*`, no `eval`.
+- **Content script — MAIN** (`entrypoints/youtube-main.content.ts`): reads `ytInitialPlayerResponse` and `#movie_player.getAudioTrack()`, posts tracks/metadata to the isolated script. No `chrome.*`, no `eval`.
 - **Background** (`entrypoints/background.ts`): message router, resolves active tab, fallback fetch. Holds no durable state — MV3 kills the worker at any time.
 - **Side panel** (`entrypoints/sidepanel/`): all UI, drill orchestration, recording, `chrome.storage.local`. Never touches the page's `document`.
 - **Mic permission page** (`entrypoints/mic-permission/`): grants microphone once from extension origin; side panel cannot reliably prompt.
@@ -107,10 +107,11 @@ riff/
 ├── entrypoints/
 │   ├── background.ts              # router + tab resolve + fallback fetch
 │   ├── content.ts                 # video controller + loop + SPA/ads/visibility
-│   ├── youtube-main.ts            # MAIN world: player response + getAudioTrack
+│   ├── content/transcript.ts      # runtime caption fetch + srv3 parse
+│   ├── youtube-main.content.ts    # MAIN world: player response + getAudioTrack
 │   ├── mic-permission/{index.html,main.tsx}
 │   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,style.css,hooks/}
-├── lib/{messages,youtube,youtube-dom,loop,drill,cues,storage,format,utils}.ts
+├── lib/{messages,player-relay,youtube,youtube-dom,loop,drill,cues,storage,format,utils}.ts
 ├── components/{VideoHeader,SegmentList,LoopBar,DrillControls,TakeReview,Rating,Recorder,EmptyState}.tsx
 ├── components/ui/                 # shadcn copy-ins (Base UI, base-nova)
 └── tests/{youtube,loop,drill,cues,storage,format}.test.ts

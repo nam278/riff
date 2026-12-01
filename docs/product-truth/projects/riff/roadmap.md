@@ -20,7 +20,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 | 5 | `lib/youtube.ts` — URL 6 dạng, track selection, srv3/json3 parse, merge 4–12s, error taxonomy; fixture manual + ASR | planned |
 | 6 | `lib/loop.ts` — state machine `idle/playing/gap/done`, repeats, rate, visibility; test | planned |
 | 7 | `lib/drill.ts`, `lib/cues.ts` — drill state machine + cue đuôi/trọng âm/nối; test | planned |
-| 8 | `entrypoints/youtube-main.ts` — MAIN world đọc player response + `getAudioTrack`, postMessage | planned |
+| 8 | `entrypoints/youtube-main.content.ts` — MAIN world đọc player response + `getAudioTrack`, postMessage | planned |
 | 9 | `entrypoints/content.ts` — video controller, loop, `#movie_player video`, SPA/ads/visibility | planned |
 | 10 | `entrypoints/background.ts` — message router, tab resolution, fallback fetch | planned |
 | 11 | `entrypoints/mic-permission/` — xin quyền micro một lần, disclosure | planned |
