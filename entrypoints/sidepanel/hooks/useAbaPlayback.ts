@@ -164,6 +164,9 @@ export function useAbaPlayback(
     runningRef.current = true;
     const runId = (runIdRef.current += 1);
     setError(null);
+    // Mark the pair as running before the first await: the stage used to stay
+    // `idle` while `stopLoop` round-tripped, leaving rating and take 2 enabled.
+    setStage('original');
     try {
       // A regular loop may still be running; stop it and let its completion
       // land before the pair captures its own baseline.

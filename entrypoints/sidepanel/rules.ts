@@ -299,6 +299,44 @@ export function canStartTake2(input: {
   );
 }
 
+/**
+ * The transport record CTA and its handler share this decision. A/B/A owns
+ * playback while it runs: a take started then would keep the pair's `<audio>`
+ * in the microphone and play the closing original mid-take. Take 2 remains
+ * available once the pair ends, so the recovery path after a failed take is
+ * unaffected.
+ */
+export function canStartRecording(input: {
+  controlsDisabled: boolean;
+  hasRange: boolean;
+  recorderActive: boolean;
+  abaRunning: boolean;
+  micBlocked: boolean;
+  drillPhase: DrillPhase;
+  recordingStarted: boolean;
+  resumePhase: DrillPhase | null;
+}): boolean {
+  if (
+    input.controlsDisabled ||
+    !input.hasRange ||
+    input.recorderActive ||
+    input.abaRunning
+  ) {
+    return false;
+  }
+  if (input.drillPhase === 'recording') {
+    return !input.recordingStarted;
+  }
+  if (input.drillPhase === 'take2') {
+    return true;
+  }
+  return (
+    input.drillPhase === 'error' &&
+    !input.micBlocked &&
+    (input.resumePhase === 'recording' || input.resumePhase === 'take2')
+  );
+}
+
 /** Session-only reason tags shape the retry hint; nothing is persisted. */
 export function retryFocusHint(kinds: CueKind[]): string {
   if (kinds.length === 0) {
@@ -330,24 +368,29 @@ export function shouldLoadVideoNow(input: {
 }
 
 /**
- * When an ad clears, recover a panel that never got segments (the load was
- * deferred or the fetch failed mid-ad). Existing segments are never replaced.
+ * When an ad clears, recover only the initial load that was deferred because
+ * the ad owned the player. `status`/`transcriptLoading` are the discriminator:
+ * a `manual` fallback also has `segments:null`, but re-loading it would wipe
+ * the learner's A/B marks and retry a permanent transcript failure.
  */
-export function shouldLoadAfterAd(
-  wasAd: boolean,
-  state: {
-    isAd: boolean;
-    videoId: string | null;
-    isLive: boolean;
-    segments: Segment[] | null;
-  },
-): boolean {
+export function shouldLoadAfterAd(input: {
+  wasAd: boolean;
+  isAd: boolean;
+  videoId: string | null;
+  isLive: boolean;
+  status: PanelStatus;
+  transcriptLoading: boolean;
+  segments: Segment[] | null;
+}): boolean {
+  const awaitingTranscript =
+    input.status === 'loading' || input.transcriptLoading;
   return (
-    wasAd &&
-    !state.isAd &&
-    state.videoId !== null &&
-    !state.isLive &&
-    (state.segments === null || state.segments.length === 0)
+    input.wasAd &&
+    !input.isAd &&
+    input.videoId !== null &&
+    !input.isLive &&
+    awaitingTranscript &&
+    (input.segments === null || input.segments.length === 0)
   );
 }
 

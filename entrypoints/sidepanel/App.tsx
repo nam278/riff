@@ -37,6 +37,7 @@ import { useRecorder } from './hooks/useRecorder';
 import { useRiffSession } from './hooks/useRiffSession';
 import { useThemePreference } from './hooks/useThemePreference';
 import {
+  canStartRecording,
   canStartTake2,
   countPracticed,
   gapMsForRange,
@@ -177,16 +178,16 @@ export default function App() {
     recorder.reset();
   }, [view.videoId, drill.videoChanged, aba.cancel, recorder.reset]);
 
-  const canRecord =
-    !controlsDisabled &&
-    range !== null &&
-    !recorder.active &&
-    ((drill.state.phase === 'recording' && !drill.state.recordingStarted) ||
-      drill.state.phase === 'take2' ||
-      (drill.state.phase === 'error' &&
-        !recorder.micBlocked &&
-        (drill.state.resumePhase === 'recording' ||
-          drill.state.resumePhase === 'take2')));
+  const canRecord = canStartRecording({
+    controlsDisabled,
+    hasRange: range !== null,
+    recorderActive: recorder.active,
+    abaRunning: aba.running,
+    micBlocked: recorder.micBlocked,
+    drillPhase: drill.state.phase,
+    recordingStarted: drill.state.recordingStarted,
+    resumePhase: drill.state.resumePhase,
+  });
 
   const recordHint = recorder.micBlocked
     ? null
@@ -202,21 +203,23 @@ export default function App() {
               ? 'Đếm ngược — bắt đầu nói khi hết số.'
               : recorder.stage === 'recording'
                 ? 'Đang thu — bấm Dừng khi nói xong.'
-                : drill.state.phase === 'recording' && !drill.state.recordingStarted
-                  ? 'Hết lượt — bấm Ghi âm để nói.'
-                  : drill.state.phase === 'take2'
-                    ? 'Lượt ghi thứ 2 — bấm Ghi âm.'
-                    : drill.state.phase === 'reviewing' && !drill.state.reviewed
-                      ? 'Nghe cặp A/B/A rồi chọn Đạt hoặc Chưa.'
-                      : drill.state.phase === 'reviewing' && drill.state.reviewed
-                        ? 'Chọn Đạt nếu ổn, Chưa nếu muốn luyện lại.'
-                        : drill.state.phase === 'rated'
-                          ? drill.state.rating === 'good'
-                            ? 'Đạt — chọn Câu tiếp trong thẻ Bản ghi.'
-                            : 'Chưa — bấm Luyện lại trong thẻ Bản ghi.'
-                          : recorder.error
-                            ? recorderErrorMessage(recorder.error)
-                            : null;
+                : aba.running
+                  ? 'Đang phát cặp A/B/A — đợi xong rồi ghi.'
+                  : drill.state.phase === 'recording' && !drill.state.recordingStarted
+                    ? 'Hết lượt — bấm Ghi âm để nói.'
+                    : drill.state.phase === 'take2'
+                      ? 'Lượt ghi thứ 2 — bấm Ghi âm.'
+                      : drill.state.phase === 'reviewing' && !drill.state.reviewed
+                        ? 'Nghe cặp A/B/A rồi chọn Đạt hoặc Chưa.'
+                        : drill.state.phase === 'reviewing' && drill.state.reviewed
+                          ? 'Chọn Đạt nếu ổn, Chưa nếu muốn luyện lại.'
+                          : drill.state.phase === 'rated'
+                            ? drill.state.rating === 'good'
+                              ? 'Đạt — chọn Câu tiếp trong thẻ Bản ghi.'
+                              : 'Chưa — bấm Luyện lại trong thẻ Bản ghi.'
+                            : recorder.error
+                              ? recorderErrorMessage(recorder.error)
+                              : null;
 
   const ratingDisabled =
     controlsDisabled ||
@@ -269,6 +272,10 @@ export default function App() {
       // A hardware/temporary failure is retryable without a grant.
       drill.micGranted();
     }
+    // A/B/A must not play into the take. Cancelling bumps its run id, pauses
+    // the take `<audio>`, and stops the sequence before the closing original;
+    // the mic path additionally stops the video before recording starts.
+    aba.cancel();
     void recorder.start();
   };
 

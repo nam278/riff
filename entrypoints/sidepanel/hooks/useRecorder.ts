@@ -38,14 +38,12 @@ import {
   isRecorderCapturing,
   micPermissionFromState,
   pickRecorderMime,
-  readAudioCaptureSettings,
   readMicPermissionMessage,
   recordedDurationMs,
   recorderErrorMessage,
   recorderReduce,
   siteSettingsUrl,
   stopRecorder,
-  type AudioCaptureSettings,
   type MicErrorKind,
   type MicPermissionState,
   type RecorderError,
@@ -75,9 +73,7 @@ export type RecorderController = {
   activeTake: Take | null;
   micPermission: MicPermissionState;
   micBlocked: boolean;
-  /** Actual take-stream settings; null until the first stream is opened. */
-  audioSettings: AudioCaptureSettings | null;
-  /** Warning when the device ignored mono/48 kHz; null when it matched. */
+  /** Warning naming the actual take-stream settings; null when they matched. */
   audioWarning: string | null;
   active: boolean;
   capturing: boolean;
@@ -133,8 +129,6 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
   const [autoStop, setAutoStop] = useState(AUTO_STOP_MIN_MS);
   const [micPermission, setMicPermission] =
     useState<MicPermissionState>('unknown');
-  const [audioSettings, setAudioSettings] =
-    useState<AudioCaptureSettings | null>(null);
   const [audioWarning, setAudioWarning] = useState<string | null>(null);
 
   const optionsRef = useRef(options);
@@ -241,6 +235,9 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
   }, []);
 
   const openMicPage = useCallback(async (): Promise<boolean> => {
+    // A page left open by an earlier attempt can still report a denial after
+    // this run installs its waiter; close it before opening a new one.
+    closeMicWindow(micWindowIdRef);
     const api = chromeApi();
     const url = api?.runtime?.getURL?.('mic-permission.html');
     if (!api || !url) {
@@ -376,11 +373,9 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         } catch {
           dispatch({ type: 'FAILED', error: 'start-failed' });
         }
-      } else if (recorder) {
-        // The recorder never reached `start`; nothing was captured.
-        discardRun();
-        dispatch({ type: 'FAILED', error: 'start-failed' });
       }
+      // An already-inactive recorder means `stop()` was requested and its
+      // `stop` event will save the take; never discard those chunks here.
     }
   }, [clearTimers]);
 
@@ -409,7 +404,6 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     chunksRef.current = [];
     stopRecorder(recorder);
     recordingStartedAtRef.current = null;
-    setAudioSettings(null);
     setAudioWarning(null);
     dispatch({ type: 'RESET' });
     clearTakes();
@@ -537,7 +531,6 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       // Read the settings of the stream the take will actually use; the mic
       // page's throwaway stream cannot report what Chrome does for this one.
       const trackSettings = stream.getAudioTracks()[0]?.getSettings() ?? null;
-      setAudioSettings(readAudioCaptureSettings(trackSettings));
       setAudioWarning(audioSettingsWarning(trackSettings));
 
       await optionsRef.current.stopVideo();
@@ -763,9 +756,10 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         return;
       }
 
-      // Only the run that opened the page and is still waiting for an answer
-      // may turn this into a denial. A late message from a previous attempt
-      // must not reset an active take or a newer run.
+      // Only a run that is currently waiting for an answer may turn this into
+      // a denial. `openMicPage` closes any page left over from an earlier
+      // attempt before a new waiter exists, so a message seen while waiting
+      // belongs to the current run; a late one after it settles is ignored.
       if (grantWaiterRef.current === null) {
         return;
       }
@@ -867,7 +861,6 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       micPermission,
       micBlocked:
         micPermission === 'denied' || state.error === 'mic-denied',
-      audioSettings,
       audioWarning,
       active: isRecorderActive(state.stage),
       capturing: isRecorderCapturing(state.stage),
@@ -892,7 +885,6 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       takes,
       activeTake,
       micPermission,
-      audioSettings,
       audioWarning,
       start,
       stop,

@@ -9,6 +9,7 @@ import type {
 import type { Progress, VideoRecord } from '../lib/storage';
 import {
   GAP_MIN_MS,
+  canStartRecording,
   canStartTake2,
   clampRate,
   clampRepeats,
@@ -538,6 +539,86 @@ describe('take 2 and A/B/A guards', () => {
   });
 });
 
+describe('transport record guard', () => {
+  const base = {
+    controlsDisabled: false,
+    hasRange: true,
+    recorderActive: false,
+    abaRunning: false,
+    micBlocked: false,
+    drillPhase: 'recording' as const,
+    recordingStarted: false,
+    resumePhase: null,
+  };
+
+  it('arms take 1 only after the loop hands over', () => {
+    expect(canStartRecording(base)).toBe(true);
+    expect(canStartRecording({ ...base, recordingStarted: true })).toBe(false);
+    expect(canStartRecording({ ...base, drillPhase: 'reviewing' as const })).toBe(
+      false,
+    );
+    expect(canStartRecording({ ...base, drillPhase: 'idle' as const })).toBe(false);
+  });
+
+  it('never starts a take while A/B/A owns playback', () => {
+    expect(canStartRecording({ ...base, abaRunning: true })).toBe(false);
+    expect(
+      canStartRecording({
+        ...base,
+        drillPhase: 'take2' as const,
+        abaRunning: true,
+      }),
+    ).toBe(false);
+    expect(
+      canStartRecording({
+        ...base,
+        drillPhase: 'error' as const,
+        resumePhase: 'take2' as const,
+        abaRunning: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('allows the take-2 arm and a re-armed failure once the pair is idle', () => {
+    expect(canStartRecording({ ...base, drillPhase: 'take2' as const })).toBe(true);
+    expect(
+      canStartRecording({
+        ...base,
+        drillPhase: 'error' as const,
+        resumePhase: 'recording' as const,
+      }),
+    ).toBe(true);
+    expect(
+      canStartRecording({
+        ...base,
+        drillPhase: 'error' as const,
+        resumePhase: 'take2' as const,
+      }),
+    ).toBe(true);
+    expect(
+      canStartRecording({
+        ...base,
+        drillPhase: 'error' as const,
+        resumePhase: 'recording' as const,
+        micBlocked: true,
+      }),
+    ).toBe(false);
+    expect(
+      canStartRecording({
+        ...base,
+        drillPhase: 'error' as const,
+        resumePhase: null,
+      }),
+    ).toBe(false);
+  });
+
+  it('stays off without a range, a free recorder, or enabled controls', () => {
+    expect(canStartRecording({ ...base, hasRange: false })).toBe(false);
+    expect(canStartRecording({ ...base, recorderActive: true })).toBe(false);
+    expect(canStartRecording({ ...base, controlsDisabled: true })).toBe(false);
+  });
+});
+
 describe('transcript load deferral', () => {
   it('never starts a load while an ad is playing', () => {
     const base = {
@@ -556,20 +637,47 @@ describe('transcript load deferral', () => {
     expect(shouldLoadVideoNow({ ...base, reset: false })).toBe(false);
   });
 
-  it('loads after the ad only when the panel has no segments yet', () => {
+  it('recovers only a still-deferred transcript load after the ad', () => {
     const afterAd = {
+      wasAd: true,
       isAd: false,
       videoId: VIDEO_ID,
       isLive: false,
+      status: 'loading' as const,
+      transcriptLoading: true,
       segments: null,
     };
 
-    expect(shouldLoadAfterAd(true, afterAd)).toBe(true);
-    expect(shouldLoadAfterAd(true, { ...afterAd, segments: [] })).toBe(true);
-    expect(shouldLoadAfterAd(false, afterAd)).toBe(false);
-    expect(shouldLoadAfterAd(true, { ...afterAd, isAd: true })).toBe(false);
-    expect(shouldLoadAfterAd(true, { ...afterAd, segments: SEGMENTS })).toBe(false);
-    expect(shouldLoadAfterAd(true, { ...afterAd, videoId: null })).toBe(false);
+    expect(shouldLoadAfterAd(afterAd)).toBe(true);
+    expect(
+      shouldLoadAfterAd({ ...afterAd, transcriptLoading: false }),
+    ).toBe(true);
+    expect(shouldLoadAfterAd({ ...afterAd, wasAd: false })).toBe(false);
+    expect(shouldLoadAfterAd({ ...afterAd, isAd: true })).toBe(false);
+    expect(shouldLoadAfterAd({ ...afterAd, isLive: true })).toBe(false);
+    expect(shouldLoadAfterAd({ ...afterAd, videoId: null })).toBe(false);
+    expect(
+      shouldLoadAfterAd({ ...afterAd, status: 'ready', segments: SEGMENTS }),
+    ).toBe(false);
+  });
+
+  it('never reloads over the manual A/B fallback', () => {
+    // A failed transcript leaves status `manual` with `segments:null`; the
+    // ad clearing must not wipe the learner's A/B marks with a new load.
+    const manual = {
+      wasAd: true,
+      isAd: false,
+      videoId: VIDEO_ID,
+      isLive: false,
+      status: 'manual' as const,
+      transcriptLoading: false,
+      segments: null,
+    };
+
+    expect(shouldLoadAfterAd(manual)).toBe(false);
+    expect(
+      shouldLoadAfterAd({ ...manual, status: 'ready', segments: [] }),
+    ).toBe(false);
   });
 });
 

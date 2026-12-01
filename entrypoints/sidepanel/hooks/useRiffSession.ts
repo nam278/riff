@@ -289,9 +289,20 @@ export function useRiffSession(): RiffSession {
           response.videoId
         ) {
           void loadVideo(response.videoId);
-        } else if (shouldLoadAfterAd(wasAd, after) && after.videoId) {
-          // The first load was deferred or failed during the ad; recover now
-          // that the player is back, without touching an existing transcript.
+        } else if (
+          shouldLoadAfterAd({
+            wasAd,
+            isAd: after.isAd,
+            videoId: after.videoId,
+            isLive: after.isLive,
+            status: after.status,
+            transcriptLoading: after.transcriptLoading,
+            segments: after.segments,
+          }) &&
+          after.videoId
+        ) {
+          // The first load was deferred because the ad owned the player;
+          // recover that initial load only, never a manual A/B fallback.
           void loadVideo(after.videoId);
         }
       } finally {
