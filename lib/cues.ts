@@ -1,0 +1,152 @@
+/**
+ * Per-riff listening cues (design spec §12.1, drill flow §1.5).
+ *
+ * One cue per riff, chosen from plain text without a dictionary or NLP:
+ *   ending  — the last word ends in /s/, /z/, /t/, or /d/ by spelling
+ *   stress  — some word has three or more syllables (vowel-group heuristic)
+ *   linking — a consonant-to-vowel word boundary or a common linking pair
+ *
+ * Priority is ending > stress > linking. For Vietnamese learners, final
+ * consonants are the most frequent, most concrete target (they are often
+ * dropped); word stress is next because it points at one word; linking is
+ * the most context-dependent and stays a fallback so the drill shows only
+ * one actionable cue.
+ *
+ * Spelling is the only signal: this deliberately does not claim IPA. Silent
+ * letters and vowel-initial spellings with a consonant sound ("hour") are
+ * not modelled.
+ */
+
+export type CueKind = 'ending' | 'stress' | 'linking';
+
+export type Cue = {
+  kind: CueKind;
+  /** The last word, the stress word, or the linked pair, lowercased. */
+  target: string;
+};
+
+export const CUE_PRIORITY: readonly CueKind[] = [
+  'ending',
+  'stress',
+  'linking',
+];
+
+const WORD_PATTERN = /[a-z0-9]+(?:'[a-z0-9]+)*/g;
+const ENDING_SPELLING = /[sztd]$/;
+const CONSONANT_END = /[bcdfghjklmnpqrstvwxyz]$/;
+const SILENT_E_END = /[^aeiouy]e$/;
+const VOWEL_START = /^[aeiou]/;
+
+/**
+ * Pairs where spelling hides the link: a vowel letter (or a glide) behaves
+ * like a consonant before the next vowel. Kept small and explicit.
+ */
+const COMMON_LINKING_PAIRS = new Set([
+  'be a',
+  'do it',
+  'do you',
+  'go in',
+  'go on',
+  'go out',
+  'see it',
+  'they are',
+  'too often',
+  'we are',
+  'you are',
+]);
+
+function tokenize(text: string): string[] {
+  return (
+    text
+      .toLowerCase()
+      .replace(/[’‘]/g, "'")
+      .match(WORD_PATTERN) ?? []
+  );
+}
+
+function endingCue(words: string[]): Cue | null {
+  const last = words.at(-1);
+  return last && ENDING_SPELLING.test(last)
+    ? { kind: 'ending', target: last }
+    : null;
+}
+
+/**
+ * Vowel groups approximate syllables. Silent final -e and -ed are removed;
+ * consonant + -le stays syllabic ("table", "people"). This is a heuristic,
+ * not a pronunciation dictionary.
+ */
+function countSyllables(word: string): number {
+  const cleaned = word.replace(/'/g, '');
+  let count = cleaned.match(/[aeiou]+/g)?.length ?? 0;
+
+  if (count === 0 && cleaned.includes('y')) {
+    count = 1;
+  }
+  if (/[^aeiou]y$/.test(cleaned)) {
+    count += 1;
+  }
+  if (
+    count > 1 &&
+    cleaned.endsWith('e') &&
+    !/[aeiou]e$/.test(cleaned) &&
+    !/[^aeiou]le$/.test(cleaned)
+  ) {
+    count -= 1;
+  }
+  if (count > 1 && cleaned.endsWith('ed') && !/[td]ed$/.test(cleaned)) {
+    count -= 1;
+  }
+
+  return Math.max(1, count);
+}
+
+function stressCue(words: string[]): Cue | null {
+  let best: { word: string; syllables: number } | null = null;
+
+  for (const word of words) {
+    const syllables = countSyllables(word);
+    if (syllables >= 3 && (!best || syllables > best.syllables)) {
+      best = { word, syllables };
+    }
+  }
+
+  return best ? { kind: 'stress', target: best.word } : null;
+}
+
+function isConsonantEnding(word: string): boolean {
+  return CONSONANT_END.test(word) || SILENT_E_END.test(word);
+}
+
+function linkingCue(words: string[]): Cue | null {
+  for (let index = 0; index < words.length - 1; index += 1) {
+    const left = words[index];
+    const right = words[index + 1];
+    if (!left || !right) {
+      continue;
+    }
+
+    const pair = `${left} ${right}`;
+    if (
+      (isConsonantEnding(left) && VOWEL_START.test(right)) ||
+      COMMON_LINKING_PAIRS.has(pair)
+    ) {
+      return { kind: 'linking', target: pair };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Returns the single strongest cue for a riff, or null when no heuristic
+ * applies. Empty or punctuation-only text yields null.
+ */
+export function cueForText(text: string): Cue | null {
+  const words = tokenize(text);
+  if (words.length === 0) {
+    return null;
+  }
+
+  return endingCue(words) ?? stressCue(words) ?? linkingCue(words);
+}
