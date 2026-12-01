@@ -1,0 +1,118 @@
+---
+title: Riff Drill Flow
+status: current
+last_updated: 2026-12-01
+document_type: flow
+---
+
+# Riff Drill Flow
+
+Luồng drill end-to-end của v1: từ video YouTube đến một lượt so giọng. V1 dạy **Nhắc lại (repeat-after)**; nói đuổi để v1.1.
+
+```mermaid
+sequenceDiagram
+    participant U as Người dùng
+    participant P as Side panel
+    participant B as Background
+    participant C as Content script (isolated)
+    participant M as Content script (MAIN)
+    participant Y as YouTube
+    participant S as chrome.storage.local
+
+    U->>P: mở side panel trên video
+    P->>B: GET_VIDEO_STATE (tabId)
+    B->>C: route
+    C->>Y: đọc #movie_player video
+    C-->>P: VideoState
+    P->>B: FETCH_TRANSCRIPT(videoId)
+    B->>C: route
+    C->>M: lấy player response + getAudioTrack
+    M-->>C: tracks / metadata
+    C->>Y: fetch timedtext (srv3, same-origin)
+    C-->>P: TranscriptResult
+    P->>P: chọn riff / manual A/B
+    P->>B: PLAY_RIFF(start, end, rate, repeats, gap)
+    B->>C: route
+    C->>Y: seek + play + rAF loop
+    C-->>P: LOOP_PHASE playing/gap/done
+    U->>P: bấm Record
+    P->>P: mic permission (nếu chưa có)
+    P->>P: chờ video pause + 150ms
+    P->>P: countdown + MediaRecorder take 1
+    P->>P: Nghe cặp (A/B/A) + take 2
+    U->>P: Đạt / Chưa
+    P->>S: progress:<videoId>
+```
+
+## 1. Các bước
+
+### 1.1. Mở panel
+
+Người dùng mở video YouTube và bấm icon Riff. Panel global resolve tab đang active; nếu tab không phải YouTube hoặc chưa có `<video>` thì hiện EmptyState.
+
+Side panel gửi `GET_VIDEO_STATE`; content script trả `tabId`, `videoId`, `currentTime`, `duration`, `paused`, `hasVideo`, `isLive`, `isAd`.
+
+YouTube là SPA: content script phát `VIDEO_CHANGED` khi `yt-navigate-finish`, `loadedmetadata`, hoặc poll videoId; side panel reset và load transcript mới.
+
+### 1.2. Lấy transcript
+
+Content script (isolated) gọi MAIN-world để đọc `ytInitialPlayerResponse` + `#movie_player.getAudioTrack()?.captionTracks`.
+
+- Video đã play: track có `pot`; fetch same-origin với `fmt=srv3`, `c=WEB`, giữ `pot`/`potc`.
+- Video pause hoặc runtime fail: fallback `ANDROID` client 20.x; dùng `URL.searchParams`, không nối `&fmt=json3`.
+- Page response chỉ lấy metadata/track list; URL `exp=xpe` có thể rỗng.
+- Parse srv3 `<p>`; fallback json3 có dedupe; `end = next.t`.
+- Chọn track `en` manual trước, `en` ASR sau; không có → `no-captions`.
+
+**Thất bại:** trả `no-captions` / `blocked` / `login-required` / `live-unsupported` / `empty-track` / `parse-failed` / `fetch-failed`. Side panel vẫn cho drill bằng manual A/B.
+
+### 1.3. Chọn riff và loop
+
+Side panel hiện danh sách riff (4–12 giây, target 4–8). Người dùng click một riff → gửi `PLAY_RIFF(startMs, endMs, rate, repeats, gapMs)`.
+
+Content script:
+
+1. Seek `startMs - 150ms`, play.
+2. Khi `currentTime >= endMs + 200ms - safety` → pause, seek `startMs`, chờ `seeked`.
+3. Vào `gap` để người học nói; hết `gapMs` → lặp lại.
+4. Đủ `repeats` → `done`, pause ở `startMs`.
+
+Không dùng `playerVars.end`; rAF là cơ chế chính. Tab ẩn → pause cả video + loop; ads → pause loop; video đổi → `LOOP_STOPPED`.
+
+### 1.4. Ghi âm
+
+Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nên không bleed.
+
+- Lần đầu: nếu quyền mic `prompt`, mở `mic-permission.html`; user grant; đóng page.
+- Tắt `echoCancellation`, `noiseSuppression`, `autoGainControl`.
+- Đợi `pause` + 150ms; pre-warm stream; `MediaRecorder.start(1000)`; đợi `onstart`; countdown 3-2-1.
+- Auto-stop `min(15s, max(6s, segmentDuration + 2s))`.
+- Giữ take 1 và take 2 trong session; không persist audio.
+
+### 1.5. So và đánh dấu
+
+Người dùng bấm “Nghe cặp” để chạy **A/B/A**: original → 0,4s → take → 0,4s → original. Hiện duration delta và một cue nghe (đuôi / trọng âm / nối).
+
+Sau take 2, người dùng chọn **Đạt** hoặc **Chưa**:
+
+- `good` = chuyển câu; `again` = luyện lại; `new` = chưa đụng.
+- Progress bar tính theo số riff đã có ít nhất 1 take, không theo `good`.
+- “Chưa” 2 lần → câu khó (v1.1).
+
+Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms, flush khi `pagehide`/`visibilitychange`/click riff.
+
+## 2. Đường lui và trạng thái lỗi
+
+| Tình huống | Hành vi |
+| --- | --- |
+| Video không có caption | Manual A/B: đặt A/B, nudge ±0,1s, loop, lưu mark; vẫn record/rating |
+| Fetch transcript lỗi/200 rỗng | Như trên; thông báo đúng lý do, không chặn drill |
+| Ads | Dừng loop, báo “Đang quảng cáo”; sau ad seek lại start |
+| Tab ẩn | Pause video + loop; báo “loop tạm dừng vì tab ẩn” |
+| Video đổi (SPA) | Reset panel, load transcript mới; nếu đang thu thì huỷ take |
+| Mic denied | Hướng dẫn mở settings; không loop prompt |
+| Live | `live-unsupported`; manual A/B nếu có DVR |
+| Shorts | Best-effort; nếu không chắc thì báo chưa hỗ trợ |
+| Storage đầy | Thông báo + xoá video cũ/LRU |
+| Đóng panel khi đang thu | Cảnh báo trước; take có thể mất (v1) |
+| Đóng/mở panel | Khôi phục `activeSegmentId` + status từ `progress:<videoId>` |

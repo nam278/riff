@@ -16,7 +16,7 @@ Tài liệu của Riff — Chrome extension luyện tiếng Anh bằng cách l�
 | Biết v1 gồm những gì, còn gì để sau | [`product-truth/projects/riff/roadmap.md`](product-truth/projects/riff/roadmap.md) |
 | Hiểu hành vi và kiến trúc chi tiết | [`product-truth/projects/riff/design-spec.md`](product-truth/projects/riff/design-spec.md) |
 | Hiểu một thuật ngữ | [`product-truth/glossary.md`](product-truth/glossary.md) |
-| Xem một luồng end-to-end | [`product-truth/flows/shadowing-loop.md`](product-truth/flows/shadowing-loop.md) |
+| Xem một luồng end-to-end | [`product-truth/flows/drill-loop.md`](product-truth/flows/drill-loop.md) |
 | Viết hoặc sửa tài liệu | [`documentation/document-rules.md`](documentation/document-rules.md) |
 | Biết nội dung thuộc nhà nào | [`documentation/source-of-truth-model.md`](documentation/source-of-truth-model.md) |
 | Cấu hình agent, workflow | `../AGENTS.md` → [`agents/`](agents/) |
