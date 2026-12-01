@@ -206,3 +206,13 @@ export function cueHint(cue: Cue | null): string | null {
       return `Nghe kỹ chỗ nối “${cue.target}”.`;
   }
 }
+
+/** Session-only reason tags shape the retry hint; nothing is persisted. */
+export function retryFocusHint(kinds: CueKind[]): string {
+  if (kinds.length === 0) {
+    return 'Chọn điểm muốn nghe lại, rồi bấm Luyện lại.';
+  }
+  return `Luyện lại tập trung: ${kinds
+    .map((kind) => CUE_TAG_LABELS[kind])
+    .join(', ')}.`;
+}

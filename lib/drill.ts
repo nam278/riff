@@ -216,3 +216,28 @@ export function drillReduce(state: DrillState, event: DrillEvent): DrillState {
       };
   }
 }
+
+/**
+ * Optional take 2 needs take 1 reviewed, no rating yet, and both the recorder
+ * and A/B/A idle. The button and the handler share this decision so a pair
+ * already playing can never be recorded over.
+ */
+export function canStartTake2(input: {
+  recorderActive: boolean;
+  abaRunning: boolean;
+  drillPhase: DrillPhase;
+  reviewed: boolean;
+  rating: DrillRating | null;
+  take: DrillTakeNumber | null;
+  takeCount: number;
+}): boolean {
+  return (
+    !input.recorderActive &&
+    !input.abaRunning &&
+    input.drillPhase === 'reviewing' &&
+    input.reviewed &&
+    input.rating === null &&
+    input.take === 1 &&
+    input.takeCount === 1
+  );
+}

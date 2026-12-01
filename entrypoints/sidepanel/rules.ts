@@ -7,7 +7,12 @@
  */
 
 import type { DrillPhase, DrillRating, DrillTakeNumber } from '../../lib/drill';
-import { CUE_TAG_LABELS, type CueKind } from '../../lib/cues';
+import type { CueKind } from '../../lib/cues';
+import { canStartTake2 } from '../../lib/drill';
+
+export { retryFocusHint } from '../../lib/cues';
+export { canStartTake2 } from '../../lib/drill';
+
 import type {
   LoopStopReason,
   Segment,
@@ -275,31 +280,6 @@ export function nextSegmentId(
 }
 
 /**
- * Optional take 2 needs take 1 reviewed, no rating yet, and both the recorder
- * and A/B/A idle. The button and the handler share this decision so a pair
- * already playing can never be recorded over.
- */
-export function canStartTake2(input: {
-  recorderActive: boolean;
-  abaRunning: boolean;
-  drillPhase: DrillPhase;
-  reviewed: boolean;
-  rating: DrillRating | null;
-  take: DrillTakeNumber | null;
-  takeCount: number;
-}): boolean {
-  return (
-    !input.recorderActive &&
-    !input.abaRunning &&
-    input.drillPhase === 'reviewing' &&
-    input.reviewed &&
-    input.rating === null &&
-    input.take === 1 &&
-    input.takeCount === 1
-  );
-}
-
-/**
  * The transport record CTA and its handler share this decision. A/B/A owns
  * playback while it runs: a take started then would keep the pair's `<audio>`
  * in the microphone and play the closing original mid-take. Take 2 remains
@@ -335,16 +315,6 @@ export function canStartRecording(input: {
     !input.micBlocked &&
     (input.resumePhase === 'recording' || input.resumePhase === 'take2')
   );
-}
-
-/** Session-only reason tags shape the retry hint; nothing is persisted. */
-export function retryFocusHint(kinds: CueKind[]): string {
-  if (kinds.length === 0) {
-    return 'Chọn điểm muốn nghe lại, rồi bấm Luyện lại.';
-  }
-  return `Luyện lại tập trung: ${kinds
-    .map((kind) => CUE_TAG_LABELS[kind])
-    .join(', ')}.`;
 }
 
 /**

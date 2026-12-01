@@ -1,4 +1,4 @@
-import { Mic, Play, SlidersHorizontal, Square } from 'lucide-react';
+import { AudioLines, Mic, Play, SlidersHorizontal, Square } from 'lucide-react';
 
 import { LoopBar } from '@/components/LoopBar';
 import { Rating, type RatingValue } from '@/components/Rating';
@@ -29,6 +29,8 @@ type DrillControlsProps = {
   drillPhase: DrillPhase;
   recorderStage: RecorderStage;
   countdown: number;
+  canCompare: boolean;
+  compareRunning: boolean;
   canRecord: boolean;
   recordHint: string | null;
   micBlocked: boolean;
@@ -37,6 +39,7 @@ type DrillControlsProps = {
   onRate: (rating: RatingValue) => void;
   onPlay: () => void;
   onStop: () => void;
+  onCompare: () => void;
   onRecord: () => void;
   onStopRecord: () => void;
   onRepeatsChange: (repeats: number) => void;
@@ -107,6 +110,8 @@ export function DrillControls({
   drillPhase,
   recorderStage,
   countdown,
+  canCompare,
+  compareRunning,
   canRecord,
   recordHint,
   micBlocked,
@@ -115,6 +120,7 @@ export function DrillControls({
   onRate,
   onPlay,
   onStop,
+  onCompare,
   onRecord,
   onStopRecord,
   onRepeatsChange,
@@ -255,10 +261,30 @@ export function DrillControls({
           onChange={onRate}
           value={ratingValue}
         />
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={compareRunning ? 'Đang nghe cặp A/B/A' : 'Nghe cặp A/B/A'}
+                className="ml-auto h-8"
+                disabled={!canCompare || compareRunning}
+                onClick={onCompare}
+                size="icon-sm"
+                type="button"
+                variant="outline"
+              />
+            }
+          >
+            <AudioLines aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>
+            {compareRunning ? 'Đang nghe cặp A/B/A' : 'Nghe cặp A/B/A'}
+          </TooltipContent>
+        </Tooltip>
         <Button
           aria-label="Mở bảng đặt A/B thủ công"
           aria-pressed={manualActive}
-          className="ml-auto h-8 text-[11px] font-black tracking-[0.08em] uppercase"
+          className="h-8 text-[11px] font-black tracking-[0.08em] uppercase"
           disabled={manualDisabled}
           onClick={onOpenManual}
           size="sm"

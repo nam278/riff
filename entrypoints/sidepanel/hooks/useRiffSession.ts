@@ -73,6 +73,7 @@ export type RiffSession = {
   playRiff: () => Promise<void>;
   playRangeOnce: (startMs: number, endMs: number) => Promise<boolean>;
   stopRiff: () => Promise<void>;
+  stopLoopIfNeeded: () => Promise<void>;
   selectRiff: (segmentId: string) => Promise<void>;
   rateRiff: (riffId: string, rating: 'good' | 'again') => void;
   setRate: (rate: number) => void;
@@ -664,6 +665,7 @@ export function useRiffSession(): RiffSession {
       playRiff,
       playRangeOnce,
       stopRiff,
+      stopLoopIfNeeded,
       selectRiff,
       rateRiff,
       setRate,
@@ -682,6 +684,7 @@ export function useRiffSession(): RiffSession {
       playRiff,
       playRangeOnce,
       stopRiff,
+      stopLoopIfNeeded,
       selectRiff,
       rateRiff,
       setRate,

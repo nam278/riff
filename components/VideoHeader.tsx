@@ -19,8 +19,8 @@ type VideoHeaderProps = {
 };
 
 /**
- * Compact 64×36 video header, not the demo's 16:9 hero. Two title lines keep
- * long YouTube titles readable without pushing the riff list below the fold.
+ * Compact 64×36 video header, not the demo's 16:9 hero. One truncated title
+ * line keeps the riff list above the fold (ticket #8).
  */
 export function VideoHeader({
   title,
@@ -69,7 +69,7 @@ export function VideoHeader({
             </div>
           ) : (
             <>
-              <h2 className="line-clamp-2 text-sm leading-tight font-black">
+              <h2 className="line-clamp-1 text-sm leading-tight font-black">
                 {title ?? 'Video YouTube'}
               </h2>
               <p className="mt-0.5 truncate text-[11px] font-bold text-muted-foreground">

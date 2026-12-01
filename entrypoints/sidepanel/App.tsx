@@ -30,6 +30,7 @@ import { recorderErrorMessage } from '@/lib/recorder';
 import { cn } from '@/lib/utils';
 
 import { ManualAbPanel } from './ManualAbPanel';
+import { SavedVideosDialog } from './SavedVideosDialog';
 import { useAbaPlayback } from './hooks/useAbaPlayback';
 import { useDrill } from './hooks/useDrill';
 import { useProgressPersistence } from './hooks/useProgressPersistence';
@@ -154,11 +155,7 @@ export default function App() {
     rate: view.rate,
     take: recorder.activeTake,
     onDone: drill.reviewDone,
-    stopLoop: async () => {
-      if (useRiffStore.getState().loopPhase !== 'idle') {
-        await session.stopRiff();
-      }
-    },
+    stopLoop: session.stopLoopIfNeeded,
     playRangeOnce: session.playRangeOnce,
   });
   const cue = useMemo(
@@ -573,6 +570,7 @@ export default function App() {
               <span className="text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
                 Nhắc lại
               </span>
+              <SavedVideosDialog />
               <ThemeToggle
                 onChange={setTheme}
                 resolved={resolved}
@@ -614,7 +612,14 @@ export default function App() {
         </main>
 
         <DrillControls
+          canCompare={
+            recorder.takes.length > 0 &&
+            range !== null &&
+            !controlsDisabled &&
+            !recorder.active
+          }
           canRecord={canRecord}
+          compareRunning={aba.running}
           countdown={recorder.countdown}
           disabled={controlsDisabled}
           disabledReason={disabledReason}
@@ -625,6 +630,12 @@ export default function App() {
           manualActive={view.rangeSource === 'manual'}
           manualDisabled={manualDisabled || recorder.active}
           micBlocked={recorder.micBlocked}
+          onCompare={() => {
+            if (recorder.active || aba.running) {
+              return;
+            }
+            void aba.play();
+          }}
           onGapModeChange={session.setGapMode}
           onOpenManual={handleOpenManual}
           onOpenMicSettings={recorder.openSettings}

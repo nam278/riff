@@ -280,7 +280,7 @@ export type AudioCaptureSettings = {
 };
 
 /** Read the actual take stream's settings, not the mic page's throwaway one. */
-export function readAudioCaptureSettings(
+function readAudioCaptureSettings(
   settings: MediaTrackSettings | null | undefined,
 ): AudioCaptureSettings {
   return {

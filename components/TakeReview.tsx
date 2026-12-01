@@ -9,10 +9,11 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   CUE_TAG_LABELS,
   cueHint,
+  retryFocusHint,
   type Cue,
   type CueKind,
 } from '@/lib/cues';
-import type { DrillPhase, DrillRating } from '@/lib/drill';
+import { canStartTake2, type DrillPhase, type DrillRating } from '@/lib/drill';
 import { formatTime } from '@/lib/format';
 import {
   compareTakeDuration,
@@ -21,7 +22,6 @@ import {
   type Take,
 } from '@/lib/recorder';
 import { cn } from '@/lib/utils';
-import { canStartTake2, retryFocusHint } from '@/entrypoints/sidepanel/rules';
 
 type RecorderView = {
   stage: RecorderStage;
