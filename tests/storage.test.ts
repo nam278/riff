@@ -450,6 +450,38 @@ describe('index migration', () => {
     expect(area.data.get(INDEX_KEY)).toEqual(index);
   });
 
+  it('defaults the theme for indexes written before the setting existed', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.theme;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the theme setting', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    await storage.saveIndex({
+      ...index,
+      settings: { ...index.settings, theme: 'dark' },
+    });
+
+    expect((await storage.getIndex()).settings.theme).toBe('dark');
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');

@@ -345,6 +345,7 @@ type Index = {
     defaultRate: number;      // 1.0
     gapMode: 'short' | 'normal' | 'long';
     uiLang: 'vi' | 'en';
+    theme: 'light' | 'dark' | 'system'; // system
   };
 };
 
@@ -382,7 +383,9 @@ riff/
 │       ├── main.tsx
 │       ├── App.tsx
 │       ├── store.ts             # zustand UI store (slices)
-│       ├── hooks/               # useDrill, useRecorder, useTranscript
+│       ├── theme.ts             # resolve/cycle Sáng-Tối-Hệ thống (pure)
+│       ├── apply-theme.ts       # áp .dark, mirror localStorage
+│       ├── hooks/               # useRiffSession, useProgressPersistence, useThemePreference
 │       └── style.css
 ├── lib/
 │   ├── messages.ts              # contract
@@ -405,6 +408,7 @@ riff/
 │   ├── TakeReview.tsx
 │   ├── Rating.tsx
 │   ├── Recorder.tsx
+│   ├── ThemeToggle.tsx
 │   └── EmptyState.tsx
 ├── docs/
 └── tests/
@@ -423,7 +427,7 @@ riff/
 - **WXT 0.21** — framework extension, sinh manifest, HMR, side panel, content script `world: 'MAIN'`.
 - **React 18 + TypeScript**
 - **Tailwind CSS v4** — CSS-first, `@theme`, plugin `@tailwindcss/vite`.
-- **shadcn/ui (Base UI, style `base-nova`)** — **mọi primitive UI copy từ shadcn**, không tự viết design system. Theme comic: giấy ấm, viền mực, hard offset shadow; font Bangers + Nunito local.
+- **shadcn/ui (Base UI, style `base-nova`)** — **mọi primitive UI copy từ shadcn**, không tự viết design system. Theme comic: giấy ấm, viền mực, hard offset shadow; font Bangers + Nunito local. Chế độ **Sáng / Tối / Hệ thống** áp class `.dark` lên `<html>`, lưu ở `settings.theme` (mặc định `system`), có mirror `localStorage` để không nháy theme khi mở panel.
 - **zustand** — state UI dùng chung cho side panel: video, transcript, drill, recorder, progress. Logic thuần vẫn ở `lib/*.ts`; store chỉ là glue, không chứa business rule.
 - **zod** — validate storage/message/transcript ở boundary; hỗ trợ `parserVersion` + migration. Không dùng để parse srv3.
 - **sonner** — toast lỗi mic/caption/ads/lưu; dùng component `sonner` của shadcn.

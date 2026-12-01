@@ -22,12 +22,14 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster } from '@/components/ui/sonner';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { ManualAbPanel } from './ManualAbPanel';
 import { useProgressPersistence } from './hooks/useProgressPersistence';
 import { useRiffSession } from './hooks/useRiffSession';
+import { useThemePreference } from './hooks/useThemePreference';
 import {
   countPracticed,
   gapMsForRange,
@@ -55,6 +57,7 @@ function LoadingRiffs() {
 export default function App() {
   const session = useRiffSession();
   useProgressPersistence();
+  const { theme, resolved, setTheme } = useThemePreference();
   const [manualOpen, setManualOpen] = useState(false);
 
   const view = useRiffStore(
@@ -277,9 +280,16 @@ export default function App() {
                 shadow lab
               </span>
             </div>
-            <span className="pb-0.5 text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
-              Nhắc lại
-            </span>
+            <div className="flex items-center gap-1 pb-0.5">
+              <span className="text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
+                Nhắc lại
+              </span>
+              <ThemeToggle
+                onChange={setTheme}
+                resolved={resolved}
+                theme={theme}
+              />
+            </div>
           </div>
 
           {showVideoHeader ? (

@@ -71,11 +71,14 @@ export type VideoRecord = {
 export type GapMode = 'short' | 'normal' | 'long';
 export type UiLang = 'vi' | 'en';
 
+export type ThemeMode = 'light' | 'dark' | 'system';
+
 export type Settings = {
   defaultRepeats: number;
   defaultRate: number;
   gapMode: GapMode;
   uiLang: UiLang;
+  theme: ThemeMode;
 };
 
 export type Index = {
@@ -92,6 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultRate: 1,
   gapMode: 'normal',
   uiLang: 'vi',
+  theme: 'system',
 };
 
 export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -241,6 +245,8 @@ const settingsSchema = z
     defaultRate: z.number().positive().finite(),
     gapMode: z.enum(['short', 'normal', 'long']),
     uiLang: z.enum(['vi', 'en']),
+    // Optional so indexes written before the theme setting keep their values.
+    theme: z.enum(['light', 'dark', 'system']).default('system'),
   })
   .strict();
 
