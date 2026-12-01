@@ -1,137 +1,144 @@
-import {
-  Minus,
-  Pause,
-  Play,
-  Plus,
-  Repeat,
-} from 'lucide-react';
-
-import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { formatTime } from '@/lib/format';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import type { GapMode } from '@/lib/storage';
+import { cn } from '@/lib/utils';
+
+import { formatGapMs } from '@/entrypoints/sidepanel/time';
+
+const REPEAT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 type LoopBarProps = {
-  start: number;
-  end: number;
   repeats: number;
-  speed: number;
-  playing: boolean;
+  rate: number;
+  gapMode: GapMode;
+  gapMs: number;
+  disabled?: boolean;
+  className?: string;
   onRepeatsChange: (repeats: number) => void;
-  onSpeedChange: (speed: number) => void;
-  onTogglePlay: () => void;
+  onRateChange: (rate: number) => void;
+  onRateCommit?: (rate: number) => void;
+  onGapModeChange: (mode: GapMode) => void;
 };
 
+function firstSliderValue(value: number | readonly number[]): number | null {
+  if (typeof value === 'number') {
+    return value;
+  }
+  const first = value[0];
+  return typeof first === 'number' ? first : null;
+}
+
+/** Loop settings: repeats (1–9), rate (0.5–2.0) and the gap preset. */
 export function LoopBar({
-  start,
-  end,
   repeats,
-  speed,
-  playing,
+  rate,
+  gapMode,
+  gapMs,
+  disabled = false,
+  className,
   onRepeatsChange,
-  onSpeedChange,
-  onTogglePlay,
+  onRateChange,
+  onRateCommit,
+  onGapModeChange,
 }: LoopBarProps) {
   return (
-    <section className="comic-panel p-3">
-      <div className="flex items-center justify-between">
+    <div className={cn('flex flex-col', className)}>
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <Repeat className="size-4" />
-          <h2 className="comic-title text-xl leading-none">Loop</h2>
-        </div>
-        <span className="rounded-full border-2 border-foreground bg-accent px-2 py-0.5 text-[0.55rem] font-black tracking-[0.12em] uppercase">
-          repeat-after
-        </span>
-      </div>
-
-      <div className="mt-2.5 grid grid-cols-[1fr_1fr_auto] items-center gap-2">
-        <div className="rounded-md border-2 border-foreground bg-secondary px-2 py-1">
-          <p className="text-[0.52rem] font-black tracking-[0.14em] uppercase">
-            A · start
-          </p>
-          <p className="font-mono text-sm font-bold tabular-nums">
-            {formatTime(start)}
-          </p>
-        </div>
-
-        <div className="rounded-md border-2 border-foreground bg-accent px-2 py-1">
-          <p className="text-[0.52rem] font-black tracking-[0.14em] uppercase">
-            B · end
-          </p>
-          <p className="font-mono text-sm font-bold tabular-nums">
-            {formatTime(end)}
-          </p>
-        </div>
-
-        <div
-          aria-label="Repeat count"
-          className="flex items-center gap-1"
-          role="group"
-        >
-          <Button
-            aria-label="Fewer repeats"
-            className="size-6 shadow-[2px_2px_0_0_var(--foreground)]"
-            disabled={repeats <= 1}
-            onClick={() => onRepeatsChange(repeats - 1)}
-            size="icon-xs"
-            variant="outline"
+          <span className="text-[11px] font-black tracking-[0.12em] uppercase">Lặp</span>
+          <Select
+            disabled={disabled}
+            onValueChange={(value) => {
+              const next = Number(value);
+              if (Number.isInteger(next)) {
+                onRepeatsChange(next);
+              }
+            }}
+            value={String(repeats)}
           >
-            <Minus />
-          </Button>
-          <span
-            aria-live="polite"
-            aria-atomic="true"
-            className="comic-title min-w-5 text-center text-xl leading-none"
-          >
-            {repeats}
+            <SelectTrigger
+              aria-label="Số lần lặp"
+              className="comic-shadow-sm h-8 w-[74px] border-2 border-foreground bg-card text-sm font-black"
+              size="sm"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {REPEAT_OPTIONS.map((option) => (
+                <SelectItem key={option} value={String(option)}>
+                  {option} lượt
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] font-black tracking-[0.12em] uppercase">Tốc độ</span>
+          <span className="rounded-md border-2 border-foreground bg-card px-1.5 py-0.5 font-mono text-[11px] font-bold">
+            {rate.toFixed(2)}×
           </span>
-          <Button
-            aria-label="More repeats"
-            className="size-6 shadow-[2px_2px_0_0_var(--foreground)]"
-            disabled={repeats >= 9}
-            onClick={() => onRepeatsChange(repeats + 1)}
-            size="icon-xs"
-            variant="outline"
-          >
-            <Plus />
-          </Button>
         </div>
       </div>
 
-      <div className="mt-3">
-        <div className="mb-1.5 flex items-center justify-between text-[0.58rem] font-black tracking-[0.14em] uppercase">
-          <span>Speed</span>
-          <span className="rounded-md border-2 border-foreground bg-card px-1.5 py-0.5 font-mono text-[0.62rem]">
-            {speed.toFixed(2)}×
-          </span>
-        </div>
-        <Slider
-          aria-label="Playback speed"
-          max={1.5}
-          min={0.5}
+      <Slider
+        aria-label="Tốc độ phát"
+        className="mt-2.5"
+        disabled={disabled}
+        max={2}
+        min={0.5}
+        onValueChange={(value) => {
+          const next = firstSliderValue(value);
+          if (next !== null) {
+            onRateChange(next);
+          }
+        }}
+        onValueCommitted={(value) => {
+          const next = firstSliderValue(value);
+          if (next !== null) {
+            onRateCommit?.(next);
+          }
+        }}
+        step={0.05}
+        value={[rate]}
+      />
+
+      <div className="mt-2.5 flex items-center gap-2">
+        <span className="shrink-0 text-[11px] font-black tracking-[0.12em] uppercase">Nghỉ</span>
+        <ToggleGroup
+          aria-label="Khoảng nghỉ giữa các lượt"
+          className="min-w-0"
+          disabled={disabled}
           onValueChange={(next) => {
-            const nextValue = Array.isArray(next) ? next[0] : next;
-            if (typeof nextValue === 'number') {
-              onSpeedChange(nextValue);
+            const mode = next[0];
+            if (mode === 'short' || mode === 'normal' || mode === 'long') {
+              onGapModeChange(mode);
             }
           }}
-          step={0.05}
-          value={[speed]}
-        />
-      </div>
-
-      <div className="mt-3 flex gap-2">
-        <Button
-          className="h-10 flex-1 text-[0.72rem] font-black tracking-[0.14em] uppercase"
-          onClick={onTogglePlay}
+          value={[gapMode]}
+          variant="outline"
         >
-          {playing ? (
-            <Pause className="size-4 fill-current" />
-          ) : (
-            <Play className="size-4 fill-current" />
-          )}
-          {playing ? 'Pause riff' : 'Play riff'}
-        </Button>
+          <ToggleGroupItem className="h-7 px-2 text-[11px] font-black" value="short">
+            Ngắn
+          </ToggleGroupItem>
+          <ToggleGroupItem className="h-7 px-2 text-[11px] font-black" value="normal">
+            Vừa
+          </ToggleGroupItem>
+          <ToggleGroupItem className="h-7 px-2 text-[11px] font-black" value="long">
+            Dài
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <span className="ml-auto shrink-0 font-mono text-[11px] font-bold text-muted-foreground">
+          {formatGapMs(gapMs)}
+        </span>
       </div>
-    </section>
+    </div>
   );
 }

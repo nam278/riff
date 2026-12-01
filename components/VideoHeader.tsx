@@ -1,86 +1,112 @@
-import { Captions, Play } from 'lucide-react';
+import { Captions, MonitorPlay } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
+import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import { Skeleton } from '@/components/ui/skeleton';
+import { formatTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 type VideoHeaderProps = {
-  title: string;
-  channel: string;
+  title: string | null;
+  channel: string | null;
+  durationMs: number;
+  thumbnailUrl: string | null;
   badge: string;
-  duration: string;
-  thumbnailUrl: string;
-  riffCount: number;
   practiced: number;
+  riffCount: number;
+  loading?: boolean;
 };
 
+/**
+ * Compact 64×36 video header, not the demo's 16:9 hero. Two title lines keep
+ * long YouTube titles readable without pushing the riff list below the fold.
+ */
 export function VideoHeader({
   title,
   channel,
-  badge,
-  duration,
+  durationMs,
   thumbnailUrl,
-  riffCount,
+  badge,
   practiced,
+  riffCount,
+  loading = false,
 }: VideoHeaderProps) {
-  const progress = riffCount > 0 ? (practiced / riffCount) * 100 : 0;
+  const [imageFailed, setImageFailed] = useState(false);
+  const percent = riffCount > 0 ? Math.round((practiced / riffCount) * 100) : 0;
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [thumbnailUrl]);
 
   return (
-    <section className="comic-panel overflow-hidden">
-      <div className="relative aspect-video border-b-2 border-foreground bg-accent">
-        <img
-          alt=""
-          className="absolute inset-0 size-full object-cover"
-          referrerPolicy="no-referrer"
-          src={thumbnailUrl}
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+    <section className="comic-panel overflow-hidden p-2.5">
+      <div className="flex items-start gap-2.5">
+        <div className="relative h-9 w-16 shrink-0 overflow-hidden rounded-md border-2 border-foreground bg-accent">
+          {loading ? (
+            <Skeleton className="size-full rounded-none" />
+          ) : thumbnailUrl && !imageFailed ? (
+            <img
+              alt=""
+              className="size-full object-cover"
+              onError={() => setImageFailed(true)}
+              referrerPolicy="no-referrer"
+              src={thumbnailUrl}
+            />
+          ) : (
+            <span className="grid size-full place-items-center">
+              <MonitorPlay aria-hidden="true" className="size-5" />
+            </span>
+          )}
+        </div>
 
-        <span className="comic-shadow-sm absolute top-2 left-2 rounded-md border-2 border-foreground bg-secondary px-1.5 py-0.5 text-[0.58rem] font-black tracking-[0.14em] uppercase">
-          {badge}
-        </span>
-        <span className="comic-shadow-sm absolute top-2 right-2 rounded-md border-2 border-foreground bg-card px-1.5 py-0.5 font-mono text-[0.62rem] font-bold">
-          {duration}
-        </span>
+        <div className="min-w-0 flex-1">
+          {loading ? (
+            <div className="space-y-1.5">
+              <Skeleton className="h-3.5 w-full" />
+              <Skeleton className="h-3.5 w-2/3" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          ) : (
+            <>
+              <h2 className="line-clamp-2 text-sm leading-tight font-black">
+                {title ?? 'Video YouTube'}
+              </h2>
+              <p className="mt-0.5 truncate text-[11px] font-bold text-muted-foreground">
+                {channel ?? 'Chưa có thông tin kênh'}
+                {durationMs > 0 ? ` · ${formatTime(durationMs / 1000)}` : ''}
+              </p>
+            </>
+          )}
+        </div>
 
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 grid place-items-center"
-        >
-          <span className="grid size-12 place-items-center rounded-full border-2 border-foreground bg-primary text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)]">
-            <Play className="size-5 fill-current" />
-          </span>
-        </span>
-
-        <p className="absolute right-2 bottom-2 left-2 truncate text-[0.65rem] font-extrabold tracking-wide text-white">
-          {channel}
-        </p>
+        {badge !== '—' ? (
+          <Badge
+            className="comic-shadow-sm shrink-0 border-2 border-foreground bg-secondary text-[11px] font-black"
+            variant="secondary"
+          >
+            {badge}
+          </Badge>
+        ) : null}
       </div>
 
-      <div className="p-3">
-        <div className="flex items-center gap-1.5 text-[0.6rem] font-extrabold tracking-[0.12em] uppercase">
-          <Captions className="size-3.5" />
-          <span>English captions</span>
-          <span className="ml-auto text-muted-foreground">
-            {practiced}/{riffCount} practiced
-          </span>
-        </div>
-
-        <h2 className="mt-1.5 text-[1.05rem] leading-tight font-black">
-          {title}
-        </h2>
-
-        <div
-          aria-label={`${practiced} of ${riffCount} riffs practiced`}
-          aria-valuemax={riffCount}
-          aria-valuemin={0}
-          aria-valuenow={practiced}
-          className="mt-2.5 h-2.5 overflow-hidden rounded-full border-2 border-foreground bg-muted"
-          role="progressbar"
-        >
-          <div
-            className={cn('h-full bg-primary transition-[width] duration-300')}
-            style={{ width: `${progress}%` }}
-          />
-        </div>
+      <div className="mt-2 flex items-center gap-2">
+        <Captions aria-hidden="true" className="size-3.5 shrink-0" />
+        <Progress
+          aria-label={`Đã luyện ${practiced} trên ${riffCount} riff`}
+          className={cn(
+            'min-w-0 flex-1 gap-0',
+            '[&_[data-slot=progress-track]]:h-2.5 [&_[data-slot=progress-track]]:rounded-full',
+            '[&_[data-slot=progress-track]]:border-2 [&_[data-slot=progress-track]]:border-foreground',
+            '[&_[data-slot=progress-track]]:bg-muted',
+            '[&_[data-slot=progress-indicator]]:bg-primary',
+          )}
+          max={100}
+          value={percent}
+        />
+        <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
+          {practiced}/{riffCount}
+        </span>
       </div>
     </section>
   );
