@@ -243,9 +243,12 @@ riff/
 
 - **WXT** — framework cho extension, sinh manifest, HMR, hỗ trợ side panel.
 - **React 18 + TypeScript**
-- **Tailwind CSS**
+- **Tailwind CSS v4** — cấu hình CSS-first, design token bằng `@theme`.
+- **shadcn/ui** — component copy vào repo qua CLI, không phải dependency runtime.
 - **Vitest** cho unit test `lib/`
 - Không state library ở v1: `useState` + một custom hook `useDrill` là đủ.
+
+**Rủi ro chưa kiểm chứng:** `shadcn init` đi tìm dấu hiệu framework (Vite/Next) trong project. WXT cũng chạy trên Vite nhưng cấu trúc `entrypoints/` khác Vite chuẩn. Phải spike trước khi viết plan — nếu CLI không nhận, dùng shadcn theo kiểu copy component thủ công, vẫn giữ nguyên component code.
 
 ## 12. Testing
 

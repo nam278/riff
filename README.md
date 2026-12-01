@@ -36,4 +36,5 @@ npm test
 
 ## Tài liệu
 
+- Handoff (trạng thái + việc tiếp theo): `docs/HANDOFF.md`
 - Design: `docs/superpowers/specs/2026-12-01-riff-design.md`
