@@ -441,10 +441,10 @@ riff/
 | File | Test |
 |---|---|
 | `lib/youtube.ts` | 6 dạng URL; chọn track manual→asr; parse srv3 `<p>` (bỏ `a="1"` rỗng); json3 ASR rolling dedupe; `end = next.t`; `dDurationMs` thiếu; `baseUrl` relative/escaped/đã có `fmt`; 200 body rỗng; client version cutoff; `pot` + `c=WEB`; live/age-restricted; min/max duration; pre-roll/tail; dấu phẩy soft boundary |
-| `lib/loop.ts` | 3 lượt đúng; gap đúng thời lượng; stop giữa chừng; đổi rate giữa chừng; end clamp; visibility (rAF dừng); seek guard; `play()` reject; repeat 1 và 9 |
-| `lib/drill.ts` | select→listen→loop→record→review→rate→next; cancel giữa; video change; take 2; mic denied |
+| `lib/loop.ts` | 3 lượt đúng; gap đúng thời lượng; stop giữa chừng; đổi rate giữa chừng; dynamic safety/`stopAtMs`; end clamp; stop reason; repeat 1 và 9; invalid config |
+| `lib/drill.ts` | select→listen→loop→record→review→rate→next; cancel giữa; video change; take 2; mic denied/granted |
 | `lib/storage.ts` | id ổn định khi re-parse; key tách; migration; quota eviction; cache TTL; serialize/flush |
-| `lib/cues.ts` | đuôi /s,z,t,d/; từ ≥3 âm tiết; cụm phụ âm + nguyên âm |
+| `lib/cues.ts` | đuôi /s,z,t,d/; từ ≥3 âm tiết; cụm phụ âm + nguyên âm; priority; false-positive cases |
 
 ### 12.2. Manual checklist
 
@@ -460,6 +460,7 @@ riff/
 10. Mic denied/lần đầu → onboarding page, thông báo đúng.
 11. Live/Shorts/age-restricted → thông báo đúng, không crash.
 12. Storage đầy → thông báo + xoá bớt.
+13. Content script: seek tay khi loop → không double-advance; `play()` bị reject (autoplay) → hướng dẫn; visibility → loop dừng. (Thuộc #5, không phải unit `lib/loop`.)
 
 ## 13. Rủi ro và cách cô lập
 
