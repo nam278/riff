@@ -60,6 +60,15 @@ export type VideoState = {
  */
 export type ContentVideoState = Omit<VideoState, 'tabId'>;
 
+/** Background router failures the side panel can render (design spec §4.2, §5). */
+export type RouteErrorCode =
+  | 'no-youtube-tab'
+  | 'content-unavailable'
+  | 'invalid-message'
+  | 'route-failed';
+
+export type RouteError = { ok: false; error: RouteErrorCode };
+
 /** Side panel / background → content script commands (design spec §5). */
 export type Msg =
   | { type: 'GET_VIDEO_STATE'; tabId?: number }
