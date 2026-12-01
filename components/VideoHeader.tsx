@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 type VideoHeaderProps = {
   title: string;
   channel: string;
+  badge: string;
   duration: string;
   thumbnailUrl: string;
   riffCount: number;
@@ -14,6 +15,7 @@ type VideoHeaderProps = {
 export function VideoHeader({
   title,
   channel,
+  badge,
   duration,
   thumbnailUrl,
   riffCount,
@@ -33,13 +35,16 @@ export function VideoHeader({
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
 
         <span className="comic-shadow-sm absolute top-2 left-2 rounded-md border-2 border-foreground bg-secondary px-1.5 py-0.5 text-[0.58rem] font-black tracking-[0.14em] uppercase">
-          TED · EN
+          {badge}
         </span>
         <span className="comic-shadow-sm absolute top-2 right-2 rounded-md border-2 border-foreground bg-card px-1.5 py-0.5 font-mono text-[0.62rem] font-bold">
           {duration}
         </span>
 
-        <span className="absolute inset-0 grid place-items-center">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 grid place-items-center"
+        >
           <span className="grid size-12 place-items-center rounded-full border-2 border-foreground bg-primary text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)]">
             <Play className="size-5 fill-current" />
           </span>

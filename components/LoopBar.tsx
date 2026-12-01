@@ -4,7 +4,6 @@ import {
   Play,
   Plus,
   Repeat,
-  RotateCcw,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -20,7 +19,6 @@ type LoopBarProps = {
   onRepeatsChange: (repeats: number) => void;
   onSpeedChange: (speed: number) => void;
   onTogglePlay: () => void;
-  onRestart: () => void;
 };
 
 export function LoopBar({
@@ -32,7 +30,6 @@ export function LoopBar({
   onRepeatsChange,
   onSpeedChange,
   onTogglePlay,
-  onRestart,
 }: LoopBarProps) {
   return (
     <section className="comic-panel p-3">
@@ -65,7 +62,11 @@ export function LoopBar({
           </p>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div
+          aria-label="Repeat count"
+          className="flex items-center gap-1"
+          role="group"
+        >
           <Button
             aria-label="Fewer repeats"
             className="size-6 shadow-[2px_2px_0_0_var(--foreground)]"
@@ -76,7 +77,11 @@ export function LoopBar({
           >
             <Minus />
           </Button>
-          <span className="comic-title min-w-5 text-center text-xl leading-none">
+          <span
+            aria-live="polite"
+            aria-atomic="true"
+            className="comic-title min-w-5 text-center text-xl leading-none"
+          >
             {repeats}
           </span>
           <Button
@@ -125,15 +130,6 @@ export function LoopBar({
             <Play className="size-4 fill-current" />
           )}
           {playing ? 'Pause riff' : 'Play riff'}
-        </Button>
-        <Button
-          aria-label="Restart loop"
-          className="size-10"
-          onClick={onRestart}
-          size="icon-lg"
-          variant="outline"
-        >
-          <RotateCcw className="size-4" />
         </Button>
       </div>
     </section>

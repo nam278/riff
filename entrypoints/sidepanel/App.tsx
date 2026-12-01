@@ -1,4 +1,4 @@
-import { Settings, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { LoopBar } from '@/components/LoopBar';
@@ -9,6 +9,7 @@ import { VideoHeader } from '@/components/VideoHeader';
 const DEMO_VIDEO = {
   title: 'How to speak so that people want to listen',
   channel: 'Julian Treasure · TED',
+  badge: 'TED · EN',
   duration: '9:58',
   thumbnailUrl: 'https://i.ytimg.com/vi/eIho2S0ZahI/hqdefault.jpg',
 };
@@ -53,8 +54,8 @@ const DEMO_SEGMENTS: RiffSegment[] = [
 ];
 
 export default function App() {
+  const [segments, setSegments] = useState<RiffSegment[]>(DEMO_SEGMENTS);
   const [activeId, setActiveId] = useState('s2');
-  const [repeats, setRepeats] = useState(3);
   const [speed, setSpeed] = useState(0.9);
   const [playing, setPlaying] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -74,9 +75,8 @@ export default function App() {
   }, [recording]);
 
   const activeSegment =
-    DEMO_SEGMENTS.find((segment) => segment.id === activeId) ??
-    DEMO_SEGMENTS[0]!;
-  const practiced = DEMO_SEGMENTS.filter((segment) => segment.done).length;
+    segments.find((segment) => segment.id === activeId) ?? segments[0]!;
+  const practiced = segments.filter((segment) => segment.done).length;
 
   const handleSelect = (id: string) => {
     setActiveId(id);
@@ -86,15 +86,22 @@ export default function App() {
     setHasTake(false);
   };
 
-  const handleTogglePlay = () => {
+  const stopRecording = () => {
     setRecording(false);
+    setHasTake(elapsed > 0);
+  };
+
+  const handleTogglePlay = () => {
+    if (recording) {
+      stopRecording();
+    }
+
     setPlaying((current) => !current);
   };
 
   const handleToggleRecord = () => {
     if (recording) {
-      setRecording(false);
-      setHasTake(elapsed > 0);
+      stopRecording();
       return;
     }
 
@@ -102,6 +109,16 @@ export default function App() {
     setElapsed(0);
     setHasTake(false);
     setRecording(true);
+  };
+
+  const handleRepeatsChange = (nextRepeats: number) => {
+    setSegments((current) =>
+      current.map((segment) =>
+        segment.id === activeId
+          ? { ...segment, repeats: nextRepeats }
+          : segment,
+      ),
+    );
   };
 
   return (
@@ -114,20 +131,14 @@ export default function App() {
             shadow lab
           </span>
         </div>
-
-        <span
-          className="comic-shadow-sm grid size-8 place-items-center rounded-full border-2 border-foreground bg-card"
-          title="Settings — UI preview"
-        >
-          <Settings className="size-4" />
-        </span>
       </header>
 
       <VideoHeader
+        badge={DEMO_VIDEO.badge}
         channel={DEMO_VIDEO.channel}
         duration={DEMO_VIDEO.duration}
         practiced={practiced}
-        riffCount={DEMO_SEGMENTS.length}
+        riffCount={segments.length}
         thumbnailUrl={DEMO_VIDEO.thumbnailUrl}
         title={DEMO_VIDEO.title}
       />
@@ -135,17 +146,17 @@ export default function App() {
       <SegmentList
         activeId={activeSegment.id}
         onSelect={handleSelect}
-        segments={DEMO_SEGMENTS}
+        practiced={practiced}
+        segments={segments}
       />
 
       <LoopBar
         end={activeSegment.end}
-        onRepeatsChange={setRepeats}
-        onRestart={() => setPlaying(false)}
+        onRepeatsChange={handleRepeatsChange}
         onSpeedChange={setSpeed}
         onTogglePlay={handleTogglePlay}
         playing={playing}
-        repeats={repeats}
+        repeats={activeSegment.repeats}
         speed={speed}
         start={activeSegment.start}
       />

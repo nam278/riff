@@ -15,22 +15,22 @@ export type RiffSegment = {
 type SegmentListProps = {
   segments: RiffSegment[];
   activeId: string;
+  practiced: number;
   onSelect: (id: string) => void;
 };
 
 export function SegmentList({
   segments,
   activeId,
+  practiced,
   onSelect,
 }: SegmentListProps) {
-  const doneCount = segments.filter((segment) => segment.done).length;
-
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-end justify-between px-0.5">
         <h2 className="comic-title text-2xl leading-none">Riffs</h2>
         <p className="text-[0.6rem] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
-          {doneCount} done · {segments.length} total
+          {practiced} done · {segments.length} total
         </p>
       </div>
 
