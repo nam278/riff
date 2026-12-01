@@ -111,7 +111,7 @@ riff/
 │   ├── youtube-main.content.ts    # MAIN world: player response + getAudioTrack
 │   ├── mic-permission/{index.html,main.tsx}
 │   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,style.css,hooks/}
-├── lib/{messages,player-relay,youtube,youtube-dom,loop,drill,cues,storage,format,utils}.ts
+├── lib/{messages,background-router,player-relay,youtube,youtube-dom,loop,drill,cues,storage,format,utils}.ts
 ├── components/{VideoHeader,SegmentList,LoopBar,DrillControls,TakeReview,Rating,Recorder,EmptyState}.tsx
 ├── components/ui/                 # shadcn copy-ins (Base UI, base-nova)
 └── tests/{youtube,loop,drill,cues,storage,format}.test.ts

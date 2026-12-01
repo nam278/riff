@@ -79,7 +79,7 @@ Extension Manifest V3, bốn context chính và một trang phụ:
 
 - Background gọi `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`.
 - User bấm icon Riff một lần; Chrome không cho extension tự mở panel khi vào trang.
-- Panel **global** (không tab-specific) + re-resolve active tab khi `tabs.onActivated`/`onUpdated`; nếu tab không phải YouTube hoặc không có video → EmptyState.
+- Panel **global** (không tab-specific). Background re-resolve active tab cho **mỗi command**; side panel poll `GET_VIDEO_STATE` ~1s và reset khi `videoId`/`tabId` đổi hoặc không còn video. Không cần `tabs.onActivated` listener trong background; panel sở hữu việc hiển thị EmptyState khi tab không phải YouTube.
 - Nếu extension vừa cài/reload mà tab YouTube đang mở, cần reload tab một lần để content script inject.
 
 ### 4.2. Tab resolution
@@ -159,6 +159,7 @@ export type TranscriptResult =
       ok: false;
       reason:
         | 'no-captions'
+        | 'no-video'
         | 'blocked'
         | 'login-required'
         | 'live-unsupported'
@@ -218,7 +219,7 @@ Không hardcode một client/version. Thứ tự:
 
 ### 6.5. Thất bại thì sao
 
-`no-captions`, `blocked`, `login-required`, `live-unsupported`, `empty-track`, `parse-failed`, `fetch-failed` → side panel hiện thông báo riêng và **vẫn cho drill** bằng manual A/B. Đây là đường lui bắt buộc.
+`no-captions`, `no-video`, `blocked`, `login-required`, `live-unsupported`, `empty-track`, `parse-failed`, `fetch-failed` → side panel hiện thông báo riêng và **vẫn cho drill** bằng manual A/B (trừ `no-video`: hiện EmptyState). Đây là đường lui bắt buộc.
 
 **Spike gate trước khi build UI:** chạy trên 20–30 video (manual en, ASR only, không caption, age-restricted, live, Shorts, video dài, nhiều track). Đo 200-có-data / 200-rỗng / 400/403. Nếu < 70–80% lấy được, đổi chiến lược (A/B-first hoặc transcript là bonus).
 
@@ -385,6 +386,7 @@ riff/
 │       └── style.css
 ├── lib/
 │   ├── messages.ts              # contract
+│   ├── background-router.ts     # stateless command router (ports)
 │   ├── player-relay.ts          # MAIN ↔ isolated relay protocol
 │   ├── youtube.ts               # URL, track, srv3/json3 parse, merge, errors
 │   ├── youtube-dom.ts           # fallback transcript panel (DOM; optional)
