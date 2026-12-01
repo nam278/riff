@@ -1,136 +1,157 @@
-import { Headphones, Mic, Pause, Play, Square, Volume2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Mic, ShieldAlert, Square } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import { formatTime } from '@/lib/format';
+import {
+  type RecorderError,
+  type RecorderStage,
+  recorderErrorMessage,
+} from '@/lib/recorder';
 import { cn } from '@/lib/utils';
 
 type RecorderProps = {
-  recording: boolean;
-  elapsed: number;
-  hasTake: boolean;
-  onToggleRecord: () => void;
+  stage: RecorderStage;
+  countdown: number;
+  elapsedMs: number;
+  autoStopMs: number;
+  error: RecorderError | null;
+  micBlocked: boolean;
+  onStop: () => void;
+  onOpenMicSettings: () => void;
 };
 
-const WAVE_BARS = [8, 15, 22, 12, 26, 18, 10, 24, 14, 20, 9, 25, 16, 11, 21, 13];
+function stageLabel(stage: RecorderStage, countdown: number): string {
+  switch (stage) {
+    case 'permission':
+      return 'Đang chờ cấp quyền micro…';
+    case 'waiting-pause':
+      return 'Đang dừng video trước khi thu…';
+    case 'arming':
+      return 'Đang khởi động micro…';
+    case 'countdown':
+      return `Đếm ngược ${countdown}…`;
+    case 'recording':
+      return 'Đang thu';
+    case 'saving':
+      return 'Đang lưu bản ghi…';
+    default:
+      return 'Chưa thu';
+  }
+}
 
+/**
+ * Compact recording status inside the take card. The transport button starts
+ * the recorder; this block explains what the recorder is doing, shows elapsed
+ * time against the auto-stop cap, and offers the only stop/deny actions.
+ */
 export function Recorder({
-  recording,
-  elapsed,
-  hasTake,
-  onToggleRecord,
+  stage,
+  countdown,
+  elapsedMs,
+  autoStopMs,
+  error,
+  micBlocked,
+  onStop,
+  onOpenMicSettings,
 }: RecorderProps) {
-  const [preview, setPreview] = useState<'original' | 'take' | null>(null);
+  const active = stage !== 'idle';
+  const canStop =
+    stage === 'countdown' ||
+    stage === 'recording' ||
+    stage === 'permission' ||
+    stage === 'waiting-pause' ||
+    stage === 'arming';
+  const showBlocked = micBlocked && stage === 'idle';
 
-  useEffect(() => {
-    if (!hasTake) {
-      setPreview(null);
-    }
-  }, [hasTake]);
+  if (!active && !error && !showBlocked) {
+    return null;
+  }
 
   return (
-    <section className="comic-panel p-3">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <p className="text-[0.55rem] font-black tracking-[0.18em] text-muted-foreground uppercase">
-            Your take
-          </p>
-          <h2 className="comic-title text-xl leading-none">Say it back</h2>
-        </div>
-        <span className="flex items-center gap-1 rounded-full border-2 border-foreground bg-muted px-2 py-0.5 text-[0.52rem] font-black tracking-[0.1em] uppercase">
-          <Headphones className="size-3" />
-          video pauses
-        </span>
+    <div
+      className={cn(
+        'rounded-lg border-2 border-foreground px-2.5 py-2',
+        showBlocked || error ? 'bg-destructive/10' : 'bg-muted/50',
+      )}
+    >
+      <div className="flex items-center gap-2">
+        {showBlocked || error ? (
+          <ShieldAlert aria-hidden="true" className="size-4 shrink-0 text-destructive" />
+        ) : (
+          <Mic aria-hidden="true" className="size-4 shrink-0" />
+        )}
+        <p aria-live="polite" className="min-w-0 flex-1 text-sm font-black">
+          {showBlocked ? 'Micro đang bị chặn' : stageLabel(stage, countdown)}
+        </p>
+        {canStop ? (
+          <Button
+            aria-label={
+              stage === 'recording' ? 'Dừng ghi âm' : 'Huỷ bản ghi đang chuẩn bị'
+            }
+            className="h-8 text-[11px] font-black tracking-[0.08em] uppercase"
+            onClick={onStop}
+            size="sm"
+            type="button"
+            variant="destructive"
+          >
+            <Square aria-hidden="true" className="size-3.5 fill-current" />
+            {stage === 'recording' ? 'Dừng' : 'Huỷ'}
+          </Button>
+        ) : null}
       </div>
 
-      <div className="mt-2.5 flex items-center gap-3">
-        <button
-          aria-label={recording ? 'Stop recording' : 'Start recording'}
-          aria-pressed={recording}
-          className={cn(
-            'grid size-14 shrink-0 place-items-center rounded-full border-2 border-foreground transition-all outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-            recording
-              ? 'translate-x-[2px] translate-y-[2px] bg-destructive text-destructive-foreground'
-              : 'bg-primary text-primary-foreground shadow-[4px_4px_0_0_var(--foreground)] hover:brightness-105 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none',
-          )}
-          onClick={onToggleRecord}
+      {stage === 'countdown' ? (
+        <p
+          aria-label={`Bắt đầu nói sau ${countdown} giây`}
+          className="comic-title mt-1 text-4xl leading-none tabular-nums"
+        >
+          {countdown}
+        </p>
+      ) : null}
+
+      {stage === 'recording' || stage === 'saving' ? (
+        <div className="mt-1.5 flex items-center gap-2">
+          <Progress
+            aria-label="Thời lượng bản ghi"
+            className={cn(
+              'min-w-0 flex-1 gap-0',
+              '[&_[data-slot=progress-track]]:h-2 [&_[data-slot=progress-track]]:border-2',
+              '[&_[data-slot=progress-track]]:border-foreground [&_[data-slot=progress-track]]:bg-card',
+              '[&_[data-slot=progress-indicator]]:bg-primary',
+            )}
+            max={Math.max(1, autoStopMs)}
+            value={Math.min(elapsedMs, autoStopMs)}
+          />
+          <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
+            {formatTime(elapsedMs / 1000)} / {formatTime(autoStopMs / 1000)}
+          </span>
+        </div>
+      ) : null}
+
+      {showBlocked || error ? (
+        <p className="mt-1 text-[11px] font-bold text-destructive">
+          {error ? recorderErrorMessage(error) : 'Chrome đang chặn micro của extension.'}
+        </p>
+      ) : null}
+
+      {showBlocked ? (
+        <Button
+          className="mt-2 h-8 w-full text-[11px] font-black tracking-[0.08em] uppercase"
+          onClick={onOpenMicSettings}
+          size="sm"
           type="button"
-        >
-          {recording ? (
-            <Square className="size-5 fill-current" />
-          ) : (
-            <Mic className="size-6" />
-          )}
-        </button>
-
-        <div className="min-w-0">
-          <p className="text-[0.55rem] font-black tracking-[0.14em] text-muted-foreground uppercase">
-            {recording ? 'Recording…' : hasTake ? 'Take saved' : 'Ready'}
-          </p>
-          <p className="font-mono text-2xl leading-none font-black tabular-nums">
-            {formatTime(elapsed)}
-          </p>
-        </div>
-
-        <div
-          aria-hidden="true"
-          className="ml-auto hidden h-10 items-center gap-1 min-[360px]:flex"
-        >
-          {WAVE_BARS.map((height, index) => (
-            <span
-              className={cn(
-                'w-1 rounded-full',
-                recording
-                  ? 'animate-pulse bg-primary'
-                  : hasTake
-                    ? 'bg-accent'
-                    : 'bg-foreground/20',
-              )}
-              key={index}
-              style={{
-                animationDelay: `${index * 45}ms`,
-                height: `${height}px`,
-              }}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-2.5 grid grid-cols-2 gap-2">
-        <Button
-          className="h-8 text-[0.62rem] font-black tracking-[0.1em] uppercase"
-          onClick={() =>
-            setPreview((current) =>
-              current === 'original' ? null : 'original',
-            )
-          }
-          size="sm"
-          variant="outline"
-        >
-          {preview === 'original' ? (
-            <Pause className="size-3.5" />
-          ) : (
-            <Volume2 className="size-3.5" />
-          )}
-          Original
-        </Button>
-        <Button
-          className="h-8 text-[0.62rem] font-black tracking-[0.1em] uppercase"
-          disabled={!hasTake}
-          onClick={() =>
-            setPreview((current) => (current === 'take' ? null : 'take'))
-          }
-          size="sm"
           variant="secondary"
         >
-          {preview === 'take' ? (
-            <Pause className="size-3.5" />
-          ) : (
-            <Play className="size-3.5" />
-          )}
-          Your take
+          Mở cài đặt micro
         </Button>
-      </div>
-    </section>
+      ) : null}
+
+      {stage === 'recording' ? (
+        <p className="mt-1 text-[11px] font-bold text-muted-foreground">
+          Bản ghi chỉ nằm trên máy và mất khi đóng panel.
+        </p>
+      ) : null}
+    </div>
   );
 }

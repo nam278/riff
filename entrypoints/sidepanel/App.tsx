@@ -1,5 +1,6 @@
 import { Clapperboard, Radio, Sparkles, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 
 import { DrillControls } from '@/components/DrillControls';
@@ -24,15 +25,22 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster } from '@/components/ui/sonner';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { cueForText } from '@/lib/cues';
+import { recorderErrorMessage } from '@/lib/recorder';
 import { cn } from '@/lib/utils';
 
 import { ManualAbPanel } from './ManualAbPanel';
+import { useAbaPlayback } from './hooks/useAbaPlayback';
+import { useDrill } from './hooks/useDrill';
 import { useProgressPersistence } from './hooks/useProgressPersistence';
+import { useRecorder } from './hooks/useRecorder';
 import { useRiffSession } from './hooks/useRiffSession';
 import { useThemePreference } from './hooks/useThemePreference';
 import {
   countPracticed,
   gapMsForRange,
+  nextSegmentId,
+  selectActiveSegment,
   selectLoopRange,
   transcriptFailureCopy,
 } from './rules';
@@ -83,6 +91,7 @@ export default function App() {
       loopPhase: state.loopPhase,
       loopRepeatIndex: state.loopRepeatIndex,
       loopRepeats: state.loopRepeats,
+      loopDoneCount: state.loopDoneCount,
       progress: state.progress,
     })),
   );
@@ -124,6 +133,262 @@ export default function App() {
     view.status === 'loading' ||
     view.transcriptLoading ||
     view.videoId === null;
+
+  const activeSegment = useMemo(
+    () => selectActiveSegment(view),
+    [view.segments, view.activeSegmentId],
+  );
+  const riffDurationMs = range ? range.endMs - range.startMs : 0;
+  const drill = useDrill(view.loopPhase, view.loopDoneCount);
+  const recorder = useRecorder({
+    riffDurationMs,
+    disabled: controlsDisabled || range === null,
+    onDrillEvent: drill.dispatch,
+    onRecordingAborted: drill.rearm,
+    stopVideo: session.stopRiff,
+  });
+  const aba = useAbaPlayback({
+    range: range ? { startMs: range.startMs, endMs: range.endMs } : null,
+    rate: view.rate,
+    take: recorder.activeTake,
+    onDone: drill.reviewDone,
+    playRangeOnce: session.playRangeOnce,
+  });
+  const cue = useMemo(
+    () => (activeSegment ? cueForText(activeSegment.text) : null),
+    [activeSegment],
+  );
+  const nextRiffId = nextSegmentId(view.segments, view.activeSegmentId);
+
+  const lastVideoIdRef = useRef(view.videoId);
+  useEffect(() => {
+    if (lastVideoIdRef.current === view.videoId) {
+      return;
+    }
+    lastVideoIdRef.current = view.videoId;
+    drill.videoChanged();
+    aba.cancel();
+    recorder.reset();
+  }, [view.videoId, drill.videoChanged, aba.cancel, recorder.reset]);
+
+  const canRecord =
+    !controlsDisabled &&
+    range !== null &&
+    !recorder.active &&
+    ((drill.state.phase === 'recording' && !drill.state.recordingStarted) ||
+      drill.state.phase === 'take2' ||
+      (drill.state.phase === 'error' &&
+        !recorder.micBlocked &&
+        (drill.state.resumePhase === 'recording' ||
+          drill.state.resumePhase === 'take2')));
+
+  const recordHint = recorder.micBlocked
+    ? null
+    : recorder.stage === 'permission'
+      ? 'Đang chờ cấp quyền micro…'
+      : recorder.stage === 'waiting-pause'
+        ? 'Đang dừng video trước khi thu…'
+        : recorder.stage === 'arming'
+          ? 'Đang khởi động micro…'
+          : recorder.stage === 'saving'
+            ? 'Đang lưu bản ghi…'
+            : recorder.stage === 'countdown'
+              ? 'Đếm ngược — bắt đầu nói khi hết số.'
+              : recorder.stage === 'recording'
+                ? 'Đang thu — bấm Dừng khi nói xong.'
+                : drill.state.phase === 'recording' && !drill.state.recordingStarted
+                  ? 'Hết lượt — bấm Ghi âm để nói.'
+                  : drill.state.phase === 'take2'
+                    ? 'Lượt ghi thứ 2 — bấm Ghi âm.'
+                    : drill.state.phase === 'reviewing' && !drill.state.reviewed
+                      ? 'Nghe cặp A/B/A rồi chọn Đạt hoặc Chưa.'
+                      : drill.state.phase === 'reviewing' && drill.state.reviewed
+                        ? 'Chọn Đạt nếu ổn, Chưa nếu muốn luyện lại.'
+                        : drill.state.phase === 'rated'
+                          ? drill.state.rating === 'good'
+                            ? 'Đạt — chọn Câu tiếp trong thẻ Bản ghi.'
+                            : 'Chưa — bấm Luyện lại trong thẻ Bản ghi.'
+                          : recorder.error
+                            ? recorderErrorMessage(recorder.error)
+                            : null;
+
+  const ratingDisabled =
+    controlsDisabled ||
+    range === null ||
+    !(drill.state.phase === 'reviewing' && drill.state.reviewed);
+
+  const handleSelectRiff = (segmentId: string) => {
+    if (recorder.active) {
+      toast.info('Đang thu — dừng bản ghi trước khi đổi câu.');
+      return;
+    }
+    aba.cancel();
+    recorder.clearTakes();
+    if (drill.state.phase === 'recording' || drill.state.phase === 'take2') {
+      // SELECT_RIFF deliberately refuses while the recorder is armed; moving
+      // to another riff means leaving that armed attempt.
+      drill.cancel();
+    }
+    drill.startRiff(segmentId);
+    void session.selectRiff(segmentId);
+  };
+
+  const handlePlay = () => {
+    if (recorder.active || aba.running) {
+      return;
+    }
+    const startingFresh =
+      drill.state.phase === 'idle' ||
+      drill.state.phase === 'next' ||
+      drill.state.phase === 'rated' ||
+      drill.state.phase === 'error';
+    if (startingFresh && range) {
+      aba.cancel();
+      recorder.clearTakes();
+      drill.startRiff(range.id);
+    }
+    void session.playRiff();
+  };
+
+  const handleRecord = () => {
+    if (recorder.canStop) {
+      recorder.stop();
+      return;
+    }
+    if (!canRecord) {
+      return;
+    }
+    if (drill.state.phase === 'error' && !recorder.micBlocked) {
+      // A hardware/temporary failure is retryable without a grant.
+      drill.micGranted();
+    }
+    void recorder.start();
+  };
+
+  const handleTake2 = () => {
+    if (recorder.active || drill.state.phase !== 'reviewing' || !drill.state.reviewed) {
+      return;
+    }
+    drill.take2();
+    void recorder.start();
+  };
+
+  const handleRate = (rating: 'good' | 'again') => {
+    if (
+      drill.state.phase !== 'reviewing' ||
+      !drill.state.reviewed ||
+      range === null
+    ) {
+      return;
+    }
+    drill.rate(rating);
+    session.rateRiff(range.id, rating);
+  };
+
+  const handleRetry = () => {
+    if (drill.state.phase !== 'rated' || range === null) {
+      return;
+    }
+    aba.cancel();
+    recorder.clearTakes();
+    drill.startRiff(range.id);
+    if (view.rangeSource === 'segment' && view.activeSegmentId) {
+      void session.selectRiff(view.activeSegmentId);
+    } else {
+      void session.playRiff();
+    }
+  };
+
+  const handleNext = () => {
+    if (drill.state.phase !== 'rated' || nextRiffId === null) {
+      return;
+    }
+    aba.cancel();
+    recorder.clearTakes();
+    drill.next(nextRiffId);
+    drill.startRiff(nextRiffId);
+    void session.selectRiff(nextRiffId);
+  };
+
+  const resetForRangeChange = (): boolean => {
+    if (recorder.active) {
+      toast.info('Đang thu — dừng bản ghi trước khi đổi mốc.');
+      return false;
+    }
+    aba.cancel();
+    recorder.clearTakes();
+    drill.cancel();
+    return true;
+  };
+
+  const handleSetPointA = () => {
+    if (resetForRangeChange()) {
+      void session.setPointA();
+    }
+  };
+  const handleSetPointB = () => {
+    if (resetForRangeChange()) {
+      void session.setPointB();
+    }
+  };
+  const handleNudgePoint = (which: 'a' | 'b', deltaMs: number) => {
+    if (resetForRangeChange()) {
+      session.nudgePoint(which, deltaMs);
+    }
+  };
+  const handlePlayManual = () => {
+    if (recorder.active) {
+      return;
+    }
+    aba.cancel();
+    recorder.clearTakes();
+    if (range) {
+      drill.startRiff(range.id);
+    }
+    void session.playManual();
+  };
+  const handleSaveMark = () => {
+    if (resetForRangeChange()) {
+      void session.saveMark();
+    }
+  };
+  const handleSelectMark = (markId: string) => {
+    if (resetForRangeChange()) {
+      void session.selectMark(markId);
+    }
+  };
+
+  const takeReview = (
+    <TakeReview
+      abaError={aba.error}
+      abaStage={aba.stage}
+      activeTakeId={recorder.activeTake?.id ?? null}
+      cue={cue}
+      drillPhase={drill.state.phase}
+      nextAvailable={nextRiffId !== null}
+      onNext={handleNext}
+      onOpenMicSettings={recorder.openSettings}
+      onPlayAba={() => {
+        void aba.play();
+      }}
+      onRetry={handleRetry}
+      onStopRecord={recorder.stop}
+      onTake2={handleTake2}
+      rating={drill.state.rating}
+      recorder={{
+        stage: recorder.stage,
+        countdown: recorder.countdown,
+        elapsedMs: recorder.elapsedMs,
+        autoStopMs: recorder.autoStopMs,
+        error: recorder.error,
+        micBlocked: recorder.micBlocked,
+      }}
+      reviewed={drill.state.reviewed}
+      riffDurationMs={riffDurationMs > 0 ? riffDurationMs : null}
+      takeNumber={drill.state.take}
+      takes={recorder.takes}
+    />
+  );
 
   const disabledReason = view.isAd
     ? 'Đang quảng cáo — loop tạm dừng.'
@@ -174,18 +439,12 @@ export default function App() {
       onDeleteMark={(markId) => {
         void session.deleteMark(markId);
       }}
-      onNudge={session.nudgePoint}
-      onPlay={() => {
-        void session.playManual();
-      }}
-      onSave={() => {
-        void session.saveMark();
-      }}
-      onSelectMark={(markId) => {
-        void session.selectMark(markId);
-      }}
-      onSetA={session.setPointA}
-      onSetB={session.setPointB}
+      onNudge={handleNudgePoint}
+      onPlay={handlePlayManual}
+      onSave={handleSaveMark}
+      onSelectMark={handleSelectMark}
+      onSetA={handleSetPointA}
+      onSetB={handleSetPointB}
     />
   );
 
@@ -246,7 +505,7 @@ export default function App() {
         <>
           {failureAlert}
           <div id="manual-ab-inline">{manualPanel}</div>
-          <TakeReview />
+          {takeReview}
         </>
       );
     }
@@ -257,7 +516,7 @@ export default function App() {
         {view.segments && view.segments.length > 0 ? (
           <SegmentList
             activeId={view.activeSegmentId}
-            onSelect={session.selectRiff}
+            onSelect={handleSelectRiff}
             progress={view.progress}
             repeatsFallback={view.repeats}
             segments={view.segments}
@@ -265,7 +524,7 @@ export default function App() {
         ) : (
           <LoadingRiffs />
         )}
-        <TakeReview />
+        {takeReview}
       </>
     );
   })();
@@ -327,29 +586,39 @@ export default function App() {
         </main>
 
         <DrillControls
+          canRecord={canRecord}
+          countdown={recorder.countdown}
           disabled={controlsDisabled}
           disabledReason={disabledReason}
+          drillPhase={drill.state.phase}
           gapMode={view.gapMode}
           gapMs={gapMs}
           loopRepeats={view.loopRepeats}
           manualActive={view.rangeSource === 'manual'}
-          manualDisabled={manualDisabled}
+          manualDisabled={manualDisabled || recorder.active}
+          micBlocked={recorder.micBlocked}
           onGapModeChange={session.setGapMode}
           onOpenManual={handleOpenManual}
-          onPlay={() => {
-            void session.playRiff();
-          }}
+          onOpenMicSettings={recorder.openSettings}
+          onPlay={handlePlay}
+          onRate={handleRate}
           onRateChange={session.setRate}
           onRateCommit={session.commitRate}
+          onRecord={handleRecord}
           onRepeatsChange={session.setRepeats}
           onStop={() => {
+            aba.cancel();
             void session.stopRiff();
           }}
+          onStopRecord={recorder.stop}
           phase={view.loopPhase}
           range={range}
           rangeLabel={rangeLabel}
           rate={view.rate}
-          recordCta={view.loopPhase === 'done'}
+          ratingDisabled={ratingDisabled}
+          ratingValue={drill.state.rating}
+          recordHint={recordHint}
+          recorderStage={recorder.stage}
           repeatIndex={view.loopRepeatIndex}
           repeats={view.repeats}
         />

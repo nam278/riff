@@ -12,56 +12,68 @@ type RatingProps = {
 };
 
 /**
- * Đạt/Chưa placeholder. #9 wires it after a take exists; until then the
- * buttons are visibly disabled and a tooltip explains why.
+ * Đạt = move on, Chưa = practise again. Not a pronunciation score: it is
+ * enabled only after the learner has heard the A/B/A pair.
  */
 export function Rating({
   value = null,
-  disabled = true,
+  disabled = false,
   className,
   onChange,
 }: RatingProps) {
+  const group = (
+    <ToggleGroup
+      aria-label="Đánh giá riff: Đạt hoặc Chưa"
+      className={cn(disabled && 'opacity-70', className)}
+      disabled={disabled}
+      onValueChange={(next) => {
+        const rating = next[0];
+        if (rating === 'good' || rating === 'again') {
+          onChange?.(rating);
+        }
+      }}
+      value={value ? [value] : []}
+      variant="outline"
+    >
+      <ToggleGroupItem
+        aria-label="Đạt — chuyển câu tiếp"
+        className="h-8 border-2 border-foreground px-2 text-[11px] font-black"
+        disabled={disabled}
+        value="good"
+      >
+        Đạt
+      </ToggleGroupItem>
+      <ToggleGroupItem
+        aria-label="Chưa — luyện lại câu này"
+        className="h-8 border-2 border-foreground px-2 text-[11px] font-black"
+        disabled={disabled}
+        value="again"
+      >
+        Chưa
+      </ToggleGroupItem>
+    </ToggleGroup>
+  );
+
+  if (!disabled) {
+    return group;
+  }
+
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <span
-            aria-label="Đánh giá riff — sẽ mở sau khi có bản ghi"
+            aria-label="Đánh giá riff — nghe cặp A/B/A trước"
             className="inline-flex rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             tabIndex={0}
           />
         }
       >
-        <ToggleGroup
-          aria-label="Đánh giá riff"
-          className={cn(disabled && 'opacity-70', className)}
-          disabled={disabled}
-          onValueChange={(next) => {
-            const rating = next[0];
-            if (rating === 'good' || rating === 'again') {
-              onChange?.(rating);
-            }
-          }}
-          value={value ? [value] : []}
-          variant="outline"
-        >
-          <ToggleGroupItem
-            className="h-8 border-2 border-foreground px-2 text-[11px] font-black"
-            disabled={disabled}
-            value="good"
-          >
-            Đạt
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            className="h-8 border-2 border-foreground px-2 text-[11px] font-black"
-            disabled={disabled}
-            value="again"
-          >
-            Chưa
-          </ToggleGroupItem>
-        </ToggleGroup>
+        {group}
       </TooltipTrigger>
-      <TooltipContent>Đạt/Chưa sẽ mở sau khi có bản ghi.</TooltipContent>
+      <TooltipContent>
+        Nghe cặp A/B/A trước khi chọn Đạt hoặc Chưa.
+      </TooltipContent>
     </Tooltip>
   );
 }

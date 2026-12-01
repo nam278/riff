@@ -41,6 +41,7 @@ import {
   selectLoopRange,
   transcriptFailureCopy,
   useRiffStore,
+  type LoopRange,
 } from '../store';
 
 const POLL_MS = 1000;
@@ -66,8 +67,10 @@ function toVideoRecord(result: Extract<TranscriptResult, { ok: true }>): VideoRe
 export type RiffSession = {
   refresh: () => void;
   playRiff: () => Promise<void>;
+  playRangeOnce: (startMs: number, endMs: number) => Promise<boolean>;
   stopRiff: () => Promise<void>;
   selectRiff: (segmentId: string) => Promise<void>;
+  rateRiff: (riffId: string, rating: 'good' | 'again') => void;
   setRate: (rate: number) => void;
   commitRate: (rate: number) => void;
   setRepeats: (repeats: number) => void;
@@ -338,6 +341,45 @@ export function useRiffSession(): RiffSession {
     await sendRouteMessage({ type: 'STOP', tabId: state.tabId });
   }, []);
 
+  const sendPlay = useCallback(
+    async (range: LoopRange, repeats: number, gapMs: number): Promise<boolean> => {
+      const state = useRiffStore.getState();
+      const message: Msg = {
+        type: 'PLAY_RIFF',
+        tabId: state.tabId ?? undefined,
+        startMs: range.startMs,
+        endMs: range.endMs,
+        rate: state.rate,
+        repeats,
+        gapMs,
+      };
+      const response = await sendRouteMessage(message);
+
+      if (response === null) {
+        toast.error('Không kết nối được tab YouTube — tải lại tab rồi thử lại.');
+        return false;
+      }
+      if (isRouteError(response)) {
+        if (response.error === 'no-youtube-tab') {
+          useRiffStore.getState().markNoYouTubeTab();
+        } else {
+          toast.error('Không gửi được lệnh — tải lại tab YouTube rồi thử lại.');
+        }
+        return false;
+      }
+      if (!isCommandResponse(response)) {
+        toast.error('Phản hồi lạ từ content script.');
+        return false;
+      }
+      if (!response.ok) {
+        toast.error(commandErrorMessage(response.error));
+        return false;
+      }
+      return true;
+    },
+    [],
+  );
+
   const playRiff = useCallback(async () => {
     const state = useRiffStore.getState();
     if (state.isAd) {
@@ -358,39 +400,53 @@ export function useRiffSession(): RiffSession {
       return;
     }
 
-    const message: Msg = {
-      type: 'PLAY_RIFF',
-      tabId: state.tabId ?? undefined,
-      startMs: range.startMs,
-      endMs: range.endMs,
-      rate: state.rate,
-      repeats: state.repeats,
-      gapMs: gapMsForRange(range.startMs, range.endMs, state.gapMode),
-    };
-    const response = await sendRouteMessage(message);
-
-    if (response === null) {
-      toast.error('Không kết nối được tab YouTube — tải lại tab rồi thử lại.');
-      return;
+    const ok = await sendPlay(
+      range,
+      state.repeats,
+      gapMsForRange(range.startMs, range.endMs, state.gapMode),
+    );
+    if (ok) {
+      useRiffStore.getState().setLoopPhase('playing', 1, state.repeats);
     }
-    if (isRouteError(response)) {
-      if (response.error === 'no-youtube-tab') {
-        useRiffStore.getState().markNoYouTubeTab();
-      } else {
-        toast.error('Không gửi được lệnh — tải lại tab YouTube rồi thử lại.');
+  }, [sendPlay]);
+
+  /**
+   * Play a riff exactly once without the learner gap. A/B/A uses this for the
+   * two original passes; completion is still reported as `LOOP_PHASE done`.
+   */
+  const playRangeOnce = useCallback(
+    async (startMs: number, endMs: number): Promise<boolean> => {
+      const state = useRiffStore.getState();
+      if (
+        state.tabId === null ||
+        state.isAd ||
+        state.isLive ||
+        state.status === 'live-unsupported' ||
+        !Number.isFinite(startMs) ||
+        !Number.isFinite(endMs) ||
+        endMs <= startMs
+      ) {
+        return false;
       }
-      return;
-    }
-    if (!isCommandResponse(response)) {
-      toast.error('Phản hồi lạ từ content script.');
-      return;
-    }
-    if (!response.ok) {
-      toast.error(commandErrorMessage(response.error));
-      return;
-    }
 
-    useRiffStore.getState().setLoopPhase('playing', 1, state.repeats);
+      const range: LoopRange = {
+        id: `aba_${Math.round(startMs)}_${Math.round(endMs)}`,
+        startMs: Math.max(0, Math.round(startMs)),
+        endMs: Math.max(0, Math.round(endMs)),
+        source: 'segment',
+      };
+      const ok = await sendPlay(range, 1, 0);
+      if (ok) {
+        useRiffStore.getState().setLoopPhase('playing', 1, 1);
+      }
+      return ok;
+    },
+    [sendPlay],
+  );
+
+  const rateRiff = useCallback((riffId: string, rating: 'good' | 'again') => {
+    useRiffStore.getState().recordRiffStatus(riffId, rating);
+    void persistProgressNow();
   }, []);
 
   const stopLoopIfNeeded = useCallback(async () => {
@@ -557,8 +613,10 @@ export function useRiffSession(): RiffSession {
     () => ({
       refresh: () => refreshRef.current(),
       playRiff,
+      playRangeOnce,
       stopRiff,
       selectRiff,
+      rateRiff,
       setRate,
       commitRate,
       setRepeats,
@@ -573,8 +631,10 @@ export function useRiffSession(): RiffSession {
     }),
     [
       playRiff,
+      playRangeOnce,
       stopRiff,
       selectRiff,
+      rateRiff,
       setRate,
       commitRate,
       setRepeats,

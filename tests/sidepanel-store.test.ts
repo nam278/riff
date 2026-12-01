@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { CUE_TAG_LABELS, cueHint } from '../lib/cues';
 import type {
   Segment,
   TranscriptResult,
@@ -19,6 +20,7 @@ import {
   isManualRangeValid,
   loopStoppedMessage,
   nextRiffState,
+  nextSegmentId,
   normalizeLoopRange,
   planTranscriptLoad,
   selectLoopRange,
@@ -550,5 +552,55 @@ describe('loop events and copy', () => {
     expect(loopStoppedMessage('autoplay-blocked')).toContain('tự phát');
     expect(commandErrorMessage('ad')).toContain('quảng cáo');
     expect(commandErrorMessage('invalid-riff')).toContain('riff');
+  });
+
+  it('counts completed loops without resetting on a video change', () => {
+    const store = readyStore();
+    expect(store.getState().loopDoneCount).toBe(0);
+
+    store.getState().applyLoopEvent({
+      type: 'LOOP_PHASE',
+      phase: 'done',
+      repeatIndex: 3,
+      repeats: 3,
+    });
+    store.getState().applyLoopEvent({
+      type: 'LOOP_PHASE',
+      phase: 'done',
+      repeatIndex: 1,
+      repeats: 1,
+    });
+    expect(store.getState().loopDoneCount).toBe(2);
+
+    store.getState().applyVideoState(videoState({ videoId: NEXT_VIDEO_ID }));
+    expect(store.getState().loopDoneCount).toBe(2);
+  });
+});
+
+describe('riff navigation helpers', () => {
+  it('picks the next segment id without wrapping past the end', () => {
+    expect(nextSegmentId(SEGMENTS, 'seg_1000')).toBe('seg_6000');
+    expect(nextSegmentId(SEGMENTS, 'seg_6000')).toBeNull();
+    expect(nextSegmentId(SEGMENTS, null)).toBe('seg_1000');
+    expect(nextSegmentId([], 'seg_1000')).toBeNull();
+    expect(nextSegmentId(null, 'seg_1000')).toBeNull();
+  });
+
+  it('renders cue hints and reason-tag labels in Vietnamese', () => {
+    expect(CUE_TAG_LABELS).toEqual({
+      ending: 'Đuôi',
+      stress: 'Trọng âm',
+      linking: 'Nối',
+    });
+    expect(cueHint({ kind: 'ending', target: 'runs' })).toBe(
+      'Nghe kỹ đuôi của “runs”.',
+    );
+    expect(cueHint({ kind: 'stress', target: 'banana' })).toBe(
+      'Nghe kỹ trọng âm ở “banana”.',
+    );
+    expect(cueHint({ kind: 'linking', target: 'go on' })).toBe(
+      'Nghe kỹ chỗ nối “go on”.',
+    );
+    expect(cueHint(null)).toBeNull();
   });
 });

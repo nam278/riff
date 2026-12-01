@@ -80,6 +80,8 @@ export type RiffData = {
   loopPhase: LoopPhase;
   loopRepeatIndex: number;
   loopRepeats: number;
+  /** Monotonic count of completed loops; A/B/A waits on this signal. */
+  loopDoneCount: number;
 
   progress: Progress;
   progressReady: boolean;
@@ -113,10 +115,7 @@ export type RiffActions = {
   removeLoopMark: (markId: string) => void;
   setProgress: (progress: Progress) => void;
   progressFailed: () => void;
-  /**
-   * Reserved for #9. The rating UI stays disabled, so nothing calls this in
-   * the shell ticket; tests cover the shape so #9 can wire it safely.
-   */
+  /** Rated after the A/B/A review; attempts/goodCount live in `Progress`. */
   recordRiffStatus: (segmentId: string, status: RiffStatus) => void;
 };
 
@@ -154,6 +153,7 @@ export function createInitialRiffData(): RiffData {
     loopPhase: 'idle',
     loopRepeatIndex: 0,
     loopRepeats: 0,
+    loopDoneCount: 0,
 
     progress: createDefaultProgress(),
     progressReady: false,
@@ -173,6 +173,8 @@ function resetForVideoChange(state: RiffData, overrides: Partial<RiffData>): Rif
     ...createInitialRiffData(),
     ...keepPreferences(state),
     tabId: state.tabId,
+    // A loop waiter started before the change must not lose its baseline.
+    loopDoneCount: state.loopDoneCount,
     ...overrides,
   };
 }
@@ -551,6 +553,8 @@ export function createRiffStore() {
             loopPhase: event.phase,
             loopRepeatIndex: event.repeatIndex,
             loopRepeats: event.repeats,
+            loopDoneCount:
+              get().loopDoneCount + (event.phase === 'done' ? 1 : 0),
             paused: event.phase !== 'playing' ? true : get().paused,
           });
           break;
@@ -666,8 +670,7 @@ export function createRiffStore() {
     },
 
     /**
-     * #9 contract: the rating UI is disabled in the shell ticket, so nothing
-     * calls this yet. #9 enables Đạt/Chưa and calls it after a take.
+     * The rating UI calls this after the A/B/A review, once per Đạt/Chưa.
      */
     recordRiffStatus(segmentId, status) {
       const state = get();

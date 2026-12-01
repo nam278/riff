@@ -1,12 +1,14 @@
-import { Headphones, Mic, Play, SlidersHorizontal, Square } from 'lucide-react';
+import { Mic, Play, SlidersHorizontal, Square } from 'lucide-react';
 
 import { LoopBar } from '@/components/LoopBar';
-import { Rating } from '@/components/Rating';
+import { Rating, type RatingValue } from '@/components/Rating';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import type { DrillPhase } from '@/lib/drill';
 import { formatTimeMs } from '@/lib/format';
 import type { LoopPhase } from '@/lib/loop';
+import type { RecorderStage } from '@/lib/recorder';
 import type { GapMode } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 
@@ -22,16 +24,27 @@ type DrillControlsProps = {
   gapMs: number;
   disabled: boolean;
   disabledReason: string | null;
-  recordCta: boolean;
   manualActive: boolean;
   manualDisabled?: boolean;
+  drillPhase: DrillPhase;
+  recorderStage: RecorderStage;
+  countdown: number;
+  canRecord: boolean;
+  recordHint: string | null;
+  micBlocked: boolean;
+  ratingDisabled: boolean;
+  ratingValue: RatingValue | null;
+  onRate: (rating: RatingValue) => void;
   onPlay: () => void;
   onStop: () => void;
+  onRecord: () => void;
+  onStopRecord: () => void;
   onRepeatsChange: (repeats: number) => void;
   onRateChange: (rate: number) => void;
   onRateCommit: (rate: number) => void;
   onGapModeChange: (mode: GapMode) => void;
   onOpenManual: () => void;
+  onOpenMicSettings: () => void;
 };
 
 function phaseLabel(
@@ -51,9 +64,31 @@ function phaseLabel(
   }
 }
 
+function recordDisabledCopy(drillPhase: DrillPhase): string {
+  switch (drillPhase) {
+    case 'idle':
+      return 'Chọn một riff rồi phát loop trước khi ghi âm.';
+    case 'listening':
+    case 'loop':
+      return 'Nghe hết riff trước — hết lượt mới tới lượt bạn nói.';
+    case 'reviewing':
+      return 'Nghe cặp A/B/A rồi chọn Đạt hoặc Chưa.';
+    case 'rated':
+      return 'Chọn Luyện lại hoặc Câu tiếp trong thẻ Bản ghi.';
+    case 'recording':
+    case 'take2':
+      return 'Đang chuẩn bị micro — đợi bản ghi sẵn sàng.';
+    case 'error':
+      return 'Micro đang bị chặn — mở cài đặt rồi thử lại.';
+    default:
+      return 'Chưa tới lượt ghi âm.';
+  }
+}
+
 /**
- * Pinned bottom transport. Record and rating are deliberately disabled: #9
- * owns MediaRecorder/mic and takes. No fake take or attempt is recorded here.
+ * Pinned bottom transport. The record button works the pure `lib/drill.ts`
+ * flow: it is armed only after `LOOP_DONE` (or take 2), never while the loop
+ * is still playing, and never for ads/live/invalid ranges.
  */
 export function DrillControls({
   range,
@@ -67,20 +102,79 @@ export function DrillControls({
   gapMs,
   disabled,
   disabledReason,
-  recordCta,
   manualActive,
   manualDisabled = false,
+  drillPhase,
+  recorderStage,
+  countdown,
+  canRecord,
+  recordHint,
+  micBlocked,
+  ratingDisabled,
+  ratingValue,
+  onRate,
   onPlay,
   onStop,
+  onRecord,
+  onStopRecord,
   onRepeatsChange,
   onRateChange,
   onRateCommit,
   onGapModeChange,
   onOpenManual,
+  onOpenMicSettings,
 }: DrillControlsProps) {
   const active = phase === 'playing' || phase === 'gap';
   const effectiveRepeats = loopRepeats > 0 ? loopRepeats : repeats;
   const canPlay = range !== null && !disabled;
+  const canStopRecording =
+    recorderStage === 'countdown' || recorderStage === 'recording';
+  const canCancelSetup =
+    recorderStage === 'permission' ||
+    recorderStage === 'waiting-pause' ||
+    recorderStage === 'arming';
+  const recordCta =
+    canRecord &&
+    (drillPhase === 'recording' || drillPhase === 'take2') &&
+    recorderStage === 'idle';
+
+  const recordLabel = canStopRecording
+    ? recorderStage === 'countdown'
+      ? `Huỷ ${countdown}`
+      : 'Dừng thu'
+    : canCancelSetup
+      ? 'Huỷ'
+      : recorderStage === 'saving'
+        ? 'Đang lưu…'
+        : 'Ghi âm';
+
+  const recordButton = (
+    <Button
+      aria-label={
+        canStopRecording
+          ? recorderStage === 'countdown'
+            ? 'Huỷ đếm ngược ghi âm'
+            : 'Dừng ghi âm'
+          : canCancelSetup
+            ? 'Huỷ chờ cấp quyền micro'
+            : recordCta
+              ? 'Bắt đầu ghi âm bản nói của bạn'
+              : 'Ghi âm chưa sẵn sàng'
+      }
+      className="h-11 text-[11px] font-black tracking-[0.08em] uppercase"
+      disabled={!canRecord && !canStopRecording && !canCancelSetup}
+      onClick={canStopRecording || canCancelSetup ? onStopRecord : onRecord}
+      type="button"
+      variant={canStopRecording || canCancelSetup ? 'destructive' : 'secondary'}
+    >
+      {canStopRecording || canCancelSetup ? (
+        <Square aria-hidden="true" className="size-4 fill-current" />
+      ) : (
+        <Mic aria-hidden="true" className="size-4" />
+      )}
+      {recordLabel}
+    </Button>
+  );
 
   return (
     <section
@@ -126,63 +220,41 @@ export function DrillControls({
           {active ? 'Dừng' : 'Phát riff'}
         </Button>
 
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span
-                className={cn(
-                  'inline-flex rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                  recordCta && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
-                )}
-                tabIndex={0}
-              />
-            }
+        {canRecord || canStopRecording || canCancelSetup ? (
+          <span
+            className={cn(
+              'inline-flex rounded-lg',
+              recordCta && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
+            )}
           >
-            <Button
-              aria-label="Ghi âm — sẽ có ở bản sau"
-              className="h-11 text-[11px] font-black tracking-[0.08em] uppercase"
-              disabled
-              type="button"
-              variant="secondary"
+            {recordButton}
+          </span>
+        ) : (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span
+                  className="inline-flex rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  tabIndex={0}
+                />
+              }
             >
-              <Mic aria-hidden="true" className="size-4" />
-              Ghi âm
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            Ghi âm &amp; so sánh sẽ có ở bản sau. Ghi âm sẽ dừng video trước khi thu.
-          </TooltipContent>
-        </Tooltip>
-
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span
-                className="inline-flex rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                tabIndex={0}
-              />
-            }
-          >
-            <Button
-              aria-label="Nghe cặp A/B/A — sẽ có ở bản sau"
-              className="h-11"
-              disabled
-              size="icon-lg"
-              type="button"
-              variant="outline"
-            >
-              <Headphones aria-hidden="true" className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            Nghe cặp A/B/A sẽ mở sau khi có bản ghi.
-          </TooltipContent>
-        </Tooltip>
+              {recordButton}
+            </TooltipTrigger>
+            <TooltipContent>{recordDisabledCopy(drillPhase)}</TooltipContent>
+          </Tooltip>
+        )}
       </div>
 
       <div className="mt-2 flex items-center gap-2">
-        <span className="text-[11px] font-black tracking-[0.12em] uppercase">Đánh giá</span>
-        <Rating disabled />
+        <span className="text-[11px] font-black tracking-[0.12em] uppercase">
+          Đánh giá
+        </span>
+        <Rating
+          disabled={ratingDisabled}
+          onChange={onRate}
+          value={ratingValue}
+        />
         <Button
           aria-label="Mở bảng đặt A/B thủ công"
           aria-pressed={manualActive}
@@ -211,15 +283,29 @@ export function DrillControls({
         repeats={repeats}
       />
 
-      {disabledReason ? (
+      {micBlocked ? (
+        <div className="mt-1.5 flex items-center gap-2">
+          <p className="min-w-0 flex-1 text-[11px] font-bold text-destructive" role="status">
+            Micro đang bị chặn — mở cài đặt micro để cấp quyền.
+          </p>
+          <Button
+            aria-label="Mở cài đặt micro của extension"
+            className="h-7 shrink-0 text-[11px] font-black tracking-[0.06em] uppercase"
+            onClick={onOpenMicSettings}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Cài đặt micro
+          </Button>
+        </div>
+      ) : disabledReason ? (
         <p className="mt-1.5 text-[11px] font-bold text-destructive" role="status">
           {disabledReason}
         </p>
-      ) : null}
-
-      {recordCta ? (
+      ) : recordHint ? (
         <p className="mt-1.5 text-[11px] font-bold text-muted-foreground" role="status">
-          Hết lượt — tới lượt bạn nói. Nút Ghi âm sẽ mở ở bản sau.
+          {recordHint}
         </p>
       ) : null}
     </section>

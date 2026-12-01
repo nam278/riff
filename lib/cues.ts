@@ -185,3 +185,24 @@ export function cueForText(
 
   return null;
 }
+
+export const CUE_TAG_LABELS: Record<CueKind, string> = {
+  ending: 'Đuôi',
+  stress: 'Trọng âm',
+  linking: 'Nối',
+};
+
+/** Short, actionable listening prompt for the detected cue. */
+export function cueHint(cue: Cue | null): string | null {
+  if (!cue) {
+    return null;
+  }
+  switch (cue.kind) {
+    case 'ending':
+      return `Nghe kỹ đuôi của “${cue.target}”.`;
+    case 'stress':
+      return `Nghe kỹ trọng âm ở “${cue.target}”.`;
+    case 'linking':
+      return `Nghe kỹ chỗ nối “${cue.target}”.`;
+  }
+}

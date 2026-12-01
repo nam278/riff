@@ -221,7 +221,7 @@ export function clampRate(rate: number): number | null {
 
 /**
  * Rating accounting for one riff. Kept here so the zustand store only sets
- * state; #9 owns the UI that calls it through `recordRiffStatus`.
+ * state; the side panel's rating UI calls it through `rateRiff`.
  */
 export function nextRiffState(
   previous: RiffState | undefined,
@@ -255,6 +255,21 @@ export function selectActiveSegment(state: {
     return null;
   }
   return state.segments.find((segment) => segment.id === state.activeSegmentId) ?? null;
+}
+
+/** Next riff in transcript order; null at the end or without a transcript. */
+export function nextSegmentId(
+  segments: Segment[] | null,
+  activeId: string | null,
+): string | null {
+  if (!segments || segments.length === 0) {
+    return null;
+  }
+  const index = segments.findIndex((segment) => segment.id === activeId);
+  if (index < 0) {
+    return segments[0]?.id ?? null;
+  }
+  return segments[index + 1]?.id ?? null;
 }
 
 export function selectLoopRange(state: {
