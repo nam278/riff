@@ -14,6 +14,7 @@ import {
   type PlayerData,
 } from '../lib/player-relay';
 import {
+  canReusePlayerLiveCache,
   hasAdStateClass,
   pickLargestVisibleVideo,
   type VideoLayoutCandidate,
@@ -239,5 +240,28 @@ describe('transcript result contract', () => {
       ],
       parserVersion: PARSER_VERSION,
     });
+  });
+});
+
+
+describe('player live cache', () => {
+  const cache = (isLive: boolean, checkedAt: number) => ({
+    videoId: 'live-1',
+    isLive,
+    checkedAt,
+  });
+
+  it('keeps a negative result for the same video', () => {
+    expect(canReusePlayerLiveCache(cache(false, 0), 'live-1', 60_000)).toBe(true);
+  });
+
+  it('re-asks MAIN after the positive TTL so an ended stream recovers', () => {
+    expect(canReusePlayerLiveCache(cache(true, 10_000), 'live-1', 14_999)).toBe(true);
+    expect(canReusePlayerLiveCache(cache(true, 10_000), 'live-1', 15_000)).toBe(false);
+  });
+
+  it('never reuses a cache for another video', () => {
+    expect(canReusePlayerLiveCache(cache(true, 10_000), 'live-2', 10_500)).toBe(false);
+    expect(canReusePlayerLiveCache(null, 'live-1', 10_500)).toBe(false);
   });
 });

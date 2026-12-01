@@ -29,10 +29,12 @@ import {
   type PlayerData,
 } from '../lib/player-relay';
 import {
+  canReusePlayerLiveCache,
   hasAdStateClass,
   isLiveDuration,
   isVisibleVideoLayout,
   pickLargestVisibleVideo,
+  type PlayerLiveCache,
   type VideoLayout,
   type VideoLayoutCandidate,
 } from '../lib/youtube-dom';
@@ -74,7 +76,7 @@ let adObserver: MutationObserver | null = null;
 let announcedPhase: LoopState['phase'] | null = null;
 let announcedRepeatIndex = 0;
 let lastKnownVideoId: string | null = null;
-let playerLiveCache: { videoId: string | null; isLive: boolean } | null = null;
+let playerLiveCache: PlayerLiveCache | null = null;
 let requestCounter = 0;
 const pendingMainRequests = new Map<
   string,
@@ -205,6 +207,7 @@ function handleMainMessage(event: MessageEvent): void {
   playerLiveCache = {
     videoId: playerData.videoId,
     isLive: playerData.isLive,
+    checkedAt: Date.now(),
   };
   pendingMainRequests.delete(data.requestId);
   window.clearTimeout(pending.timeoutId);
@@ -264,13 +267,19 @@ async function readVideoState(): Promise<ContentVideoState> {
  */
 async function readPlayerIsLive(): Promise<boolean> {
   const videoId = readCurrentVideoId();
-  if (playerLiveCache && playerLiveCache.videoId === videoId) {
-    return playerLiveCache.isLive;
+  if (
+    canReusePlayerLiveCache(playerLiveCache, videoId, Date.now())
+  ) {
+    return playerLiveCache?.isLive ?? false;
   }
 
   const data = await requestPlayerData();
   if (data && data.videoId === videoId) {
-    playerLiveCache = { videoId, isLive: data.isLive };
+    playerLiveCache = {
+      videoId,
+      isLive: data.isLive,
+      checkedAt: Date.now(),
+    };
     return data.isLive;
   }
   return false;
@@ -332,8 +341,12 @@ function isLiveVideo(video: HTMLVideoElement | null): boolean {
   // signal, and `getVideoData().isLive` catches finite-DVR live streams.
   return (
     isLiveDuration(video.duration) ||
-    (playerLiveCache?.videoId === readCurrentVideoId() &&
-      playerLiveCache.isLive)
+    (canReusePlayerLiveCache(
+      playerLiveCache,
+      readCurrentVideoId(),
+      Date.now(),
+    ) &&
+      playerLiveCache?.isLive === true)
   );
 }
 

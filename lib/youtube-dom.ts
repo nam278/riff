@@ -73,3 +73,28 @@ export function hasAdStateClass(classes: Iterable<string>): boolean {
 export function isLiveDuration(duration: number): boolean {
   return duration === Number.POSITIVE_INFINITY;
 }
+
+/**
+ * Cached live flag relayed from `#movie_player.getVideoData().isLive`.
+ * A positive value expires so a stream that ends in the same tab does not
+ * leave the panel stuck on the live-unsupported state forever.
+ */
+export type PlayerLiveCache = {
+  videoId: string | null;
+  isLive: boolean;
+  checkedAt: number;
+};
+
+export const PLAYER_LIVE_CACHE_TTL_MS = 5000;
+
+export function canReusePlayerLiveCache(
+  cache: PlayerLiveCache | null,
+  videoId: string | null,
+  now: number,
+  ttlMs = PLAYER_LIVE_CACHE_TTL_MS,
+): boolean {
+  if (!cache || cache.videoId !== videoId) {
+    return false;
+  }
+  return !cache.isLive || now - cache.checkedAt < ttlMs;
+}
