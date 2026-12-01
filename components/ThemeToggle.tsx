@@ -6,11 +6,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import {
-  nextTheme,
-  themeLabel,
-  type ResolvedTheme,
-} from '@/entrypoints/sidepanel/theme';
+import { nextTheme, themeLabel, type ResolvedTheme } from '@/lib/theme';
 import type { ThemeMode } from '@/lib/storage';
 
 const ICONS: Record<ThemeMode, typeof Sun> = {

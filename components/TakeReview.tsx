@@ -17,17 +17,17 @@ export function TakeReview() {
     >
       <CardHeader className="gap-1">
         <div className="flex items-center gap-2">
-          <CardTitle className="comic-title text-xl leading-none">Take &amp; so sánh</CardTitle>
+          <CardTitle className="comic-title text-xl leading-none">Bản ghi &amp; so sánh</CardTitle>
           <Badge
             className="border-2 border-foreground bg-secondary text-[11px] font-black"
             variant="secondary"
           >
-            #9
+            Sắp có
           </Badge>
         </div>
         <p className="text-sm leading-snug text-muted-foreground">
-          Ghi âm sẽ dừng video, thu tối đa 15 giây và giữ 2 take trong phiên. Chưa bật
-          trong ticket này.
+          Ghi âm sẽ dừng video, thu tối đa 15 giây và giữ 2 bản ghi trong phiên. Sẽ có ở
+          bản sau.
         </p>
       </CardHeader>
 
@@ -38,8 +38,8 @@ export function TakeReview() {
               className="rounded-lg border-2 border-dashed border-foreground/30 bg-muted/40 px-2 py-1.5"
               key={take}
             >
-              <p className="text-[11px] font-black tracking-[0.12em] uppercase">Take {take}</p>
-              <p className="text-sm font-bold text-muted-foreground">Trống</p>
+              <p className="text-[11px] font-black tracking-[0.12em] uppercase">Bản ghi {take}</p>
+              <p className="text-sm font-bold text-muted-foreground">Chưa ghi âm</p>
             </div>
           ))}
         </div>
@@ -48,7 +48,7 @@ export function TakeReview() {
           <TooltipTrigger
             render={
               <span
-                aria-label="Nghe cặp A/B/A — sẽ mở ở ticket #9"
+                aria-label="Nghe cặp A/B/A — sẽ mở ở bản sau"
                 className="inline-flex w-full rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 tabIndex={0}
               />
@@ -61,7 +61,7 @@ export function TakeReview() {
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            Cần bản ghi trước. MediaRecorder và mic thuộc ticket #9.
+            Cần bản ghi trước. Ghi âm sẽ có ở bản sau.
           </TooltipContent>
         </Tooltip>
       </CardContent>

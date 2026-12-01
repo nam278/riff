@@ -14,6 +14,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatTimeMs } from '@/lib/format';
 import type { LoopMark } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 
@@ -23,7 +24,6 @@ import {
   isManualRangeValid,
   type ManualDraft,
 } from './rules';
-import { formatTimeMs } from './time';
 
 type ManualAbPanelProps = {
   currentTimeMs: number;
@@ -125,7 +125,6 @@ export function ManualAbPanel({
 
   return (
     <Card
-      aria-label="Đặt A/B thủ công"
       className={cn('comic-panel gap-2 border-2 border-foreground bg-card ring-0', className)}
       size="sm"
     >
@@ -137,7 +136,7 @@ export function ManualAbPanel({
             className="border-2 border-foreground bg-accent text-[11px] font-black"
             variant="secondary"
           >
-            manual
+            Thủ công
           </Badge>
           <span className="ml-auto font-mono text-[11px] font-bold tabular-nums text-muted-foreground">
             {formatTimeMs(currentTimeMs, true)}
@@ -193,20 +192,20 @@ export function ManualAbPanel({
             variant="secondary"
           >
             <Save aria-hidden="true" />
-            Lưu mark
+            Lưu mốc
           </Button>
         </div>
 
         {marks.length > 0 ? (
           <div className="pt-1">
-            <p className="text-[11px] font-black tracking-[0.12em] uppercase">Mark đã lưu</p>
+            <p className="text-[11px] font-black tracking-[0.12em] uppercase">Mốc đã lưu</p>
             <ul className="mt-1 flex flex-col gap-1">
               {marks.map((mark) => {
                 const active = mark.id === activeMarkId;
                 return (
                   <li className="flex items-center gap-1.5" key={mark.id}>
                     <Button
-                      aria-label={`Phát mark ${formatTimeMs(mark.startMs)} đến ${formatTimeMs(
+                      aria-label={`Phát mốc ${formatTimeMs(mark.startMs)} đến ${formatTimeMs(
                         mark.endMs,
                       )}`}
                       aria-pressed={active}
@@ -228,7 +227,7 @@ export function ManualAbPanel({
                       <AlertDialogTrigger
                         render={
                           <Button
-                            aria-label={`Xoá mark ${formatTimeMs(mark.startMs)}`}
+                            aria-label={`Xoá mốc ${formatTimeMs(mark.startMs)}`}
                             disabled={disabled}
                             size="icon-sm"
                             type="button"
@@ -240,9 +239,9 @@ export function ManualAbPanel({
                       </AlertDialogTrigger>
                       <AlertDialogContent>
                         <AlertDialogHeader>
-                          <AlertDialogTitle>Xoá mark A/B?</AlertDialogTitle>
+                          <AlertDialogTitle>Xoá mốc A/B?</AlertDialogTitle>
                           <AlertDialogDescription>
-                            Mark {formatTimeMs(mark.startMs, true)}–
+                            Mốc {formatTimeMs(mark.startMs, true)}–
                             {formatTimeMs(mark.endMs, true)} sẽ bị xoá khỏi tiến độ video này.
                           </AlertDialogDescription>
                         </AlertDialogHeader>
@@ -252,7 +251,7 @@ export function ManualAbPanel({
                             className="bg-destructive text-destructive-foreground"
                             onClick={() => onDeleteMark(mark.id)}
                           >
-                            Xoá mark
+                            Xoá mốc
                           </AlertDialogAction>
                         </AlertDialogFooter>
                       </AlertDialogContent>

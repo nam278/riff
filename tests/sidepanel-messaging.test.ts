@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { TranscriptResult, VideoState } from '../lib/messages';
 import {
+  classifyTranscriptResponse,
   isCommandResponse,
   isRouteError,
   isRouteResponse,
@@ -77,5 +78,21 @@ describe('side-panel route guards', () => {
     expect(isRouteResponse({ ok: true })).toBe(true);
     expect(isRouteResponse(undefined)).toBe(false);
     expect(isRouteResponse({ hello: 'world' })).toBe(false);
+  });
+
+  it('classifies transcript replies for the load and refresh paths', () => {
+    expect(classifyTranscriptResponse(TRANSCRIPT)).toEqual({
+      kind: 'success',
+      result: TRANSCRIPT,
+    });
+    expect(classifyTranscriptResponse({ ok: false, reason: 'no-captions' })).toEqual({
+      kind: 'failure',
+      reason: 'no-captions',
+    });
+    expect(
+      classifyTranscriptResponse({ ok: false, error: 'no-youtube-tab' }),
+    ).toEqual({ kind: 'route-error', error: 'no-youtube-tab' });
+    expect(classifyTranscriptResponse(null)).toEqual({ kind: 'unreachable' });
+    expect(classifyTranscriptResponse({ ok: true })).toEqual({ kind: 'invalid' });
   });
 });

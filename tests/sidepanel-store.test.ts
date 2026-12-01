@@ -5,19 +5,22 @@ import type {
   TranscriptResult,
   VideoState,
 } from '../lib/messages';
-import type { Progress } from '../lib/storage';
+import type { Progress, VideoRecord } from '../lib/storage';
 import {
   GAP_MIN_MS,
-  MIN_MANUAL_SPAN_MS,
+  clampRate,
+  clampRepeats,
   commandErrorMessage,
   countPracticed,
   createDefaultProgress,
   createRiffStore,
+  freshPointMs,
   gapMsForRange,
   isManualRangeValid,
   loopStoppedMessage,
+  nextRiffState,
   normalizeLoopRange,
-  progressPercent,
+  planTranscriptLoad,
   selectLoopRange,
   setDraftPoint,
   transcriptFailureCopy,
@@ -75,6 +78,22 @@ function readyStore() {
 function progressWith(overrides: Partial<Progress> = {}): Progress {
   return { ...createDefaultProgress(0), ...overrides };
 }
+
+const CACHED_RECORD: VideoRecord = {
+  videoId: VIDEO_ID,
+  title: 'A talk',
+  channel: 'A channel',
+  durationMs: 120_000,
+  thumbnailUrl: 'https://i.ytimg.com/vi/x/mqdefault.jpg',
+  transcript: {
+    segments: SEGMENTS,
+    track: 'manual',
+    format: 'srv3',
+    lang: 'en',
+    fetchedAt: 1,
+    parserVersion: 2,
+  },
+};
 
 describe('side-panel store defaults', () => {
   it('starts from the design-spec loop defaults', () => {
@@ -140,7 +159,7 @@ describe('session transitions', () => {
     const store = createRiffStore();
     const result = store.getState().applyVideoState(videoState());
 
-    expect(result).toEqual({ reset: true, videoIdChanged: true });
+    expect(result).toEqual({ reset: true });
     expect(store.getState().status).toBe('loading');
     expect(store.getState().videoId).toBe(VIDEO_ID);
     expect(store.getState().transcriptLoading).toBe(true);
@@ -150,7 +169,7 @@ describe('session transitions', () => {
     const store = readyStore();
     const result = store.getState().applyVideoState(videoState({ currentTime: 20.5 }));
 
-    expect(result).toEqual({ reset: false, videoIdChanged: false });
+    expect(result).toEqual({ reset: false });
     expect(store.getState().currentTimeMs).toBe(20_500);
     expect(store.getState().segments).toHaveLength(2);
   });
@@ -167,7 +186,7 @@ describe('session transitions', () => {
       .applyVideoState(videoState({ tabId: 9, videoId: NEXT_VIDEO_ID }));
 
     const state = store.getState();
-    expect(result).toEqual({ reset: true, videoIdChanged: true });
+    expect(result).toEqual({ reset: true });
     expect(state.status).toBe('loading');
     expect(state.tabId).toBe(9);
     expect(state.videoId).toBe(NEXT_VIDEO_ID);
@@ -277,10 +296,9 @@ describe('manual A/B fallback', () => {
 
     for (const reason of ['blocked', 'login-required'] as const) {
       store.getState().applyTranscriptFailure(reason);
-      const copy = transcriptFailureCopy(reason);
       expect(store.getState().status).toBe('manual');
       expect(store.getState().failure).toBe(reason);
-      expect(copy.canManual).toBe(true);
+      expect(transcriptFailureCopy(reason).description).toContain('A/B');
     }
   });
 
@@ -309,7 +327,6 @@ describe('manual A/B fallback', () => {
 
   it('rejects a manual loop with a missing or too-short draft', () => {
     const store = readyStore();
-    store.getState().beginManual();
     store.getState().setManualPoint('a', 1000);
     store.getState().setManualPoint('b', 1200);
 
@@ -340,7 +357,6 @@ describe('riff selection and saved marks', () => {
 
   it('adds, dedupes, selects and removes loop marks', () => {
     const store = readyStore();
-    store.getState().beginManual();
     store.getState().setManualPoint('a', 2000);
     store.getState().setManualPoint('b', 4000);
 
@@ -393,7 +409,6 @@ describe('progress derivation', () => {
     });
 
     expect(countPracticed(progress, SEGMENTS)).toBe(1);
-    expect(progressPercent(progress, SEGMENTS)).toBe(50);
   });
 
   it('reconciles activeSegmentId when progress is restored', () => {
@@ -420,6 +435,94 @@ describe('progress derivation', () => {
       attempts: 2,
       goodCount: 1,
     });
+  });
+});
+
+describe('manual point refresh', () => {
+  it('accepts a fresh clock only for the same tab and video', () => {
+    expect(
+      freshPointMs(videoState({ currentTime: 12.345 }), {
+        tabId: 7,
+        videoId: VIDEO_ID,
+      }),
+    ).toBe(12_345);
+    expect(
+      freshPointMs(videoState({ tabId: 8 }), { tabId: 7, videoId: VIDEO_ID }),
+    ).toBeNull();
+    expect(
+      freshPointMs(videoState({ videoId: NEXT_VIDEO_ID }), {
+        tabId: 7,
+        videoId: VIDEO_ID,
+      }),
+    ).toBeNull();
+    expect(
+      freshPointMs(videoState({ hasVideo: false, videoId: null }), {
+        tabId: 7,
+        videoId: VIDEO_ID,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('loop setting rules', () => {
+  it('clamps repeats to 1..9 and rounds', () => {
+    expect(clampRepeats(0)).toBe(1);
+    expect(clampRepeats(4.6)).toBe(5);
+    expect(clampRepeats(12)).toBe(9);
+    expect(clampRepeats(Number.NaN)).toBeNull();
+  });
+
+  it('clamps rate to 0.5..2.0 in steps of 0.05', () => {
+    expect(clampRate(0.2)).toBe(0.5);
+    expect(clampRate(1.234)).toBe(1.25);
+    expect(clampRate(2.4)).toBe(2);
+    expect(clampRate(Number.POSITIVE_INFINITY)).toBeNull();
+  });
+
+  it('derives the next rating state from the previous attempt', () => {
+    const first = nextRiffState(undefined, 'good', 3, 1000);
+    expect(first).toEqual({
+      status: 'good',
+      repeats: 3,
+      attempts: 1,
+      goodCount: 1,
+      lastAt: 1000,
+    });
+
+    const second = nextRiffState(first, 'again', 5, 2000);
+    expect(second).toEqual({
+      status: 'again',
+      repeats: 5,
+      attempts: 2,
+      goodCount: 1,
+      lastAt: 2000,
+    });
+  });
+});
+
+describe('cached transcript refresh', () => {
+  it('plans cache-first load with a background refresh', () => {
+    expect(planTranscriptLoad(CACHED_RECORD)).toEqual({
+      mode: 'cache',
+      record: CACHED_RECORD,
+    });
+    expect(planTranscriptLoad(null)).toEqual({ mode: 'fetch' });
+  });
+
+  it('applies a fresh transcript over the cached view', () => {
+    const store = createRiffStore();
+    store.getState().applyVideoState(videoState());
+    store.getState().setProgress(createDefaultProgress());
+    store.getState().applyCachedTranscript(CACHED_RECORD);
+
+    expect(store.getState().status).toBe('ready');
+    expect(store.getState().segments).toEqual(SEGMENTS);
+
+    const fresh = [{ id: 'seg_1000', startMs: 1000, endMs: 3000, text: 'fresh text' }];
+    store.getState().applyTranscript(transcript({ segments: fresh }));
+
+    expect(store.getState().segments).toEqual(fresh);
+    expect(store.getState().status).toBe('ready');
   });
 });
 

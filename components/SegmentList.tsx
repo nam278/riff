@@ -1,10 +1,9 @@
 import { Check, ChevronRight, Repeat2 } from 'lucide-react';
 import { memo } from 'react';
 
-import type { Segment } from '@/lib/messages';
 import { formatTime } from '@/lib/format';
-import { riffRepeats, riffStatus } from '@/entrypoints/sidepanel/rules';
-import type { Progress } from '@/lib/storage';
+import type { Segment } from '@/lib/messages';
+import { riffRepeats, riffStatus, type Progress } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 
 type SegmentListProps = {
@@ -39,10 +38,10 @@ export const SegmentList = memo(function SegmentList({
     <section aria-labelledby="riff-list-title" className="flex flex-col gap-2">
       <div className="flex items-end justify-between px-0.5">
         <h2 className="comic-title text-2xl leading-none" id="riff-list-title">
-          Riffs
+          Câu
         </h2>
         <p className="text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
-          {segments.length} câu · target 4–8s
+          {segments.length} câu · đích 4–8 giây
         </p>
       </div>
 
@@ -104,14 +103,14 @@ export const SegmentList = memo(function SegmentList({
                       {STATUS_LABEL[status]}
                     </span>
                     {attempts > 0 ? (
-                      <span className="text-muted-foreground">{attempts} take</span>
+                      <span className="text-muted-foreground">{attempts} lần</span>
                     ) : null}
                     <span className="ml-auto inline-flex items-center gap-0.5 text-muted-foreground">
                       <Repeat2 aria-hidden="true" className="size-3" />×{repeats}
                     </span>
                     {active ? (
                       <span className="rounded-sm border border-foreground bg-primary px-1 text-primary-foreground">
-                        now
+                        Hiện tại
                       </span>
                     ) : null}
                   </span>

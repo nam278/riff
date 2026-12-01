@@ -19,9 +19,9 @@ import type { GapMode } from '@/lib/storage';
 import type { Msg, TranscriptResult } from '@/lib/messages';
 import type { VideoRecord } from '@/lib/storage';
 import {
+  classifyTranscriptResponse,
   isCommandResponse,
   isRouteError,
-  isTranscriptResult,
   isVideoState,
 } from '../guards';
 import { sendRouteMessage } from '../messaging';
@@ -34,8 +34,10 @@ import {
 import {
   commandErrorMessage,
   createDefaultProgress,
+  freshPointMs,
   gapMsForRange,
   loopStoppedMessage,
+  planTranscriptLoad,
   selectLoopRange,
   transcriptFailureCopy,
   useRiffStore,
@@ -70,9 +72,8 @@ export type RiffSession = {
   commitRate: (rate: number) => void;
   setRepeats: (repeats: number) => void;
   setGapMode: (mode: GapMode) => void;
-  beginManual: () => void;
-  setPointA: () => void;
-  setPointB: () => void;
+  setPointA: () => Promise<void>;
+  setPointB: () => Promise<void>;
   nudgePoint: (which: 'a' | 'b', deltaMs: number) => void;
   playManual: () => Promise<void>;
   saveMark: () => Promise<void>;
@@ -85,77 +86,38 @@ export function useRiffSession(): RiffSession {
   const loadingFor = useRef<string | null>(null);
   const refreshRef = useRef<() => void>(() => {});
 
-  const loadVideo = useCallback(async (videoId: string) => {
-    if (loadingFor.current === videoId) {
-      return;
-    }
-
-    const seq = ++loadSeq.current;
-    loadingFor.current = videoId;
-    const isCurrent = () =>
-      seq === loadSeq.current && useRiffStore.getState().videoId === videoId;
-
-    try {
-      useRiffStore.getState().beginTranscriptLoad(videoId);
-      if (!isCurrent()) {
-        return;
-      }
-
-      const progressLoad = await loadProgress(videoId);
-      if (!isCurrent()) {
-        return;
-      }
-      if (progressLoad.ok) {
-        useRiffStore
-          .getState()
-          .setProgress(progressLoad.progress ?? createDefaultProgress());
-      } else {
-        // Do not initialize a blank progress over data we failed to read.
-        useRiffStore.getState().progressFailed();
-        toast.error('Không đọc được tiến độ đã lưu — tạm thời không ghi tiến độ.');
-      }
-
-      const cached = await loadCachedVideo(videoId);
-      if (!isCurrent()) {
-        return;
-      }
-      if (cached) {
-        useRiffStore.getState().applyCachedTranscript(cached);
-        return;
-      }
-
+  const requestTranscript = useCallback(
+    async (videoId: string, seq: number, background: boolean): Promise<void> => {
       const tabId = useRiffStore.getState().tabId ?? undefined;
       const response = await sendRouteMessage({
         type: 'FETCH_TRANSCRIPT',
         videoId,
         tabId,
       });
-      if (!isCurrent()) {
+      if (seq !== loadSeq.current || useRiffStore.getState().videoId !== videoId) {
         return;
       }
 
-      if (response === null) {
-        useRiffStore.getState().applyTranscriptFailure('fetch-failed');
-        toast.warning('Không tải được phụ đề — chuyển sang A/B thủ công.');
+      const outcome = classifyTranscriptResponse(response);
+      if (outcome.kind === 'success') {
+        useRiffStore.getState().applyTranscript(outcome.result);
+        void saveVideoRecord(toVideoRecord(outcome.result));
         return;
       }
-      if (isRouteError(response)) {
-        if (response.error === 'no-youtube-tab') {
-          useRiffStore.getState().markNoYouTubeTab();
-          return;
-        }
-        useRiffStore.getState().applyTranscriptFailure('fetch-failed');
-        toast.warning('Không tải được phụ đề — chuyển sang A/B thủ công.');
+
+      // A background refresh must never replace a cached view with a failure
+      // or a toast. The cache stays until the next successful refresh.
+      if (background) {
         return;
       }
-      if (!isTranscriptResult(response)) {
-        useRiffStore.getState().applyTranscriptFailure('fetch-failed');
-        toast.error('Phản hồi phụ đề không hợp lệ.');
+
+      if (outcome.kind === 'route-error' && outcome.error === 'no-youtube-tab') {
+        useRiffStore.getState().markNoYouTubeTab();
         return;
       }
-      if (!response.ok) {
-        useRiffStore.getState().applyTranscriptFailure(response.reason);
-        const copy = transcriptFailureCopy(response.reason);
+      if (outcome.kind === 'failure') {
+        useRiffStore.getState().applyTranscriptFailure(outcome.reason);
+        const copy = transcriptFailureCopy(outcome.reason);
         if (copy.tone === 'destructive') {
           toast.error(copy.title);
         } else {
@@ -164,14 +126,70 @@ export function useRiffSession(): RiffSession {
         return;
       }
 
-      useRiffStore.getState().applyTranscript(response);
-      void saveVideoRecord(toVideoRecord(response));
-    } finally {
-      if (seq === loadSeq.current) {
-        loadingFor.current = null;
+      useRiffStore.getState().applyTranscriptFailure('fetch-failed');
+      if (outcome.kind === 'invalid') {
+        toast.error('Phản hồi phụ đề không hợp lệ.');
+      } else {
+        toast.warning('Không tải được phụ đề — chuyển sang A/B thủ công.');
       }
-    }
-  }, []);
+    },
+    [],
+  );
+
+  const loadVideo = useCallback(
+    async (videoId: string) => {
+      if (loadingFor.current === videoId) {
+        return;
+      }
+
+      const seq = ++loadSeq.current;
+      loadingFor.current = videoId;
+      const isCurrent = () =>
+        seq === loadSeq.current && useRiffStore.getState().videoId === videoId;
+
+      try {
+        useRiffStore.getState().beginTranscriptLoad(videoId);
+        if (!isCurrent()) {
+          return;
+        }
+
+        const progressLoad = await loadProgress(videoId);
+        if (!isCurrent()) {
+          return;
+        }
+        if (progressLoad.ok) {
+          useRiffStore
+            .getState()
+            .setProgress(progressLoad.progress ?? createDefaultProgress());
+        } else {
+          // Do not initialize a blank progress over data we failed to read.
+          useRiffStore.getState().progressFailed();
+          toast.error('Không đọc được tiến độ đã lưu — tạm thời không ghi tiến độ.');
+        }
+
+        const cached = await loadCachedVideo(videoId);
+        if (!isCurrent()) {
+          return;
+        }
+
+        const plan = planTranscriptLoad(cached);
+        if (plan.mode === 'cache') {
+          useRiffStore.getState().applyCachedTranscript(plan.record);
+          // Cache-first paints instantly; refresh it quietly so a fresh
+          // record never becomes permanent stale data.
+          void requestTranscript(videoId, seq, true);
+          return;
+        }
+
+        await requestTranscript(videoId, seq, false);
+      } finally {
+        if (seq === loadSeq.current) {
+          loadingFor.current = null;
+        }
+      }
+    },
+    [requestTranscript],
+  );
 
   useEffect(() => {
     let disposed = false;
@@ -433,22 +451,66 @@ export function useRiffSession(): RiffSession {
     useRiffStore.getState().setGapMode(mode);
   }, []);
 
-  const beginManual = useCallback(() => {
-    void stopLoopIfNeeded();
-    useRiffStore.getState().beginManual();
-  }, [stopLoopIfNeeded]);
+  /**
+   * A/B must use the video clock right now, not the 1s poll snapshot. The
+   * response is only trusted for the same tab and video; a late reply after a
+   * video change resolves to null and the caller keeps the old snapshot.
+   */
+  const readFreshPoint = useCallback(async (): Promise<number | null> => {
+    const before = useRiffStore.getState();
+    if (before.tabId === null || before.videoId === null) {
+      return null;
+    }
 
-  const setPointA = useCallback(() => {
-    void stopLoopIfNeeded();
-    const state = useRiffStore.getState();
-    state.setManualPoint('a', state.currentTimeMs);
-  }, [stopLoopIfNeeded]);
+    const response = await sendRouteMessage({
+      type: 'GET_VIDEO_STATE',
+      tabId: before.tabId,
+    });
+    if (response === null || isRouteError(response) || !isVideoState(response)) {
+      return null;
+    }
 
-  const setPointB = useCallback(() => {
-    void stopLoopIfNeeded();
-    const state = useRiffStore.getState();
-    state.setManualPoint('b', state.currentTimeMs);
-  }, [stopLoopIfNeeded]);
+    const current = useRiffStore.getState();
+    if (current.tabId !== before.tabId || current.videoId !== before.videoId) {
+      return null;
+    }
+
+    const point = freshPointMs(response, {
+      tabId: before.tabId,
+      videoId: before.videoId,
+    });
+    if (point === null) {
+      return null;
+    }
+
+    current.applyVideoState(response);
+    return point;
+  }, []);
+
+  const setPoint = useCallback(
+    async (which: 'a' | 'b') => {
+      await stopLoopIfNeeded();
+
+      const before = useRiffStore.getState();
+      const fresh = await readFreshPoint();
+      const after = useRiffStore.getState();
+      // Drop the write entirely when the identity changed while reading.
+      if (after.tabId !== before.tabId || after.videoId !== before.videoId) {
+        return;
+      }
+
+      if (fresh === null) {
+        toast.warning(
+          'Không lấy được thời điểm mới — dùng mốc cũ, có thể lệch vài giây.',
+        );
+      }
+      useRiffStore.getState().setManualPoint(which, fresh ?? after.currentTimeMs);
+    },
+    [readFreshPoint, stopLoopIfNeeded],
+  );
+
+  const setPointA = useCallback(() => setPoint('a'), [setPoint]);
+  const setPointB = useCallback(() => setPoint('b'), [setPoint]);
 
   const nudgePoint = useCallback(
     (which: 'a' | 'b', deltaMs: number) => {
@@ -463,7 +525,7 @@ export function useRiffSession(): RiffSession {
     const state = useRiffStore.getState();
     const range = selectLoopRange(state);
     if (!range) {
-      toast.error('Đặt đủ A và B trước khi lưu mark.');
+      toast.error('Đặt đủ A và B trước khi lưu mốc.');
       return;
     }
 
@@ -473,7 +535,7 @@ export function useRiffSession(): RiffSession {
       endMs: range.endMs,
     });
     await persistProgressNow();
-    toast.success('Đã lưu mark A/B.');
+    toast.success('Đã lưu mốc A/B.');
   }, [stopLoopIfNeeded]);
 
   const selectMark = useCallback(
@@ -488,7 +550,7 @@ export function useRiffSession(): RiffSession {
   const deleteMark = useCallback(async (markId: string) => {
     useRiffStore.getState().removeLoopMark(markId);
     await persistProgressNow();
-    toast('Đã xoá mark.');
+    toast('Đã xoá mốc.');
   }, []);
 
   return useMemo(
@@ -501,7 +563,6 @@ export function useRiffSession(): RiffSession {
       commitRate,
       setRepeats,
       setGapMode,
-      beginManual,
       setPointA,
       setPointB,
       nudgePoint,
@@ -518,7 +579,6 @@ export function useRiffSession(): RiffSession {
       commitRate,
       setRepeats,
       setGapMode,
-      beginManual,
       setPointA,
       setPointB,
       nudgePoint,

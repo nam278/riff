@@ -1,12 +1,33 @@
 import { describe, expect, it } from 'vitest';
 
+import { applyDomTheme } from '../entrypoints/sidepanel/apply-theme';
 import {
   THEME_ORDER,
   isThemeMode,
   nextTheme,
   resolveTheme,
   themeLabel,
-} from '../entrypoints/sidepanel/theme';
+} from '../lib/theme';
+
+type FakeRoot = NonNullable<Parameters<typeof applyDomTheme>[2]>;
+
+function themeRoot(): { root: FakeRoot; classes: Set<string> } {
+  const classes = new Set<string>();
+  const root = {
+    classList: {
+      toggle(token: string, force?: boolean) {
+        if (force) {
+          classes.add(token);
+        } else {
+          classes.delete(token);
+        }
+      },
+    },
+    dataset: {} as Record<string, string | undefined>,
+    style: {} as { colorScheme?: string },
+  };
+  return { root, classes };
+}
 
 describe('resolveTheme', () => {
   it('follows the OS preference for system', () => {
@@ -42,5 +63,40 @@ describe('theme guards and labels', () => {
     expect(themeLabel('light')).toBe('Sáng');
     expect(themeLabel('dark')).toBe('Tối');
     expect(themeLabel('system')).toBe('Hệ thống');
+  });
+});
+
+describe('applyDomTheme', () => {
+  it('applies light, dark, and system to the html element', () => {
+    const light = themeRoot();
+    applyDomTheme('light', true, light.root);
+    expect(light.classes.has('dark')).toBe(false);
+    expect(light.root.dataset.theme).toBe('light');
+    expect(light.root.style.colorScheme).toBe('light');
+
+    const dark = themeRoot();
+    applyDomTheme('dark', false, dark.root);
+    expect(dark.classes.has('dark')).toBe(true);
+    expect(dark.root.dataset.theme).toBe('dark');
+    expect(dark.root.style.colorScheme).toBe('dark');
+
+    const systemDark = themeRoot();
+    applyDomTheme('system', true, systemDark.root);
+    expect(systemDark.classes.has('dark')).toBe(true);
+    expect(systemDark.root.dataset.theme).toBe('system');
+    expect(systemDark.root.style.colorScheme).toBe('dark');
+
+    const systemLight = themeRoot();
+    applyDomTheme('system', false, systemLight.root);
+    expect(systemLight.classes.has('dark')).toBe(false);
+    expect(systemLight.root.dataset.theme).toBe('system');
+    expect(systemLight.root.style.colorScheme).toBe('light');
+  });
+
+  it('removes a stale dark class when switching to light', () => {
+    const state = themeRoot();
+    applyDomTheme('dark', false, state.root);
+    applyDomTheme('light', false, state.root);
+    expect(state.classes.has('dark')).toBe(false);
   });
 });

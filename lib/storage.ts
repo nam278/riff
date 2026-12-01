@@ -126,6 +126,20 @@ export function segmentId(startMs: number): string {
   return `seg_${startMs}`;
 }
 
+/** Current rating for a riff; a missing entry is `new` (design spec §9). */
+export function riffStatus(progress: Progress, segmentId: string): RiffStatus {
+  return progress.riffState[segmentId]?.status ?? 'new';
+}
+
+/** Repeats for a riff, falling back to the session setting. */
+export function riffRepeats(
+  progress: Progress,
+  segmentId: string,
+  fallback: number,
+): number {
+  return progress.riffState[segmentId]?.repeats ?? fallback;
+}
+
 export function createDefaultIndex(): Index {
   return {
     version: INDEX_VERSION,
@@ -298,6 +312,8 @@ export type RiffStorageOptions = {
 export type RiffStorage = {
   getIndex(): Promise<Index>;
   saveIndex(index: Index): Promise<void>;
+  /** Read+merge+write inside the serialized chain; safe against `putVideo`. */
+  updateSettings(patch: Partial<Settings>): Promise<void>;
   getVideo(videoId: string): Promise<VideoRecord | null>;
   putVideo(video: VideoRecord): Promise<void>;
   removeVideo(videoId: string): Promise<void>;
@@ -660,6 +676,25 @@ export function createRiffStorage(
     await serialize(() => area.set({ [INDEX_KEY]: parsed.data }));
   }
 
+  /**
+   * Merge a settings patch into the index. The read and the write share one
+   * serialized task, so a concurrent `putVideo` (which also rewrites the
+   * index) cannot drop either update.
+   */
+  async function updateSettings(patch: Partial<Settings>): Promise<void> {
+    await ensureConfigured();
+    await serialize(async () => {
+      const index = await loadIndex();
+      const parsed = settingsSchema.safeParse({ ...index.settings, ...patch });
+      if (!parsed.success) {
+        throw new StorageValidationError('invalid settings');
+      }
+      await area.set({
+        [INDEX_KEY]: { ...index, settings: parsed.data },
+      });
+    });
+  }
+
   async function getVideo(videoId: string): Promise<VideoRecord | null> {
     await ensureConfigured();
     const key = videoKey(videoId);
@@ -913,6 +948,7 @@ export function createRiffStorage(
   return {
     getIndex,
     saveIndex,
+    updateSettings,
     getVideo,
     putVideo,
     removeVideo,

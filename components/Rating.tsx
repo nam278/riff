@@ -26,7 +26,7 @@ export function Rating({
       <TooltipTrigger
         render={
           <span
-            aria-label="Đánh giá riff — sẽ mở ở ticket #9"
+            aria-label="Đánh giá riff — sẽ mở sau khi có bản ghi"
             className="inline-flex rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             tabIndex={0}
           />
@@ -61,7 +61,7 @@ export function Rating({
           </ToggleGroupItem>
         </ToggleGroup>
       </TooltipTrigger>
-      <TooltipContent>Đạt/Chưa sẽ mở sau khi có bản ghi (#9)</TooltipContent>
+      <TooltipContent>Đạt/Chưa sẽ mở sau khi có bản ghi.</TooltipContent>
     </Tooltip>
   );
 }

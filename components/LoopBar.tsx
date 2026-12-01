@@ -7,10 +7,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { formatGapMs } from '@/lib/format';
 import type { GapMode } from '@/lib/storage';
 import { cn } from '@/lib/utils';
-
-import { formatGapMs } from '@/entrypoints/sidepanel/time';
 
 const REPEAT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 

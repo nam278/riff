@@ -1,24 +1,26 @@
 /**
  * Theme preference maths (design spec §3, §10). Pure so the panel can resolve
- * `system` without a DOM and tests need no matchMedia mock.
+ * `system` without a DOM and tests need no matchMedia mock. `ThemeMode` stays
+ * in `lib/storage.ts` because it is part of the persisted `Settings`.
  *
  * The `.dark` class on `<html>` is the single switch: Tailwind's `dark:`
  * variant and the CSS variables in `style.css` both key off it.
  */
 
-import type { ThemeMode } from '@/lib/storage';
+import type { ThemeMode } from './storage';
 
 export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_ORDER = ['system', 'light', 'dark'] as const;
 
+/**
+ * localStorage mirror key. Must stay in sync with the string read by
+ * `public/theme-init.js`, which paints the theme before this module loads.
+ */
 export const THEME_COOKIE_KEY = 'riff-theme';
 
 /** Resolve `system` against the OS preference; explicit modes pass through. */
-export function resolveTheme(
-  mode: ThemeMode,
-  prefersDark: boolean,
-): ResolvedTheme {
+export function resolveTheme(mode: ThemeMode, prefersDark: boolean): ResolvedTheme {
   if (mode === 'system') {
     return prefersDark ? 'dark' : 'light';
   }

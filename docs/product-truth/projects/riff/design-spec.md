@@ -383,7 +383,6 @@ riff/
 │       ├── main.tsx
 │       ├── App.tsx
 │       ├── store.ts             # zustand UI store (slices)
-│       ├── theme.ts             # resolve/cycle Sáng-Tối-Hệ thống (pure)
 │       ├── apply-theme.ts       # áp .dark, mirror localStorage
 │       ├── hooks/               # useRiffSession, useProgressPersistence, useThemePreference
 │       └── style.css
@@ -398,6 +397,7 @@ riff/
 │   ├── cues.ts                  # cue nghe đuôi/trọng âm/nối
 │   ├── storage.ts               # wrapper chrome.storage.local
 │   ├── format.ts                # mm:ss, truncate
+│   ├── theme.ts                 # resolve/cycle Sáng-Tối-Hệ thống (pure)
 │   └── utils.ts                 # cn
 ├── components/
 │   ├── ui/                      # shadcn copy-ins (Base UI, base-nova)

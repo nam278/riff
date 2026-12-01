@@ -5,15 +5,15 @@ import { Rating } from '@/components/Rating';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { formatTimeMs } from '@/entrypoints/sidepanel/time';
-import type { LoopUiPhase } from '@/entrypoints/sidepanel/rules';
+import { formatTimeMs } from '@/lib/format';
+import type { LoopPhase } from '@/lib/loop';
 import type { GapMode } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 
 type DrillControlsProps = {
   range: { startMs: number; endMs: number } | null;
   rangeLabel: string;
-  phase: LoopUiPhase;
+  phase: LoopPhase;
   repeatIndex: number;
   loopRepeats: number;
   repeats: number;
@@ -35,7 +35,7 @@ type DrillControlsProps = {
 };
 
 function phaseLabel(
-  phase: LoopUiPhase,
+  phase: LoopPhase,
   repeatIndex: number,
   repeats: number,
 ): string {
@@ -131,7 +131,7 @@ export function DrillControls({
             render={
               <span
                 className={cn(
-                  'inline-flex rounded-lg',
+                  'inline-flex rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
                   recordCta && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
                 )}
                 tabIndex={0}
@@ -139,7 +139,7 @@ export function DrillControls({
             }
           >
             <Button
-              aria-label="Ghi âm — sẽ có ở ticket #9"
+              aria-label="Ghi âm — sẽ có ở bản sau"
               className="h-11 text-[11px] font-black tracking-[0.08em] uppercase"
               disabled
               type="button"
@@ -147,22 +147,24 @@ export function DrillControls({
             >
               <Mic aria-hidden="true" className="size-4" />
               Ghi âm
-              <span className="rounded-sm border border-foreground bg-card px-1 text-[11px] font-black">
-                #9
-              </span>
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            Ghi âm &amp; so sánh sẽ có ở #9. Ghi âm sẽ dừng video trước khi thu.
+            Ghi âm &amp; so sánh sẽ có ở bản sau. Ghi âm sẽ dừng video trước khi thu.
           </TooltipContent>
         </Tooltip>
 
         <Tooltip>
           <TooltipTrigger
-            render={<span className="inline-flex rounded-lg" tabIndex={0} />}
+            render={
+              <span
+                className="inline-flex rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                tabIndex={0}
+              />
+            }
           >
             <Button
-              aria-label="Nghe cặp A/B/A — sẽ có ở ticket #9"
+              aria-label="Nghe cặp A/B/A — sẽ có ở bản sau"
               className="h-11"
               disabled
               size="icon-lg"
@@ -173,7 +175,7 @@ export function DrillControls({
             </Button>
           </TooltipTrigger>
           <TooltipContent>
-            Nghe cặp A/B/A sẽ mở sau khi có bản ghi (#9).
+            Nghe cặp A/B/A sẽ mở sau khi có bản ghi.
           </TooltipContent>
         </Tooltip>
       </div>
@@ -217,7 +219,7 @@ export function DrillControls({
 
       {recordCta ? (
         <p className="mt-1.5 text-[11px] font-bold text-muted-foreground" role="status">
-          Hết lượt — tới lượt bạn nói. Nút Ghi âm sẽ mở ở #9.
+          Hết lượt — tới lượt bạn nói. Nút Ghi âm sẽ mở ở bản sau.
         </p>
       ) : null}
     </section>

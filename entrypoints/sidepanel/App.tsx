@@ -230,7 +230,9 @@ export default function App() {
     if (view.status === 'error') {
       return (
         <EmptyState
-          detail={view.routeError ? `Mã lỗi: ${view.routeError}` : null}
+          detail={
+            view.routeError ? `Chi tiết kỹ thuật: ${view.routeError}` : null
+          }
           kind="error"
           onRetry={session.refresh}
         />
@@ -277,7 +279,7 @@ export default function App() {
               <h1 className="comic-title text-3xl leading-none">RIFF!</h1>
               <span className="comic-shadow-sm mb-0.5 flex items-center gap-1 rounded-full border-2 border-foreground bg-secondary px-2 py-0.5 text-[11px] font-black tracking-[0.12em] uppercase">
                 <Sparkles aria-hidden="true" className="size-3" />
-                shadow lab
+                Luyện nói
               </span>
             </div>
             <div className="flex items-center gap-1 pb-0.5">

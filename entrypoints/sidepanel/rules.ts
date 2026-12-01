@@ -12,8 +12,15 @@ import type {
   TranscriptFailureReason,
   TranscriptFormat,
   TranscriptTrackKind,
+  VideoState,
 } from '../../lib/messages';
-import type { GapMode, Progress, RiffStatus } from '../../lib/storage';
+import type {
+  GapMode,
+  Progress,
+  RiffState,
+  RiffStatus,
+  VideoRecord,
+} from '../../lib/storage';
 
 export const GAP_MIN_MS = 1000;
 /** Manual A/B needs a real span so the loop has something to play. */
@@ -39,7 +46,6 @@ export type PanelStatus =
   | 'error';
 
 export type RangeSource = 'segment' | 'manual';
-export type LoopUiPhase = 'idle' | 'playing' | 'gap' | 'done';
 
 export type VideoMeta = {
   videoId: string;
@@ -119,6 +125,23 @@ export function defaultManualDraft(currentTimeMs: number, durationMs: number): M
   return range ? { aMs: range.startMs, bMs: range.endMs } : { aMs: null, bMs: null };
 }
 
+/**
+ * Read a just-fetched `GET_VIDEO_STATE` for an A/B point. A reply for another
+ * tab or video (a late response after a video change) must not move a point.
+ */
+export function freshPointMs(
+  response: VideoState,
+  expected: { tabId: number | null; videoId: string | null },
+): number | null {
+  if (!response.hasVideo || response.videoId === null) {
+    return null;
+  }
+  if (response.tabId !== expected.tabId || response.videoId !== expected.videoId) {
+    return null;
+  }
+  return Math.max(0, Math.round(response.currentTime * 1000));
+}
+
 /** Setting one point moves the other only when the 500ms minimum is violated. */
 export function setDraftPoint(
   draft: ManualDraft,
@@ -179,24 +202,49 @@ export function countPracticed(progress: Progress, segments: Segment[] | null): 
   );
 }
 
-export function progressPercent(progress: Progress, segments: Segment[] | null): number {
-  const total = segments?.length ?? 0;
-  if (total === 0) {
-    return 0;
+/** Repeats slider: 1..9, rounded; null for non-finite input. */
+export function clampRepeats(repeats: number): number | null {
+  if (!Number.isFinite(repeats)) {
+    return null;
   }
-  return Math.min(100, Math.round((countPracticed(progress, segments) / total) * 100));
+  return Math.min(9, Math.max(1, Math.round(repeats)));
 }
 
-export function riffStatus(progress: Progress, segmentId: string): RiffStatus {
-  return progress.riffState[segmentId]?.status ?? 'new';
+/** Rate slider: 0.5..2.0 in 0.05 steps; null for non-finite input. */
+export function clampRate(rate: number): number | null {
+  if (!Number.isFinite(rate)) {
+    return null;
+  }
+  const clamped = Math.min(2, Math.max(0.5, rate));
+  return Math.round(clamped * 20) / 20;
 }
 
-export function riffRepeats(
-  progress: Progress,
-  segmentId: string,
-  fallback: number,
-): number {
-  return progress.riffState[segmentId]?.repeats ?? fallback;
+/**
+ * Rating accounting for one riff. Kept here so the zustand store only sets
+ * state; #9 owns the UI that calls it through `recordRiffStatus`.
+ */
+export function nextRiffState(
+  previous: RiffState | undefined,
+  status: RiffStatus,
+  repeats: number,
+  now: number,
+): RiffState {
+  return {
+    status,
+    repeats,
+    attempts: (previous?.attempts ?? 0) + 1,
+    goodCount: (previous?.goodCount ?? 0) + (status === 'good' ? 1 : 0),
+    lastAt: now,
+  };
+}
+
+/** A cache hit paints at once and then refreshes quietly in the background. */
+export type TranscriptLoadPlan =
+  | { mode: 'cache'; record: VideoRecord }
+  | { mode: 'fetch' };
+
+export function planTranscriptLoad(cached: VideoRecord | null): TranscriptLoadPlan {
+  return cached ? { mode: 'cache', record: cached } : { mode: 'fetch' };
 }
 
 export function selectActiveSegment(state: {
@@ -264,7 +312,6 @@ export type TranscriptFailureCopy = {
   title: string;
   description: string;
   tone: 'warning' | 'destructive';
-  canManual: boolean;
 };
 
 export function transcriptFailureCopy(reason: TranscriptFailureReason): TranscriptFailureCopy {
@@ -275,7 +322,6 @@ export function transcriptFailureCopy(reason: TranscriptFailureReason): Transcri
         description:
           'Vẫn luyện được bằng A/B: tua video rồi đặt điểm bắt đầu và kết thúc bên dưới.',
         tone: 'warning',
-        canManual: true,
       };
     case 'empty-track':
       return {
@@ -283,7 +329,6 @@ export function transcriptFailureCopy(reason: TranscriptFailureReason): Transcri
         description:
           'YouTube trả về track rỗng. Đặt A/B thủ công để tiếp tục luyện.',
         tone: 'warning',
-        canManual: true,
       };
     case 'parse-failed':
       return {
@@ -291,7 +336,6 @@ export function transcriptFailureCopy(reason: TranscriptFailureReason): Transcri
         description:
           'Định dạng caption không khớp. Đặt A/B thủ công để tiếp tục luyện.',
         tone: 'warning',
-        canManual: true,
       };
     case 'fetch-failed':
       return {
@@ -299,7 +343,6 @@ export function transcriptFailureCopy(reason: TranscriptFailureReason): Transcri
         description:
           'Kết nối tới YouTube lỗi hoặc bị chặn. Đặt A/B thủ công để tiếp tục luyện.',
         tone: 'warning',
-        canManual: true,
       };
     case 'blocked':
       return {
@@ -307,7 +350,6 @@ export function transcriptFailureCopy(reason: TranscriptFailureReason): Transcri
         description:
           'Video có thể cần đăng nhập hoặc mở trực tiếp trên YouTube. Bạn vẫn có thể đặt A/B thủ công.',
         tone: 'destructive',
-        canManual: true,
       };
     case 'login-required':
       return {
@@ -315,7 +357,6 @@ export function transcriptFailureCopy(reason: TranscriptFailureReason): Transcri
         description:
           'Đăng nhập YouTube trên tab này để lấy phụ đề, hoặc luyện bằng A/B thủ công.',
         tone: 'destructive',
-        canManual: true,
       };
     case 'live-unsupported':
       return {
@@ -323,14 +364,12 @@ export function transcriptFailureCopy(reason: TranscriptFailureReason): Transcri
         description:
           'Loop cần video có thể tua. Hãy mở một video đã phát xong hoặc bản ghi.',
         tone: 'destructive',
-        canManual: false,
       };
     case 'no-video':
       return {
         title: 'Không tìm thấy video',
         description: 'Tab này không còn video đang phát. Mở một video YouTube khác.',
         tone: 'destructive',
-        canManual: false,
       };
   }
 }

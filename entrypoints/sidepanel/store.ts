@@ -11,10 +11,16 @@
  *   video    — tab/video identity, playback snapshot, transcript status
  *   loop     — active riff, manual A/B draft, repeats/rate/gap
  *   progress — `progress:<videoId>` data and its readiness
+ *
+ * The three slices share one `create()` object so an action can read across
+ * them (for example, transcript application reads the persisted progress).
+ * Clamps, range math and rating accounting live in `rules.ts`; actions only
+ * call those helpers and `set()` the result.
  */
 
 import { create } from 'zustand';
 
+import type { LoopPhase } from '../../lib/loop';
 import type {
   LoopEvent,
   RouteErrorCode,
@@ -28,17 +34,18 @@ import {
   type GapMode,
   type LoopMark,
   type Progress,
-  type RiffState,
   type RiffStatus,
   type VideoRecord,
 } from '../../lib/storage';
 
 import {
   MIN_MANUAL_SPAN_MS,
+  clampRate,
+  clampRepeats,
   createDefaultProgress,
   defaultManualDraft,
+  nextRiffState,
   setDraftPoint,
-  type LoopUiPhase,
   type ManualDraft,
   type PanelStatus,
   type RangeSource,
@@ -70,7 +77,7 @@ export type RiffData = {
   repeats: number;
   rate: number;
   gapMode: GapMode;
-  loopPhase: LoopUiPhase;
+  loopPhase: LoopPhase;
   loopRepeatIndex: number;
   loopRepeats: number;
 
@@ -81,7 +88,6 @@ export type RiffData = {
 export type VideoSyncResult = {
   /** The panel state was cleared; the caller must load transcript/progress. */
   reset: boolean;
-  videoIdChanged: boolean;
 };
 
 export type RiffActions = {
@@ -98,9 +104,8 @@ export type RiffActions = {
   setRepeats: (repeats: number) => void;
   setRate: (rate: number) => void;
   setGapMode: (mode: GapMode) => void;
-  setLoopPhase: (phase: LoopUiPhase, repeatIndex?: number, repeats?: number) => void;
+  setLoopPhase: (phase: LoopPhase, repeatIndex?: number, repeats?: number) => void;
   applyLoopEvent: (event: LoopEvent) => void;
-  beginManual: () => void;
   setManualPoint: (which: 'a' | 'b', ms: number | null) => void;
   nudgeManualPoint: (which: 'a' | 'b', deltaMs: number) => void;
   selectLoopMark: (markId: string) => void;
@@ -226,7 +231,6 @@ export function createRiffStore() {
         Math.round(Number.isFinite(videoState.duration) ? videoState.duration * 1000 : 0),
       );
       const identityChanged = state.tabId !== tabId || state.videoId !== videoId;
-      const videoIdChanged = state.videoId !== videoId;
       const noVideo = !videoState.hasVideo || videoId === null;
 
       if (noVideo) {
@@ -242,7 +246,7 @@ export function createRiffStore() {
             isAd: videoState.isAd,
             isLive: videoState.isLive,
           });
-          return { reset: false, videoIdChanged: false };
+          return { reset: false };
         }
 
         set({
@@ -258,7 +262,7 @@ export function createRiffStore() {
             transcriptLoading: false,
           }),
         });
-        return { reset: true, videoIdChanged };
+        return { reset: true };
       }
 
       if (identityChanged) {
@@ -275,7 +279,7 @@ export function createRiffStore() {
             transcriptLoading: !videoState.isLive,
           }),
         });
-        return { reset: true, videoIdChanged };
+        return { reset: true };
       }
 
       set({
@@ -297,7 +301,7 @@ export function createRiffStore() {
             }
           : {}),
       });
-      return { reset: false, videoIdChanged: false };
+      return { reset: false };
     },
 
     markNoYouTubeTab() {
@@ -509,18 +513,19 @@ export function createRiffStore() {
     },
 
     setRepeats(repeats) {
-      if (!Number.isFinite(repeats)) {
+      const clamped = clampRepeats(repeats);
+      if (clamped === null) {
         return;
       }
-      set({ repeats: Math.min(9, Math.max(1, Math.round(repeats))) });
+      set({ repeats: clamped });
     },
 
     setRate(rate) {
-      if (!Number.isFinite(rate)) {
+      const clamped = clampRate(rate);
+      if (clamped === null) {
         return;
       }
-      const clamped = Math.min(2, Math.max(0.5, rate));
-      set({ rate: Math.round(clamped * 20) / 20 });
+      set({ rate: clamped });
     },
 
     setGapMode(gapMode) {
@@ -556,18 +561,6 @@ export function createRiffStore() {
           set({ loopPhase: 'idle', loopRepeatIndex: 0, loopRepeats: 0 });
           break;
       }
-    },
-
-    beginManual() {
-      const state = get();
-      set({
-        rangeSource: 'manual',
-        manualDraft: defaultManualDraft(state.currentTimeMs, state.durationMs),
-        activeMarkId: null,
-        loopPhase: 'idle',
-        loopRepeatIndex: 0,
-        loopRepeats: 0,
-      });
     },
 
     setManualPoint(which, ms) {
@@ -672,26 +665,21 @@ export function createRiffStore() {
       set({ progressReady: false });
     },
 
+    /**
+     * #9 contract: the rating UI is disabled in the shell ticket, so nothing
+     * calls this yet. #9 enables Đạt/Chưa and calls it after a take.
+     */
     recordRiffStatus(segmentId, status) {
       const state = get();
       if (!segmentId) {
         return;
       }
-      const previous: RiffState =
-        state.progress.riffState[segmentId] ?? {
-          status: 'new',
-          repeats: state.repeats,
-          attempts: 0,
-          goodCount: 0,
-          lastAt: 0,
-        };
-      const next: RiffState = {
+      const next = nextRiffState(
+        state.progress.riffState[segmentId],
         status,
-        repeats: state.repeats,
-        attempts: previous.attempts + 1,
-        goodCount: previous.goodCount + (status === 'good' ? 1 : 0),
-        lastAt: Date.now(),
-      };
+        state.repeats,
+        Date.now(),
+      );
       set({
         progress: {
           ...state.progress,

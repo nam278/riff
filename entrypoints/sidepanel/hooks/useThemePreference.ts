@@ -4,12 +4,12 @@
  * the async storage read finishes.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getRiffStorage, type ThemeMode } from '@/lib/storage';
+import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 
 import { applyDomTheme, cacheTheme, readCachedTheme } from '../apply-theme';
-import { resolveTheme, type ResolvedTheme } from '../theme';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
@@ -22,6 +22,8 @@ export function useThemePreference(): {
   const [resolved, setResolved] = useState<ResolvedTheme>(() =>
     resolveTheme(readCachedTheme(), window.matchMedia(DARK_QUERY).matches),
   );
+  /** A user click wins over the slower mount-time index read. */
+  const userPickedRef = useRef(false);
 
   // Reconcile with the durable setting once the index is available.
   useEffect(() => {
@@ -30,7 +32,7 @@ export function useThemePreference(): {
     void (async () => {
       try {
         const index = await getRiffStorage().getIndex();
-        if (cancelled) {
+        if (cancelled || userPickedRef.current) {
           return;
         }
         setThemeState(index.settings.theme);
@@ -61,20 +63,13 @@ export function useThemePreference(): {
   }, [theme]);
 
   const setTheme = useCallback((mode: ThemeMode) => {
+    userPickedRef.current = true;
     setThemeState(mode);
     cacheTheme(mode);
 
     void (async () => {
       try {
-        const storage = getRiffStorage();
-        const index = await storage.getIndex();
-        if (index.settings.theme === mode) {
-          return;
-        }
-        await storage.saveIndex({
-          ...index,
-          settings: { ...index.settings, theme: mode },
-        });
+        await getRiffStorage().updateSettings({ theme: mode });
       } catch {
         // The localStorage mirror still keeps the choice for this origin.
       }

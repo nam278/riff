@@ -135,3 +135,29 @@ export function isRouteResponse(value: unknown): value is RouteResponse {
     isCommandResponse(value)
   );
 }
+
+export type TranscriptResponseOutcome =
+  | { kind: 'success'; result: Extract<TranscriptResult, { ok: true }> }
+  | { kind: 'failure'; reason: TranscriptFailureReason }
+  | { kind: 'route-error'; error: RouteErrorCode }
+  | { kind: 'invalid' }
+  | { kind: 'unreachable' };
+
+/** Classify a `FETCH_TRANSCRIPT` reply before the hook applies effects. */
+export function classifyTranscriptResponse(
+  response: unknown,
+): TranscriptResponseOutcome {
+  if (response === null || response === undefined) {
+    return { kind: 'unreachable' };
+  }
+  if (isRouteError(response)) {
+    return { kind: 'route-error', error: response.error };
+  }
+  if (!isTranscriptResult(response)) {
+    return { kind: 'invalid' };
+  }
+  if (!response.ok) {
+    return { kind: 'failure', reason: response.reason };
+  }
+  return { kind: 'success', result: response };
+}

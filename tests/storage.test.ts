@@ -777,6 +777,40 @@ describe('quota eviction', () => {
   });
 });
 
+describe('settings updates', () => {
+  it('merges a patch with the stored index', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await storage.saveIndex({
+      ...createDefaultIndex(),
+      settings: { ...DEFAULT_SETTINGS, uiLang: 'en' },
+    });
+
+    await storage.updateSettings({ theme: 'dark', defaultRepeats: 5 });
+
+    expect((await storage.getIndex()).settings).toEqual({
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+      theme: 'dark',
+      defaultRepeats: 5,
+    });
+  });
+
+  it('keeps video ids when a settings write races a video write', async () => {
+    const area = createMemoryArea({ delayMs: 5 });
+    const storage = createRiffStorage(area);
+
+    await Promise.all([
+      storage.updateSettings({ theme: 'dark' }),
+      storage.putVideo(video(VIDEO_A)),
+    ]);
+
+    const index = await storage.getIndex();
+    expect(index.videoIds).toEqual([VIDEO_A]);
+    expect(index.settings.theme).toBe('dark');
+  });
+});
+
 describe('write serialization', () => {
   it('never overlaps queued writes from concurrent flushes', async () => {
     const area = createMemoryArea({ delayMs: 5 });
