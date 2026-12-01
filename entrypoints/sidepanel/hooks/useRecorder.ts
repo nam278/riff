@@ -29,18 +29,23 @@ import {
   RECORDER_AUDIO_BITS_PER_SECOND,
   RECORDER_CHUNK_MS,
   RECORDER_START_TIMEOUT_MS,
+  audioSettingsWarning,
   autoStopMs,
   classifyMicError,
+  collectRecorderChunk,
   createRecorderState,
   isRecorderActive,
   isRecorderCapturing,
   micPermissionFromState,
   pickRecorderMime,
+  readAudioCaptureSettings,
   readMicPermissionMessage,
   recordedDurationMs,
   recorderErrorMessage,
   recorderReduce,
   siteSettingsUrl,
+  stopRecorder,
+  type AudioCaptureSettings,
   type MicErrorKind,
   type MicPermissionState,
   type RecorderError,
@@ -70,6 +75,10 @@ export type RecorderController = {
   activeTake: Take | null;
   micPermission: MicPermissionState;
   micBlocked: boolean;
+  /** Actual take-stream settings; null until the first stream is opened. */
+  audioSettings: AudioCaptureSettings | null;
+  /** Warning when the device ignored mono/48 kHz; null when it matched. */
+  audioWarning: string | null;
   active: boolean;
   capturing: boolean;
   canStop: boolean;
@@ -124,6 +133,9 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
   const [autoStop, setAutoStop] = useState(AUTO_STOP_MIN_MS);
   const [micPermission, setMicPermission] =
     useState<MicPermissionState>('unknown');
+  const [audioSettings, setAudioSettings] =
+    useState<AudioCaptureSettings | null>(null);
+  const [audioWarning, setAudioWarning] = useState<string | null>(null);
 
   const optionsRef = useRef(options);
   useEffect(() => {
@@ -169,6 +181,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     discardRef.current = false;
     if (discard) {
       chunksRef.current = [];
+      recordingStartedAtRef.current = null;
       return;
     }
 
@@ -327,34 +340,30 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     const stage = stateRef.current.stage;
     const recorder = recorderRef.current;
 
-    if (stage === 'permission' || stage === 'waiting-pause' || stage === 'arming') {
+    /** Abandon the run; stop the recorder now or when a late `start` fires. */
+    const discardRun = () => {
       runIdRef.current += 1;
+      discardRef.current = true;
+      chunksRef.current = [];
+      if (recorderRef.current === recorder) {
+        recorderRef.current = null;
+      }
+      stopRecorder(recorder);
+    };
+
+    if (stage === 'permission' || stage === 'waiting-pause' || stage === 'arming') {
       grantWaiterRef.current?.(false);
+      discardRun();
       dispatch({ type: 'CANCEL' });
       clearTimers();
       closeMicWindow(micWindowIdRef);
-      if (recorder && recorder.state !== 'inactive') {
-        discardRef.current = true;
-        try {
-          recorder.stop();
-        } catch {
-          // Already stopped.
-        }
-      }
       return;
     }
 
     if (stage === 'countdown') {
-      discardRef.current = true;
+      discardRun();
       dispatch({ type: 'CANCEL' });
       clearTimers();
-      if (recorder && recorder.state !== 'inactive') {
-        try {
-          recorder.stop();
-        } catch {
-          // Already stopped.
-        }
-      }
       return;
     }
 
@@ -367,6 +376,10 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         } catch {
           dispatch({ type: 'FAILED', error: 'start-failed' });
         }
+      } else if (recorder) {
+        // The recorder never reached `start`; nothing was captured.
+        discardRun();
+        dispatch({ type: 'FAILED', error: 'start-failed' });
       }
     }
   }, [clearTimers]);
@@ -378,6 +391,8 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     takesRef.current = [];
     setTakes([]);
     setElapsedMs(0);
+    // Stale recorder/mic errors must not survive a riff/range change.
+    dispatch({ type: 'CLEAR_ERROR' });
   }, []);
 
   const reset = useCallback(() => {
@@ -390,16 +405,12 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
 
     const recorder = recorderRef.current;
     recorderRef.current = null;
-    if (recorder && recorder.state !== 'inactive') {
-      discardRef.current = true;
-      try {
-        recorder.stop();
-      } catch {
-        // Already stopped.
-      }
-    }
+    discardRef.current = true;
     chunksRef.current = [];
+    stopRecorder(recorder);
     recordingStartedAtRef.current = null;
+    setAudioSettings(null);
+    setAudioWarning(null);
     dispatch({ type: 'RESET' });
     clearTakes();
     setAutoStop(AUTO_STOP_MIN_MS);
@@ -523,6 +534,12 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         return;
       }
 
+      // Read the settings of the stream the take will actually use; the mic
+      // page's throwaway stream cannot report what Chrome does for this one.
+      const trackSettings = stream.getAudioTracks()[0]?.getSettings() ?? null;
+      setAudioSettings(readAudioCaptureSettings(trackSettings));
+      setAudioWarning(audioSettingsWarning(trackSettings));
+
       await optionsRef.current.stopVideo();
       if (runId !== runIdRef.current) {
         return;
@@ -588,20 +605,25 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       });
 
       recorder.addEventListener('dataavailable', (event) => {
-        if (event.data.size > 0) {
-          chunksRef.current.push(event.data);
-        }
+        // A discarded run keeps its listener until GC; the identity check
+        // makes sure its late chunks never land in the next take.
+        collectRecorderChunk(
+          recorderRef.current,
+          recorder,
+          chunksRef.current,
+          event.data,
+        );
       });
       recorder.addEventListener('error', () => {
         discardRef.current = true;
+        chunksRef.current = [];
+        if (recorderRef.current === recorder) {
+          recorderRef.current = null;
+        }
+        stopRecorder(recorder);
         dispatch({ type: 'FAILED', error: 'start-failed' });
         optionsRef.current.onRecordingAborted();
         toast.error(recorderErrorMessage('start-failed'));
-        try {
-          recorder.stop();
-        } catch {
-          // Already stopped.
-        }
       });
       recorder.addEventListener('stop', () => {
         saveTake(runId);
@@ -618,16 +640,24 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
 
       const didStart = await started;
       if (runId !== runIdRef.current) {
+        // The learner cancelled/changed riff while `start()` was arming. The
+        // recorder may still be live even though we are abandoning the run.
+        discardRef.current = true;
+        chunksRef.current = [];
+        if (recorderRef.current === recorder) {
+          recorderRef.current = null;
+        }
+        stopRecorder(recorder);
         return;
       }
       if (!didStart) {
         discardRef.current = true;
-        try {
-          recorder.stop();
-        } catch {
-          // Never started.
+        chunksRef.current = [];
+        if (recorderRef.current === recorder) {
+          recorderRef.current = null;
         }
-        recorderRef.current = null;
+        // `start` may still fire after the timeout; stop it then.
+        stopRecorder(recorder);
         dispatch({ type: 'FAILED', error: 'start-failed' });
         toast.error(recorderErrorMessage('start-failed'));
         return;
@@ -690,12 +720,21 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     const api = chromeApi();
     const id = api?.runtime?.id;
     if (!api || !id) {
+      toast.error(
+        'Không mở được cài đặt micro — mở chrome://settings/content/siteDetails thủ công.',
+      );
       return;
     }
+    const failed = () => {
+      toast.error(
+        'Không mở được cài đặt micro — mở chrome://settings/content/siteDetails và chọn Cho phép cho Riff.',
+      );
+    };
     try {
-      void api.tabs.create({ url: siteSettingsUrl(id) });
+      api.tabs.create({ url: siteSettingsUrl(id) }).catch(failed);
     } catch {
       // chrome.tabs.create can be unavailable in tests or restricted builds.
+      failed();
     }
   }, []);
 
@@ -724,6 +763,12 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         return;
       }
 
+      // Only the run that opened the page and is still waiting for an answer
+      // may turn this into a denial. A late message from a previous attempt
+      // must not reset an active take or a newer run.
+      if (grantWaiterRef.current === null) {
+        return;
+      }
       pageDenialRef.current = parsed.reason;
       setMicPermission(parsed.reason === 'denied' ? 'denied' : 'unknown');
       dispatch({ type: 'MIC_DENIED', error: parsed.reason });
@@ -796,14 +841,9 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       grantWaiterRef.current = null;
       const recorder = recorderRef.current;
       recorderRef.current = null;
-      if (recorder && recorder.state !== 'inactive') {
-        discardRef.current = true;
-        try {
-          recorder.stop();
-        } catch {
-          // Already stopped.
-        }
-      }
+      discardRef.current = true;
+      chunksRef.current = [];
+      stopRecorder(recorder);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       for (const take of takesRef.current) {
@@ -827,6 +867,8 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       micPermission,
       micBlocked:
         micPermission === 'denied' || state.error === 'mic-denied',
+      audioSettings,
+      audioWarning,
       active: isRecorderActive(state.stage),
       capturing: isRecorderCapturing(state.stage),
       canStop:
@@ -850,6 +892,8 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       takes,
       activeTake,
       micPermission,
+      audioSettings,
+      audioWarning,
       start,
       stop,
       reset,

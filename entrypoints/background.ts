@@ -16,6 +16,7 @@
 import { fetchAndroidTranscript } from '../lib/background-transcript';
 import {
   isContentEvent,
+  isMicPermissionMessage,
   routeMessage,
   type RouterPorts,
 } from '../lib/background-router';
@@ -51,6 +52,12 @@ function handleMessage(
   sender: chrome.runtime.MessageSender,
   sendResponse: (response?: unknown) => void,
 ): boolean | undefined {
+  // Extension pages (mic-permission) broadcast results the side panel listens
+  // for directly; there is nothing for the router to route or reject.
+  if (isMicPermissionMessage(message)) {
+    return undefined;
+  }
+
   // Content-origin events go straight to the side panel (see file header).
   if (isContentEvent(Boolean(sender.tab), message)) {
     return undefined;

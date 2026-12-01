@@ -40,17 +40,29 @@ function settingsSummary(settings: MediaTrackSettings | undefined): string {
   return parts.join(' · ');
 }
 
-function openSiteSettings(): void {
-  if (typeof chrome === 'undefined' || !chrome.runtime?.id) {
-    return;
-  }
-  void chrome.tabs.create({ url: siteSettingsUrl(chrome.runtime.id) });
-}
-
 function MicPermissionPage() {
   const [status, setStatus] = React.useState<Status>('ready');
   const [detail, setDetail] = React.useState('');
   const [error, setError] = React.useState('');
+  const [settingsError, setSettingsError] = React.useState('');
+
+  const openSiteSettings = () => {
+    setSettingsError('');
+    const fail = () => {
+      setSettingsError(
+        'Không mở được cài đặt tự động. Mở chrome://settings/content/siteDetails rồi chọn Cho phép cho Riff.',
+      );
+    };
+    if (typeof chrome === 'undefined' || !chrome.runtime?.id || !chrome.tabs?.create) {
+      fail();
+      return;
+    }
+    try {
+      chrome.tabs.create({ url: siteSettingsUrl(chrome.runtime.id) }).catch(fail);
+    } catch {
+      fail();
+    }
+  };
 
   const grant = async () => {
     if (status === 'requesting') {
@@ -218,6 +230,11 @@ function MicPermissionPage() {
             >
               Mở cài đặt micro của extension
             </Button>
+            {settingsError ? (
+              <p className="text-[11px] font-bold text-destructive" role="alert">
+                {settingsError}
+              </p>
+            ) : null}
           </AlertDescription>
         </Alert>
       ) : null}

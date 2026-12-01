@@ -37,6 +37,7 @@ import { useRecorder } from './hooks/useRecorder';
 import { useRiffSession } from './hooks/useRiffSession';
 import { useThemePreference } from './hooks/useThemePreference';
 import {
+  canStartTake2,
   countPracticed,
   gapMsForRange,
   nextSegmentId,
@@ -152,6 +153,11 @@ export default function App() {
     rate: view.rate,
     take: recorder.activeTake,
     onDone: drill.reviewDone,
+    stopLoop: async () => {
+      if (useRiffStore.getState().loopPhase !== 'idle') {
+        await session.stopRiff();
+      }
+    },
     playRangeOnce: session.playRangeOnce,
   });
   const cue = useMemo(
@@ -215,6 +221,7 @@ export default function App() {
   const ratingDisabled =
     controlsDisabled ||
     range === null ||
+    aba.running ||
     !(drill.state.phase === 'reviewing' && drill.state.reviewed);
 
   const handleSelectRiff = (segmentId: string) => {
@@ -266,15 +273,27 @@ export default function App() {
   };
 
   const handleTake2 = () => {
-    if (recorder.active || drill.state.phase !== 'reviewing' || !drill.state.reviewed) {
+    if (
+      !canStartTake2({
+        recorderActive: recorder.active,
+        abaRunning: aba.running,
+        drillPhase: drill.state.phase,
+        reviewed: drill.state.reviewed,
+        rating: drill.state.rating,
+        take: drill.state.take,
+        takeCount: recorder.takes.length,
+      })
+    ) {
       return;
     }
+    aba.cancel();
     drill.take2();
     void recorder.start();
   };
 
   const handleRate = (rating: 'good' | 'again') => {
     if (
+      aba.running ||
       drill.state.phase !== 'reviewing' ||
       !drill.state.reviewed ||
       range === null
@@ -361,8 +380,10 @@ export default function App() {
   const takeReview = (
     <TakeReview
       abaError={aba.error}
+      abaRunning={aba.running}
       abaStage={aba.stage}
       activeTakeId={recorder.activeTake?.id ?? null}
+      audioWarning={recorder.audioWarning}
       cue={cue}
       drillPhase={drill.state.phase}
       nextAvailable={nextRiffId !== null}

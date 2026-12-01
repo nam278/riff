@@ -21,8 +21,6 @@ export type DrillController = {
   state: DrillState;
   dispatch: (event: DrillEvent) => void;
   startRiff: (riffId: string) => void;
-  recordStarted: () => void;
-  takeSaved: () => void;
   reviewDone: () => void;
   take2: () => void;
   /** Recover a failed take without leaving the armed/reviewing phase. */
@@ -31,7 +29,6 @@ export type DrillController = {
   next: (nextRiffId?: string) => void;
   cancel: () => void;
   videoChanged: () => void;
-  micDenied: () => void;
   micGranted: () => void;
 };
 
@@ -52,14 +49,6 @@ export function useDrill(
   const startRiff = useCallback((riffId: string) => {
     dispatch({ type: 'SELECT_RIFF', riffId });
     dispatch({ type: 'LISTENING_DONE' });
-  }, []);
-
-  const recordStarted = useCallback(() => {
-    dispatch({ type: 'RECORD_START' });
-  }, []);
-
-  const takeSaved = useCallback(() => {
-    dispatch({ type: 'TAKE_READY' });
   }, []);
 
   const reviewDone = useCallback(() => {
@@ -97,10 +86,6 @@ export function useDrill(
     dispatch({ type: 'VIDEO_CHANGED' });
   }, []);
 
-  const micDenied = useCallback(() => {
-    dispatch({ type: 'MIC_DENIED' });
-  }, []);
-
   const micGranted = useCallback(() => {
     dispatch({ type: 'MIC_GRANTED' });
   }, []);
@@ -110,8 +95,6 @@ export function useDrill(
       state,
       dispatch,
       startRiff,
-      recordStarted,
-      takeSaved,
       reviewDone,
       take2,
       rearm,
@@ -119,14 +102,11 @@ export function useDrill(
       next,
       cancel,
       videoChanged,
-      micDenied,
       micGranted,
     }),
     [
       state,
       startRiff,
-      recordStarted,
-      takeSaved,
       reviewDone,
       take2,
       rearm,
@@ -134,7 +114,6 @@ export function useDrill(
       next,
       cancel,
       videoChanged,
-      micDenied,
       micGranted,
     ],
   );

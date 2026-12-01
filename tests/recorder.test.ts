@@ -7,8 +7,10 @@ import {
   MAX_TAKES,
   MIC_CONSTRAINTS,
   RECORDER_AUDIO_BITS_PER_SECOND,
+  audioSettingsWarning,
   autoStopMs,
   classifyMicError,
+  collectRecorderChunk,
   compareTakeDuration,
   createRecorderState,
   micPermissionFromState,
@@ -17,13 +19,47 @@ import {
   recorderErrorMessage,
   recorderReduce,
   recordedDurationMs,
+  runAbaSequence,
   siteSettingsUrl,
+  stopRecorder,
   type RecorderEvent,
+  type RecorderHandle,
   type RecorderState,
 } from '../lib/recorder';
 
 function apply(state: RecorderState, ...events: RecorderEvent[]): RecorderState {
   return events.reduce(recorderReduce, state);
+}
+
+/** Minimal MediaRecorder stand-in: `start` fires only when the test says so. */
+class FakeRecorder implements RecorderHandle {
+  state = 'inactive';
+  stopCalls = 0;
+  private listeners: Array<{ listener: () => void; once: boolean }> = [];
+
+  stop = (): void => {
+    this.stopCalls += 1;
+    this.state = 'inactive';
+  };
+
+  addEventListener = (
+    type: 'start',
+    listener: () => void,
+    options?: { once?: boolean },
+  ): void => {
+    if (type === 'start') {
+      this.listeners.push({ listener, once: Boolean(options?.once) });
+    }
+  };
+
+  start(): void {
+    this.state = 'recording';
+    const listeners = [...this.listeners];
+    this.listeners = this.listeners.filter((entry) => !entry.once);
+    for (const entry of listeners) {
+      entry.listener();
+    }
+  }
 }
 
 describe('recorder constants', () => {
@@ -138,6 +174,128 @@ describe('microphone errors and permissions', () => {
   });
 });
 
+describe('recorder lifecycle', () => {
+  it('stops a recorder that starts after the run was discarded', () => {
+    const recorder = new FakeRecorder();
+    const chunks: Blob[] = [];
+
+    // The run was cancelled while `start()` was still arming: state is
+    // `inactive`, so stop now is a no-op and the late start must be caught.
+    stopRecorder(recorder);
+    expect(recorder.stopCalls).toBe(0);
+
+    recorder.start();
+    expect(recorder.stopCalls).toBe(1);
+
+    // Chunks from the discarded recorder must never reach the shared buffer.
+    expect(
+      collectRecorderChunk(null, recorder, chunks, new Blob(['late'])),
+    ).toBe(false);
+    expect(chunks).toHaveLength(0);
+
+    expect(
+      collectRecorderChunk(recorder, recorder, chunks, new Blob(['live'])),
+    ).toBe(true);
+    expect(chunks).toHaveLength(1);
+  });
+
+  it('stops an active recorder immediately', () => {
+    const recorder = new FakeRecorder();
+    recorder.start();
+
+    stopRecorder(recorder);
+
+    expect(recorder.stopCalls).toBe(1);
+  });
+});
+
+describe('audioSettingsWarning', () => {
+  it('warns only when the device ignored mono/48 kHz', () => {
+    expect(audioSettingsWarning({ sampleRate: 48_000, channelCount: 1 })).toBeNull();
+    expect(audioSettingsWarning(null)).toBeNull();
+    expect(audioSettingsWarning({})).toBeNull();
+    expect(audioSettingsWarning({ sampleRate: 44_100, channelCount: 1 })).toContain(
+      '44100 Hz',
+    );
+    expect(audioSettingsWarning({ sampleRate: 48_000, channelCount: 2 })).toContain(
+      '2 kênh',
+    );
+  });
+});
+
+describe('runAbaSequence', () => {
+  it('plays original -> take -> original with gaps', async () => {
+    const events: string[] = [];
+    const result = await runAbaSequence({
+      playOriginal: async (pass) => {
+        events.push(`original-${pass}`);
+        return true;
+      },
+      playTake: async () => {
+        events.push('take');
+        return true;
+      },
+      wait: async (ms) => {
+        events.push(`wait-${ms}`);
+      },
+      onStage: (stage) => events.push(`stage-${stage}`),
+      onError: (message) => events.push(`error-${message}`),
+      cancelled: () => false,
+    });
+
+    expect(result).toBe(true);
+    expect(events).toEqual([
+      'stage-original',
+      'original-1',
+      `wait-${ABA_GAP_MS}`,
+      'stage-take',
+      'take',
+      `wait-${ABA_GAP_MS}`,
+      'stage-original',
+      'original-2',
+    ]);
+  });
+
+  it('stops after a failed original and reports one error', async () => {
+    const errors: string[] = [];
+    const result = await runAbaSequence({
+      playOriginal: async () => false,
+      playTake: async () => {
+        throw new Error('a failed original must not reach the take');
+      },
+      wait: async () => {},
+      onStage: () => {},
+      onError: (message) => errors.push(message),
+      cancelled: () => false,
+    });
+
+    expect(result).toBe(false);
+    expect(errors).toEqual(['Bản gốc chưa phát xong — thử lại.']);
+  });
+
+  it('does not play a take when the pair was cancelled during the gap', async () => {
+    let cancelled = false;
+    const events: string[] = [];
+    const result = await runAbaSequence({
+      playOriginal: async () => true,
+      playTake: async () => {
+        events.push('take');
+        return true;
+      },
+      wait: async () => {
+        cancelled = true;
+      },
+      onStage: (stage) => events.push(stage),
+      onError: () => events.push('error'),
+      cancelled: () => cancelled,
+    });
+
+    expect(result).toBe(false);
+    expect(events).not.toContain('take');
+    expect(events).not.toContain('error');
+  });
+});
+
 describe('recorderReduce', () => {
   it('runs permission -> pause -> arming -> countdown -> recording -> saving', () => {
     let state = createRecorderState();
@@ -181,6 +339,15 @@ describe('recorderReduce', () => {
 
     state = apply(state, { type: 'CANCEL' });
     expect(state).toEqual(createRecorderState());
+  });
+
+  it('clears a stale error without touching the stage', () => {
+    const failed = apply(createRecorderState(), {
+      type: 'FAILED',
+      error: 'pause-timeout',
+    });
+
+    expect(apply(failed, { type: 'CLEAR_ERROR' })).toEqual(createRecorderState());
   });
 
   it('ignores out-of-order events without changing state', () => {

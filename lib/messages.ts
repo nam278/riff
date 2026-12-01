@@ -72,6 +72,21 @@ export type RouteErrorCode =
 
 export type RouteError = { ok: false; error: RouteErrorCode };
 
+/**
+ * Why the mic-permission page could not open the microphone (design spec
+ * §8.1). Denied needs the site-settings deep link; not-found needs hardware;
+ * failed is a retryable device error.
+ */
+export type MicPermissionFailureReason = 'denied' | 'not-found' | 'failed';
+
+/**
+ * `mic-permission.html` → side panel broadcasts. These are extension-page
+ * messages, not routed commands: the background recognizes and ignores them.
+ */
+export type MicPermissionMessage =
+  | { type: 'MIC_PERMISSION_GRANTED' }
+  | { type: 'MIC_PERMISSION_DENIED'; reason: MicPermissionFailureReason };
+
 /** Content script acknowledgement for `PLAY_RIFF` / `STOP` / `SET_RATE`. */
 export type CommandResponse = { ok: true } | { ok: false; error: string };
 

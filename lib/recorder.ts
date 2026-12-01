@@ -14,6 +14,13 @@
  * never captures speaker bleed.
  */
 
+import type {
+  MicPermissionFailureReason,
+  MicPermissionMessage,
+} from './messages';
+
+export type { MicPermissionMessage };
+
 export const MIC_CONSTRAINTS: MediaTrackConstraints = {
   echoCancellation: false,
   noiseSuppression: false,
@@ -54,7 +61,7 @@ export const MIC_PROMPT_TIMEOUT_MS = 120_000;
 export const DURATION_CLOSE_MS = 300;
 
 export type MicPermissionState = 'granted' | 'denied' | 'prompt' | 'unknown';
-export type MicErrorKind = 'denied' | 'not-found' | 'failed';
+export type MicErrorKind = MicPermissionFailureReason;
 
 export type Take = {
   id: number;
@@ -173,10 +180,6 @@ export function siteSettingsUrl(extensionId: string): string {
  * Messages from `mic-permission.html` to the side panel. Both are broadcast
  * with `chrome.runtime.sendMessage`; the background ignores them as commands.
  */
-export type MicPermissionMessage =
-  | { type: 'MIC_PERMISSION_GRANTED' }
-  | { type: 'MIC_PERMISSION_DENIED'; reason: MicErrorKind };
-
 export function readMicPermissionMessage(
   value: unknown,
 ): MicPermissionMessage | null {
@@ -198,6 +201,178 @@ export function readMicPermissionMessage(
         ? reason
         : 'failed',
   };
+}
+
+// ---------------------------------------------------------------------------
+// Recorder lifecycle helpers
+// ---------------------------------------------------------------------------
+
+/** The `MediaRecorder` slice the cancellation helpers touch. */
+export type RecorderHandle = {
+  state: string;
+  stop: () => void;
+  addEventListener: (
+    type: 'start',
+    listener: () => void,
+    options?: { once?: boolean },
+  ) => void;
+};
+
+/**
+ * Stop a recorder that may still be arming. `MediaRecorder.start()` is
+ * asynchronous: a recorder whose `start` event has not fired yet reports
+ * `inactive`, so stopping it now would be a no-op and it would keep the mic
+ * live. Attach a one-shot `start` listener to stop it the moment it starts.
+ */
+export function stopRecorder(recorder: RecorderHandle | null): void {
+  if (!recorder) {
+    return;
+  }
+
+  if (recorder.state !== 'inactive') {
+    try {
+      recorder.stop();
+    } catch {
+      // Already stopped.
+    }
+    return;
+  }
+
+  let stopped = false;
+  const stopOnStart = () => {
+    if (stopped) {
+      return;
+    }
+    stopped = true;
+    try {
+      recorder.stop();
+    } catch {
+      // Already stopped.
+    }
+  };
+  recorder.addEventListener('start', stopOnStart, { once: true });
+}
+
+/**
+ * Keep a chunk only while `active` is the recorder that owns the current run;
+ * chunks from a cancelled run must never reach the shared take buffer.
+ */
+export function collectRecorderChunk(
+  active: RecorderHandle | null,
+  recorder: RecorderHandle,
+  chunks: Blob[],
+  chunk: Blob,
+): boolean {
+  if (active !== recorder || chunk.size === 0) {
+    return false;
+  }
+  chunks.push(chunk);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Take audio settings and A/B/A sequencing
+// ---------------------------------------------------------------------------
+
+export type AudioCaptureSettings = {
+  sampleRate: number | null;
+  channelCount: number | null;
+};
+
+/** Read the actual take stream's settings, not the mic page's throwaway one. */
+export function readAudioCaptureSettings(
+  settings: MediaTrackSettings | null | undefined,
+): AudioCaptureSettings {
+  return {
+    sampleRate:
+      typeof settings?.sampleRate === 'number' && Number.isFinite(settings.sampleRate)
+        ? Math.round(settings.sampleRate)
+        : null,
+    channelCount:
+      typeof settings?.channelCount === 'number' && Number.isFinite(settings.channelCount)
+        ? Math.round(settings.channelCount)
+        : null,
+  };
+}
+
+/**
+ * The spec asks for mono 48 kHz (design spec §8.2). Chrome may ignore a
+ * constraint; the take is still usable, so this is a warning, not an error.
+ */
+export function audioSettingsWarning(
+  settings: MediaTrackSettings | null | undefined,
+): string | null {
+  const { sampleRate, channelCount } = readAudioCaptureSettings(settings);
+  const ignored: string[] = [];
+
+  if (channelCount !== null && channelCount !== 1) {
+    ignored.push(`${channelCount} kênh`);
+  }
+  if (sampleRate !== null && sampleRate !== 48_000) {
+    ignored.push(`${sampleRate} Hz`);
+  }
+  if (ignored.length === 0) {
+    return null;
+  }
+
+  return `Thiết bị ghi ${ignored.join(' · ')} thay vì mono 48 kHz — vẫn thu được.`;
+}
+
+export type AbaStage = 'idle' | 'original' | 'take';
+
+export type AbaSequenceSteps = {
+  /** `pass` is 1 for the opening original and 2 for the closing one. */
+  playOriginal: (pass: 1 | 2) => Promise<boolean>;
+  playTake: () => Promise<boolean>;
+  wait: (ms: number) => Promise<void>;
+  onStage: (stage: AbaStage) => void;
+  onError: (message: string) => void;
+  /** True once a newer run (or `cancel`) owns playback. */
+  cancelled: () => boolean;
+};
+
+/**
+ * "Nghe cặp" order: original → gap → take → gap → original. The caller owns
+ * the players; this keeps the sequence (and its cancellation checks) testable.
+ */
+export async function runAbaSequence(
+  steps: AbaSequenceSteps,
+): Promise<boolean> {
+  steps.onStage('original');
+  if (!(await steps.playOriginal(1))) {
+    if (!steps.cancelled()) {
+      steps.onError('Bản gốc chưa phát xong — thử lại.');
+    }
+    return false;
+  }
+
+  await steps.wait(ABA_GAP_MS);
+  if (steps.cancelled()) {
+    return false;
+  }
+
+  steps.onStage('take');
+  if (!(await steps.playTake())) {
+    if (!steps.cancelled()) {
+      steps.onError('Không phát được bản ghi — bấm Nghe cặp lại.');
+    }
+    return false;
+  }
+
+  await steps.wait(ABA_GAP_MS);
+  if (steps.cancelled()) {
+    return false;
+  }
+
+  steps.onStage('original');
+  if (!(await steps.playOriginal(2))) {
+    if (!steps.cancelled()) {
+      steps.onError('Bản gốc chưa phát xong — thử lại.');
+    }
+    return false;
+  }
+
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -238,6 +413,7 @@ export type RecorderEvent =
   | { type: 'STOP_REQUESTED' }
   | { type: 'TAKE_SAVED' }
   | { type: 'CANCEL' }
+  | { type: 'CLEAR_ERROR' }
   | { type: 'FAILED'; error: RecorderError }
   | { type: 'RESET' };
 
@@ -313,6 +489,9 @@ export function recorderReduce(
     case 'CANCEL':
     case 'RESET':
       return createRecorderState();
+
+    case 'CLEAR_ERROR':
+      return state.error === null ? state : { ...state, error: null };
 
     case 'FAILED':
       return { stage: 'idle', countdown: 0, error: event.error };

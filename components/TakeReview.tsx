@@ -21,6 +21,7 @@ import {
   type Take,
 } from '@/lib/recorder';
 import { cn } from '@/lib/utils';
+import { canStartTake2, retryFocusHint } from '@/entrypoints/sidepanel/rules';
 
 type RecorderView = {
   stage: RecorderStage;
@@ -41,8 +42,10 @@ type TakeReviewProps = {
   reviewed: boolean;
   rating: DrillRating | null;
   nextAvailable: boolean;
+  abaRunning: boolean;
   abaStage: 'idle' | 'original' | 'take';
   abaError: string | null;
+  audioWarning: string | null;
   recorder: RecorderView;
   onPlayAba: () => void;
   onTake2: () => void;
@@ -78,8 +81,10 @@ export function TakeReview({
   reviewed,
   rating,
   nextAvailable,
+  abaRunning,
   abaStage,
   abaError,
+  audioWarning,
   recorder,
   onPlayAba,
   onTake2,
@@ -96,12 +101,23 @@ export function TakeReview({
       : null;
   const canPlayAba =
     takes.length > 0 && abaStage === 'idle' && recorder.stage === 'idle';
-  const canTake2 =
+  const take2Eligible =
     drillPhase === 'reviewing' &&
     reviewed &&
     rating === null &&
     takeNumber === 1 &&
     takes.length === 1;
+  const canTake2 =
+    take2Eligible &&
+    canStartTake2({
+      recorderActive: recorder.stage !== 'idle',
+      abaRunning,
+      drillPhase,
+      reviewed,
+      rating,
+      take: takeNumber,
+      takeCount: takes.length,
+    });
 
   useEffect(() => {
     if (rating !== 'again') {
@@ -175,6 +191,12 @@ export function TakeReview({
           stage={recorder.stage}
         />
 
+        {audioWarning ? (
+          <p className="text-[11px] font-bold text-muted-foreground" role="status">
+            {audioWarning}
+          </p>
+        ) : null}
+
         {delta ? (
           <p className="text-sm font-bold" role="status">
             {delta.text}{' '}
@@ -214,9 +236,10 @@ export function TakeReview({
           </p>
         ) : null}
 
-        {canTake2 ? (
+        {take2Eligible ? (
           <Button
             className="w-full text-[11px] font-black tracking-[0.1em] uppercase"
+            disabled={!canTake2}
             onClick={onTake2}
             type="button"
             variant="secondary"
@@ -259,7 +282,7 @@ export function TakeReview({
               ))}
             </ToggleGroup>
             <p className="text-[11px] font-bold text-muted-foreground">
-              Chỉ để chọn cách nghe lại, không lưu điểm.
+              {retryFocusHint(reasons)}
             </p>
             <Button
               className="w-full text-[11px] font-black tracking-[0.1em] uppercase"

@@ -161,3 +161,26 @@ export function classifyTranscriptResponse(
   }
   return { kind: 'success', result: response };
 }
+
+/** Up to three retries after the first attempt; ~800ms apart. */
+export const TRANSCRIPT_RETRY_LIMIT = 3;
+export const TRANSCRIPT_RETRY_DELAY_MS = 800;
+
+/**
+ * A panel opened right after navigation can reach the background before the
+ * content script is ready, and a pre-roll ad can reject the fetch. Retry only
+ * those two transient outcomes, only for a foreground load — a background
+ * cache refresh must stay silent and never hammer the tab.
+ */
+export function shouldRetryTranscript(
+  outcome: TranscriptResponseOutcome,
+  options: { background: boolean; retries: number },
+): boolean {
+  if (options.background || options.retries >= TRANSCRIPT_RETRY_LIMIT) {
+    return false;
+  }
+  return (
+    outcome.kind === 'unreachable' ||
+    (outcome.kind === 'route-error' && outcome.error === 'content-unavailable')
+  );
+}

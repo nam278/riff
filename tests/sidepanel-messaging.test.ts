@@ -9,6 +9,7 @@ import {
   isSegment,
   isTranscriptResult,
   isVideoState,
+  shouldRetryTranscript,
 } from '../entrypoints/sidepanel/guards';
 
 const VIDEO_STATE: VideoState = {
@@ -94,5 +95,50 @@ describe('side-panel route guards', () => {
     ).toEqual({ kind: 'route-error', error: 'no-youtube-tab' });
     expect(classifyTranscriptResponse(null)).toEqual({ kind: 'unreachable' });
     expect(classifyTranscriptResponse({ ok: true })).toEqual({ kind: 'invalid' });
+  });
+
+  it('retries only foreground content-unavailable/unreachable replies', () => {
+    const unreachable = classifyTranscriptResponse(null);
+    const contentUnavailable = classifyTranscriptResponse({
+      ok: false,
+      error: 'content-unavailable',
+    });
+
+    expect(
+      shouldRetryTranscript(unreachable, { background: false, retries: 0 }),
+    ).toBe(true);
+    expect(
+      shouldRetryTranscript(contentUnavailable, { background: false, retries: 2 }),
+    ).toBe(true);
+    expect(
+      shouldRetryTranscript(contentUnavailable, { background: false, retries: 3 }),
+    ).toBe(false);
+    expect(
+      shouldRetryTranscript(unreachable, { background: true, retries: 0 }),
+    ).toBe(false);
+    expect(
+      shouldRetryTranscript(
+        { kind: 'route-error', error: 'no-youtube-tab' },
+        { background: false, retries: 0 },
+      ),
+    ).toBe(false);
+    expect(
+      shouldRetryTranscript(
+        { kind: 'failure', reason: 'fetch-failed' },
+        { background: false, retries: 0 },
+      ),
+    ).toBe(false);
+    expect(
+      shouldRetryTranscript(
+        { kind: 'invalid' },
+        { background: false, retries: 0 },
+      ),
+    ).toBe(false);
+    expect(
+      shouldRetryTranscript(
+        { kind: 'success', result: TRANSCRIPT },
+        { background: false, retries: 0 },
+      ),
+    ).toBe(false);
   });
 });

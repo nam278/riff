@@ -23,6 +23,8 @@ import {
   isCommandResponse,
   isRouteError,
   isVideoState,
+  shouldRetryTranscript,
+  TRANSCRIPT_RETRY_DELAY_MS,
 } from '../guards';
 import { sendRouteMessage } from '../messaging';
 import {
@@ -39,6 +41,8 @@ import {
   loopStoppedMessage,
   planTranscriptLoad,
   selectLoopRange,
+  shouldLoadAfterAd,
+  shouldLoadVideoNow,
   transcriptFailureCopy,
   useRiffStore,
   type LoopRange,
@@ -92,48 +96,68 @@ export function useRiffSession(): RiffSession {
   const requestTranscript = useCallback(
     async (videoId: string, seq: number, background: boolean): Promise<void> => {
       const tabId = useRiffStore.getState().tabId ?? undefined;
-      const response = await sendRouteMessage({
-        type: 'FETCH_TRANSCRIPT',
-        videoId,
-        tabId,
-      });
-      if (seq !== loadSeq.current || useRiffStore.getState().videoId !== videoId) {
-        return;
-      }
+      const isCurrent = () =>
+        seq === loadSeq.current && useRiffStore.getState().videoId === videoId;
 
-      const outcome = classifyTranscriptResponse(response);
-      if (outcome.kind === 'success') {
-        useRiffStore.getState().applyTranscript(outcome.result);
-        void saveVideoRecord(toVideoRecord(outcome.result));
-        return;
-      }
+      let retries = 0;
+      for (;;) {
+        const response = await sendRouteMessage({
+          type: 'FETCH_TRANSCRIPT',
+          videoId,
+          tabId,
+        });
+        if (!isCurrent()) {
+          return;
+        }
 
-      // A background refresh must never replace a cached view with a failure
-      // or a toast. The cache stays until the next successful refresh.
-      if (background) {
-        return;
-      }
+        const outcome = classifyTranscriptResponse(response);
+        if (shouldRetryTranscript(outcome, { background, retries })) {
+          retries += 1;
+          // The panel can open before the content script is ready, or while a
+          // pre-roll ad rejects the fetch. Retry those transient cases.
+          await new Promise((resolve) => {
+            window.setTimeout(resolve, TRANSCRIPT_RETRY_DELAY_MS);
+          });
+          if (!isCurrent()) {
+            return;
+          }
+          continue;
+        }
 
-      if (outcome.kind === 'route-error' && outcome.error === 'no-youtube-tab') {
-        useRiffStore.getState().markNoYouTubeTab();
-        return;
-      }
-      if (outcome.kind === 'failure') {
-        useRiffStore.getState().applyTranscriptFailure(outcome.reason);
-        const copy = transcriptFailureCopy(outcome.reason);
-        if (copy.tone === 'destructive') {
-          toast.error(copy.title);
+        if (outcome.kind === 'success') {
+          useRiffStore.getState().applyTranscript(outcome.result);
+          void saveVideoRecord(toVideoRecord(outcome.result));
+          return;
+        }
+
+        // A background refresh must never replace a cached view with a failure
+        // or a toast. The cache stays until the next successful refresh.
+        if (background) {
+          return;
+        }
+
+        if (outcome.kind === 'route-error' && outcome.error === 'no-youtube-tab') {
+          useRiffStore.getState().markNoYouTubeTab();
+          return;
+        }
+        if (outcome.kind === 'failure') {
+          useRiffStore.getState().applyTranscriptFailure(outcome.reason);
+          const copy = transcriptFailureCopy(outcome.reason);
+          if (copy.tone === 'destructive') {
+            toast.error(copy.title);
+          } else {
+            toast.warning(copy.title);
+          }
+          return;
+        }
+
+        useRiffStore.getState().applyTranscriptFailure('fetch-failed');
+        if (outcome.kind === 'invalid') {
+          toast.error('Phản hồi phụ đề không hợp lệ.');
         } else {
-          toast.warning(copy.title);
+          toast.warning('Không tải được phụ đề — chuyển sang A/B thủ công.');
         }
         return;
-      }
-
-      useRiffStore.getState().applyTranscriptFailure('fetch-failed');
-      if (outcome.kind === 'invalid') {
-        toast.error('Phản hồi phụ đề không hợp lệ.');
-      } else {
-        toast.warning('Không tải được phụ đề — chuyển sang A/B thủ công.');
       }
     },
     [],
@@ -253,8 +277,22 @@ export function useRiffSession(): RiffSession {
           toast.info('Đang quảng cáo — loop sẽ tạm dừng.');
         }
 
-        if (sync.reset && response.hasVideo && response.videoId && !response.isLive) {
+        const after = useRiffStore.getState();
+        if (
+          shouldLoadVideoNow({
+            reset: sync.reset,
+            hasVideo: response.hasVideo,
+            videoId: response.videoId,
+            isLive: response.isLive,
+            isAd: response.isAd,
+          }) &&
+          response.videoId
+        ) {
           void loadVideo(response.videoId);
+        } else if (shouldLoadAfterAd(wasAd, after) && after.videoId) {
+          // The first load was deferred or failed during the ad; recover now
+          // that the player is back, without touching an existing transcript.
+          void loadVideo(after.videoId);
         }
       } finally {
         polling = false;

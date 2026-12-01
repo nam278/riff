@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   isContentEvent,
   isLoopEvent,
+  isMicPermissionMessage,
   routeMessage,
   type RouterPorts,
   type RouterTab,
@@ -341,6 +342,24 @@ describe('transcript routing', () => {
     ).resolves.toEqual({ ok: false, error: 'content-unavailable' });
 
     expect(fetchFallback).not.toHaveBeenCalled();
+  });
+});
+
+describe('mic-permission broadcasts', () => {
+  it('recognises the mic-page contract so the router can ignore it', () => {
+    expect(isMicPermissionMessage({ type: 'MIC_PERMISSION_GRANTED' })).toBe(true);
+    expect(
+      isMicPermissionMessage({ type: 'MIC_PERMISSION_DENIED', reason: 'denied' }),
+    ).toBe(true);
+    expect(
+      isMicPermissionMessage({ type: 'MIC_PERMISSION_DENIED', reason: 'failed' }),
+    ).toBe(true);
+    expect(
+      isMicPermissionMessage({ type: 'MIC_PERMISSION_DENIED', reason: 'nope' }),
+    ).toBe(false);
+    expect(isMicPermissionMessage({ type: 'MIC_PERMISSION_DENIED' })).toBe(false);
+    expect(isMicPermissionMessage({ type: 'STOP' })).toBe(false);
+    expect(isMicPermissionMessage(null)).toBe(false);
   });
 });
 

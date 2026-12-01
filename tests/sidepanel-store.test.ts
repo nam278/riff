@@ -9,6 +9,7 @@ import type {
 import type { Progress, VideoRecord } from '../lib/storage';
 import {
   GAP_MIN_MS,
+  canStartTake2,
   clampRate,
   clampRepeats,
   commandErrorMessage,
@@ -23,8 +24,11 @@ import {
   nextSegmentId,
   normalizeLoopRange,
   planTranscriptLoad,
+  retryFocusHint,
   selectLoopRange,
   setDraftPoint,
+  shouldLoadAfterAd,
+  shouldLoadVideoNow,
   transcriptFailureCopy,
 } from '../entrypoints/sidepanel/store';
 
@@ -499,6 +503,73 @@ describe('loop setting rules', () => {
       goodCount: 1,
       lastAt: 2000,
     });
+  });
+});
+
+describe('take 2 and A/B/A guards', () => {
+  const take2Base = {
+    recorderActive: false,
+    abaRunning: false,
+    drillPhase: 'reviewing' as const,
+    reviewed: true,
+    rating: null,
+    take: 1 as const,
+    takeCount: 1,
+  };
+
+  it('allows take 2 only while the pair is idle and take 1 is unreviewed', () => {
+    expect(canStartTake2(take2Base)).toBe(true);
+    expect(canStartTake2({ ...take2Base, abaRunning: true })).toBe(false);
+    expect(canStartTake2({ ...take2Base, recorderActive: true })).toBe(false);
+    expect(canStartTake2({ ...take2Base, rating: 'good' as const })).toBe(false);
+    expect(canStartTake2({ ...take2Base, take: 2 as const })).toBe(false);
+    expect(canStartTake2({ ...take2Base, takeCount: 2 })).toBe(false);
+    expect(canStartTake2({ ...take2Base, reviewed: false })).toBe(false);
+    expect(
+      canStartTake2({ ...take2Base, drillPhase: 'recording' as const }),
+    ).toBe(false);
+  });
+
+  it('turns the selected reason tags into the retry hint', () => {
+    expect(retryFocusHint([])).toContain('Chọn điểm');
+    expect(retryFocusHint(['ending', 'linking'])).toBe(
+      'Luyện lại tập trung: Đuôi, Nối.',
+    );
+  });
+});
+
+describe('transcript load deferral', () => {
+  it('never starts a load while an ad is playing', () => {
+    const base = {
+      reset: true,
+      hasVideo: true,
+      videoId: VIDEO_ID,
+      isLive: false,
+      isAd: false,
+    };
+
+    expect(shouldLoadVideoNow(base)).toBe(true);
+    expect(shouldLoadVideoNow({ ...base, isAd: true })).toBe(false);
+    expect(shouldLoadVideoNow({ ...base, isLive: true })).toBe(false);
+    expect(shouldLoadVideoNow({ ...base, hasVideo: false })).toBe(false);
+    expect(shouldLoadVideoNow({ ...base, videoId: null })).toBe(false);
+    expect(shouldLoadVideoNow({ ...base, reset: false })).toBe(false);
+  });
+
+  it('loads after the ad only when the panel has no segments yet', () => {
+    const afterAd = {
+      isAd: false,
+      videoId: VIDEO_ID,
+      isLive: false,
+      segments: null,
+    };
+
+    expect(shouldLoadAfterAd(true, afterAd)).toBe(true);
+    expect(shouldLoadAfterAd(true, { ...afterAd, segments: [] })).toBe(true);
+    expect(shouldLoadAfterAd(false, afterAd)).toBe(false);
+    expect(shouldLoadAfterAd(true, { ...afterAd, isAd: true })).toBe(false);
+    expect(shouldLoadAfterAd(true, { ...afterAd, segments: SEGMENTS })).toBe(false);
+    expect(shouldLoadAfterAd(true, { ...afterAd, videoId: null })).toBe(false);
   });
 });
 

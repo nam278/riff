@@ -10,16 +10,20 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ABA_GAP_MS, type Take } from '../../../lib/recorder';
+import {
+  runAbaSequence,
+  type AbaStage,
+  type Take,
+} from '../../../lib/recorder';
 import { useRiffStore } from '../store';
-
-export type AbaStage = 'idle' | 'original' | 'take';
 
 type UseAbaPlaybackOptions = {
   range: { startMs: number; endMs: number } | null;
   rate: number;
   take: Take | null;
   onDone: () => void;
+  /** Stop any regular loop and wait for its completion to land. */
+  stopLoop: () => Promise<void>;
   playRangeOnce: (startMs: number, endMs: number) => Promise<boolean>;
 };
 
@@ -85,6 +89,7 @@ export function useAbaPlayback(
     runningRef.current = false;
     audioRef.current?.pause();
     audioRef.current = null;
+    setError(null);
     setStage('idle');
   }, []);
 
@@ -92,12 +97,14 @@ export function useAbaPlayback(
 
   const playOriginal = useCallback(
     async (runId: number, startMs: number, endMs: number): Promise<boolean> => {
-      const before = useRiffStore.getState().loopDoneCount;
-      setStage('original');
       const started = await optionsRef.current.playRangeOnce(startMs, endMs);
       if (!started || runId !== runIdRef.current) {
         return false;
       }
+      // Capture the baseline only after the command is acknowledged: a done
+      // event queued by the previous loop is already counted here, and the
+      // ABA original has not finished yet.
+      const before = useRiffStore.getState().loopDoneCount;
       const rate = Number.isFinite(optionsRef.current.rate)
         ? Math.max(0.5, optionsRef.current.rate)
         : 1;
@@ -158,43 +165,25 @@ export function useAbaPlayback(
     const runId = (runIdRef.current += 1);
     setError(null);
     try {
-      const firstOriginal = await playOriginal(runId, range.startMs, range.endMs);
-      if (!firstOriginal) {
-        if (runId === runIdRef.current) {
-          setError('Bản gốc chưa phát xong — thử lại.');
-        }
-        return;
-      }
-
-      await wait(ABA_GAP_MS);
+      // A regular loop may still be running; stop it and let its completion
+      // land before the pair captures its own baseline.
+      await optionsRef.current.stopLoop();
       if (runId !== runIdRef.current) {
         return;
       }
 
-      setStage('take');
-      const takePlayed = await playTake(runId, take);
-      if (runId !== runIdRef.current) {
-        return;
-      }
-      if (!takePlayed) {
-        setError('Không phát được bản ghi — bấm Nghe cặp lại.');
-        return;
-      }
+      const played = await runAbaSequence({
+        playOriginal: () => playOriginal(runId, range.startMs, range.endMs),
+        playTake: () => playTake(runId, take),
+        wait,
+        onStage: setStage,
+        onError: setError,
+        cancelled: () => runId !== runIdRef.current,
+      });
 
-      await wait(ABA_GAP_MS);
-      if (runId !== runIdRef.current) {
-        return;
+      if (played && runId === runIdRef.current) {
+        optionsRef.current.onDone();
       }
-
-      const secondOriginal = await playOriginal(runId, range.startMs, range.endMs);
-      if (!secondOriginal || runId !== runIdRef.current) {
-        if (runId === runIdRef.current) {
-          setError('Bản gốc chưa phát xong — thử lại.');
-        }
-        return;
-      }
-
-      optionsRef.current.onDone();
     } finally {
       if (runId === runIdRef.current) {
         runningRef.current = false;

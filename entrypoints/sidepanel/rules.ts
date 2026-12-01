@@ -6,6 +6,8 @@
  * Vietnamese copy maps. Vitest covers both through `tests/sidepanel-store.test.ts`.
  */
 
+import type { DrillPhase, DrillRating, DrillTakeNumber } from '../../lib/drill';
+import { CUE_TAG_LABELS, type CueKind } from '../../lib/cues';
 import type {
   LoopStopReason,
   Segment,
@@ -270,6 +272,83 @@ export function nextSegmentId(
     return segments[0]?.id ?? null;
   }
   return segments[index + 1]?.id ?? null;
+}
+
+/**
+ * Optional take 2 needs take 1 reviewed, no rating yet, and both the recorder
+ * and A/B/A idle. The button and the handler share this decision so a pair
+ * already playing can never be recorded over.
+ */
+export function canStartTake2(input: {
+  recorderActive: boolean;
+  abaRunning: boolean;
+  drillPhase: DrillPhase;
+  reviewed: boolean;
+  rating: DrillRating | null;
+  take: DrillTakeNumber | null;
+  takeCount: number;
+}): boolean {
+  return (
+    !input.recorderActive &&
+    !input.abaRunning &&
+    input.drillPhase === 'reviewing' &&
+    input.reviewed &&
+    input.rating === null &&
+    input.take === 1 &&
+    input.takeCount === 1
+  );
+}
+
+/** Session-only reason tags shape the retry hint; nothing is persisted. */
+export function retryFocusHint(kinds: CueKind[]): string {
+  if (kinds.length === 0) {
+    return 'Chọn điểm muốn nghe lại, rồi bấm Luyện lại.';
+  }
+  return `Luyện lại tập trung: ${kinds
+    .map((kind) => CUE_TAG_LABELS[kind])
+    .join(', ')}.`;
+}
+
+/**
+ * A transcript load must not start while a pre-roll/mid-roll ad owns the
+ * player; the poll retries it once the ad clears.
+ */
+export function shouldLoadVideoNow(input: {
+  reset: boolean;
+  hasVideo: boolean;
+  videoId: string | null;
+  isLive: boolean;
+  isAd: boolean;
+}): boolean {
+  return (
+    input.reset &&
+    input.hasVideo &&
+    input.videoId !== null &&
+    !input.isLive &&
+    !input.isAd
+  );
+}
+
+/**
+ * When an ad clears, recover a panel that never got segments (the load was
+ * deferred or the fetch failed mid-ad). Existing segments are never replaced.
+ */
+export function shouldLoadAfterAd(
+  wasAd: boolean,
+  state: {
+    isAd: boolean;
+    videoId: string | null;
+    isLive: boolean;
+    segments: Segment[] | null;
+  },
+): boolean {
+  return (
+    wasAd &&
+    !state.isAd &&
+    state.videoId !== null &&
+    !state.isLive &&
+    (state.segments === null || state.segments.length === 0)
+  );
 }
 
 export function selectLoopRange(state: {

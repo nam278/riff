@@ -17,6 +17,7 @@ import type {
   ContentVideoState,
   LoopEvent,
   LoopStopReason,
+  MicPermissionMessage,
   Msg,
   RouteError,
   RouteResponse,
@@ -108,6 +109,28 @@ export function isLoopEvent(value: unknown): value is LoopEvent {
     default:
       return false;
   }
+}
+
+/**
+ * The mic-permission page broadcasts its result to extension pages. It has no
+ * tab and no command to route, so the background explicitly ignores it
+ * instead of answering `invalid-message`.
+ */
+export function isMicPermissionMessage(
+  value: unknown,
+): value is MicPermissionMessage {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.type === 'MIC_PERMISSION_GRANTED') {
+    return true;
+  }
+  return (
+    value.type === 'MIC_PERMISSION_DENIED' &&
+    (value.reason === 'denied' ||
+      value.reason === 'not-found' ||
+      value.reason === 'failed')
+  );
 }
 
 /** Validate and route one side-panel command. Never rejects. */
