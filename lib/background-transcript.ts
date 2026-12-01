@@ -1,8 +1,9 @@
 /**
  * ANDROID InnerTube fallback for transcript acquisition (design spec §6.1,
  * §12.1). The background router uses it when the runtime content-script path
- * returns `empty-track` / `no-captions` / `fetch-failed` (or the content script
- * never answers).
+ * answers `empty-track` / `no-captions` / `fetch-failed`, and only after the
+ * tab proves it is showing the requested video. When the content script is
+ * unavailable the router returns `content-unavailable`; it never falls back.
  *
  * Pure TypeScript: no `chrome.*`. `fetch`, the clock, and the abort timeout are
  * injectable so Vitest can exercise every branch without a browser. Credentials
@@ -13,6 +14,10 @@
 
 import type { TranscriptFailureReason, TranscriptResult } from './messages';
 import {
+  ANDROID_CLIENT_NAME,
+  ANDROID_CLIENT_VERSION,
+  ANDROID_PLAYER_URL,
+  ANDROID_SDK_VERSION,
   PARSER_VERSION,
   buildCaptionFetchUrl,
   classifyAvailability,
@@ -24,16 +29,6 @@ import {
   type PlayabilityStatus,
 } from './youtube';
 
-/**
- * Android client constants from the 2026-12-01 caption spike. 19.x returns
- * HTTP 400; 20.03.25 / 20.10.38 returned playable responses. Keep this as one
- * constant so the next client-version change is a single edit plus a test.
- */
-export const ANDROID_CLIENT_NAME = 'ANDROID';
-export const ANDROID_CLIENT_VERSION = '20.10.38';
-export const ANDROID_SDK_VERSION = 34;
-export const ANDROID_PLAYER_URL =
-  'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
 export const TRANSCRIPT_FETCH_TIMEOUT_MS = 10_000;
 
 type FetchLike = (
@@ -86,16 +81,12 @@ export async function fetchAndroidTranscript(
   const details = readVideoDetails(payload.videoDetails, videoId);
   const playabilityStatus = readPlayabilityStatus(payload.playabilityStatus);
   const tracks = readCaptionTracks(payload.captions);
-  const status = playabilityStatus?.status?.toUpperCase();
 
-  // The spike saw live videos surface as UNPLAYABLE with no usable track.
-  // Treat the live flag and that status as live-unsupported; ERROR stays
-  // blocked, and a healthy player with no caption tracks is no-captions.
+  // Live must be proven by the player flags. `UNPLAYABLE` alone is not live:
+  // classifyAvailability maps it to `blocked`, so a private/removed video is
+  // never reported as a live stream.
   const availability = classifyAvailability({
-    isLive:
-      details.isLive ||
-      isLiveNow(payload.microformat) ||
-      status === 'UNPLAYABLE',
+    isLive: details.isLive || isLiveNow(payload.microformat),
     trackCount: tracks.length,
     playabilityStatus,
   });
@@ -248,7 +239,7 @@ function readVideoDetails(value: unknown, videoId: string): VideoDetails {
         ? Math.round(lengthSeconds * 1000)
         : 0,
     thumbnailUrl: readThumbnailUrl(raw.thumbnail, videoId),
-    isLive: raw.isLiveContent === true || raw.isLive === true,
+    isLive: raw.isLiveContent === true,
   };
 }
 

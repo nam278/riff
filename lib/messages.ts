@@ -1,6 +1,7 @@
 /** Shared message/transcript contract (design spec §5, §9). Pure types only. */
 
 import type { LoopStopReason } from './loop';
+export type { LoopStopReason };
 
 export type Segment = {
   id: string; // seg_<startMs>, stable across re-fetch
@@ -14,6 +15,8 @@ export type TranscriptFormat = 'srv3' | 'json3';
 
 export type TranscriptFailureReason =
   | 'no-captions'
+  /** The requested video is not the one in the resolved tab (no `<video>`). */
+  | 'no-video'
   | 'blocked'
   | 'login-required'
   | 'live-unsupported'
@@ -68,6 +71,16 @@ export type RouteErrorCode =
   | 'route-failed';
 
 export type RouteError = { ok: false; error: RouteErrorCode };
+
+/** Content script acknowledgement for `PLAY_RIFF` / `STOP` / `SET_RATE`. */
+export type CommandResponse = { ok: true } | { ok: false; error: string };
+
+/** What the background router resolves any side-panel command to. */
+export type RouteResponse =
+  | VideoState
+  | TranscriptResult
+  | CommandResponse
+  | RouteError;
 
 /** Side panel / background → content script commands (design spec §5). */
 export type Msg =

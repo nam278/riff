@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  ANDROID_CLIENT_NAME,
   ANDROID_CLIENT_VERSION,
   ANDROID_PLAYER_URL,
   ANDROID_SDK_VERSION,
-  fetchAndroidTranscript,
-} from '../lib/background-transcript';
-import { PARSER_VERSION } from '../lib/youtube';
+  PARSER_VERSION,
+} from '../lib/youtube';
+import { fetchAndroidTranscript } from '../lib/background-transcript';
 
 const VIDEO_ID = 'dQw4w9WgXcQ';
 const CAPTION_URL = `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=en`;
@@ -25,6 +26,7 @@ type PlayerOverrides = {
   playabilityStatus?: unknown;
   videoDetails?: unknown;
   captions?: unknown;
+  microformat?: unknown;
 };
 
 function jsonResponse(value: unknown, status = 200): Response {
@@ -136,6 +138,7 @@ describe('fetchAndroidTranscript', () => {
     const [, playerInit] = playerCall!;
     expect(playerInit?.method).toBe('POST');
     expect(playerInit?.credentials).toBe('include');
+    expect(playerInit?.cache).toBe('no-store');
 
     const body = JSON.parse(String(playerInit?.body)) as {
       videoId: string;
@@ -159,6 +162,70 @@ describe('fetchAndroidTranscript', () => {
     expect(captionUrl.searchParams.get('fmt')).toBe('srv3');
     expect(captionUrl.searchParams.get('c')).toBe('WEB');
     expect(captionCall![1]?.credentials).toBe('include');
+    expect(captionCall![1]?.cache).toBe('no-store');
+  });
+
+  it('replaces an existing fmt/c on the caption baseUrl instead of appending', async () => {
+    const fetchMock = mockFetch({
+      player: androidPlayer({
+        captions: {
+          playerCaptionsTracklistRenderer: {
+            captionTracks: [
+              {
+                baseUrl: `${CAPTION_URL}&fmt=json3&c=ANDROID`,
+                languageCode: 'en',
+                vssId: '.en',
+              },
+            ],
+          },
+        },
+      }),
+    });
+
+    const result = await fetchAndroidTranscript(VIDEO_ID, {
+      fetch: fetchMock,
+      timeoutMs: 1000,
+    });
+    expect(result.ok).toBe(true);
+
+    const captionCall = fetchMock.mock.calls.find(
+      ([url]) => String(url).includes('/api/timedtext'),
+    );
+    const captionUrl = new URL(String(captionCall![0]));
+    expect(captionUrl.searchParams.getAll('fmt')).toEqual(['srv3']);
+    expect(captionUrl.searchParams.getAll('c')).toEqual(['WEB']);
+  });
+
+  it('falls back for missing title, channel, length, and thumbnail metadata', async () => {
+    const fetchMock = mockFetch({
+      player: androidPlayer({
+        videoDetails: {
+          videoId: VIDEO_ID,
+          isLiveContent: false,
+        },
+      }),
+    });
+
+    const result = await fetchAndroidTranscript(VIDEO_ID, {
+      fetch: fetchMock,
+      timeoutMs: 1000,
+    });
+
+    if (!result.ok) {
+      throw new Error(`expected ok result, got ${result.reason}`);
+    }
+    expect(result).toMatchObject({
+      title: '',
+      channel: '',
+      durationMs: 0,
+      thumbnailUrl: `https://i.ytimg.com/vi/${VIDEO_ID}/hqdefault.jpg`,
+    });
+  });
+
+  it('keeps the Android client above the 19.x HTTP 400 cutoff', () => {
+    const [major] = ANDROID_CLIENT_VERSION.split('.').map(Number);
+    expect(ANDROID_CLIENT_NAME).toBe('ANDROID');
+    expect(major).toBeGreaterThanOrEqual(20);
   });
 
   it('prefers a manual English track over ASR', async () => {
@@ -330,7 +397,26 @@ describe('fetchAndroidTranscript', () => {
     expect(result).toEqual({ ok: false, reason: 'live-unsupported' });
   });
 
-  it('maps UNPLAYABLE to live-unsupported', async () => {
+  it('maps a live-shaped microformat to live-unsupported', async () => {
+    const fetchMock = mockFetch({
+      player: androidPlayer({
+        microformat: {
+          playerMicroformatRenderer: {
+            liveBroadcastDetails: { isLiveNow: true },
+          },
+        },
+      }),
+    });
+
+    const result = await fetchAndroidTranscript(VIDEO_ID, {
+      fetch: fetchMock,
+      timeoutMs: 1000,
+    });
+
+    expect(result).toEqual({ ok: false, reason: 'live-unsupported' });
+  });
+
+  it('maps UNPLAYABLE to blocked, not live', async () => {
     const fetchMock = mockFetch({
       player: androidPlayer({
         playabilityStatus: { status: 'UNPLAYABLE' },
@@ -342,7 +428,7 @@ describe('fetchAndroidTranscript', () => {
       timeoutMs: 1000,
     });
 
-    expect(result).toEqual({ ok: false, reason: 'live-unsupported' });
+    expect(result).toEqual({ ok: false, reason: 'blocked' });
   });
 
   it('maps ERROR to blocked', async () => {
@@ -417,16 +503,48 @@ describe('fetchAndroidTranscript', () => {
     expect(hangingFetch).toHaveBeenCalledTimes(1);
   });
 
-  it('uses the injected clock for the request deadline', async () => {
-    const now = vi.fn(() => 1_000);
-    const fetchMock = mockFetch();
+  it('uses the injected clock for the abort deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      // First call fixes the deadline at 1_000 + 1_000; the second call sees
+      // 1_300, so the abort timer must be 700ms — not the raw timeout.
+      const now = vi
+        .fn<() => number>()
+        .mockReturnValueOnce(1_000)
+        .mockReturnValueOnce(1_300);
+      const hangingFetch = vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            const signal = init?.signal;
+            if (!signal) {
+              reject(new Error('missing abort signal'));
+              return;
+            }
+            signal.addEventListener('abort', () => reject(new Error('aborted')), {
+              once: true,
+            });
+          }),
+      );
 
-    await fetchAndroidTranscript(VIDEO_ID, {
-      fetch: fetchMock,
-      now,
-      timeoutMs: 1000,
-    });
+      const promise = fetchAndroidTranscript(VIDEO_ID, {
+        fetch: hangingFetch,
+        now,
+        timeoutMs: 1000,
+      });
+      const signal = hangingFetch.mock.calls[0]?.[1]?.signal;
 
-    expect(now).toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(699);
+      expect(signal?.aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(signal?.aborted).toBe(true);
+      await expect(promise).resolves.toEqual({
+        ok: false,
+        reason: 'fetch-failed',
+      });
+      expect(now).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

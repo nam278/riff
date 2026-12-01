@@ -19,6 +19,18 @@ export type {
 
 export const PARSER_VERSION = 2;
 
+/**
+ * Android InnerTube client constants from the 2026-12-01 caption spike.
+ * 19.x returns HTTP 400; 20.03.25 / 20.10.38 returned playable responses.
+ * Keep the version in one constant so the next client-version change is a
+ * single edit plus the cutoff test (design spec §6.1, §12.1).
+ */
+export const ANDROID_CLIENT_NAME = 'ANDROID';
+export const ANDROID_CLIENT_VERSION = '20.10.38';
+export const ANDROID_SDK_VERSION = 34;
+export const ANDROID_PLAYER_URL =
+  'https://www.youtube.com/youtubei/v1/player?prettyPrint=false';
+
 const YOUTUBE_ORIGIN = 'https://www.youtube.com';
 const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 
