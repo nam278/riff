@@ -1,0 +1,19 @@
+import { defineConfig } from 'wxt';
+import tailwindcss from '@tailwindcss/vite';
+
+// See https://wxt.dev/api/reference/wxt/interfaces/inlineconfig.html
+export default defineConfig({
+  modules: ['@wxt-dev/module-react'],
+  vite: () => ({
+    plugins: [tailwindcss()],
+  }),
+  manifest: {
+    name: 'Riff',
+    description: 'Practice English by shadowing short riffs from YouTube',
+    permissions: ['storage', 'sidePanel'],
+    host_permissions: ['https://www.youtube.com/*'],
+    action: {
+      default_title: 'Open Riff',
+    },
+  },
+});
