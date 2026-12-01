@@ -5,6 +5,7 @@ import {
   INDEX_KEY,
   MAX_VIDEOS,
   StorageQuotaError,
+  StorageReadError,
   StorageValidationError,
   TRANSCRIPT_TTL_MS,
   createDefaultIndex,
@@ -43,9 +44,10 @@ type MemoryAreaOptions = {
 };
 
 function storedBytes(data: Map<string, unknown>): number {
+  const encoder = new TextEncoder();
   let total = 0;
   for (const [key, value] of data) {
-    total += key.length + JSON.stringify(value).length;
+    total += encoder.encode(key).length + encoder.encode(JSON.stringify(value)).length;
   }
   return total;
 }
@@ -112,10 +114,13 @@ function createMemoryArea(options: MemoryAreaOptions = {}): MemoryArea {
         return storedBytes(data);
       }
       const list = typeof keys === 'string' ? [keys] : keys;
+      const encoder = new TextEncoder();
       let total = 0;
       for (const key of list) {
         if (data.has(key)) {
-          total += key.length + JSON.stringify(data.get(key)).length;
+          total +=
+            encoder.encode(key).length +
+            encoder.encode(JSON.stringify(data.get(key))).length;
         }
       }
       return total;
@@ -202,7 +207,7 @@ describe('createRiffStorage', () => {
 
     await storage.saveIndex(createDefaultIndex());
     await storage.putVideo(video(VIDEO_A));
-    storage.enqueue(progressKey(VIDEO_A), progress());
+    storage.enqueueProgress(VIDEO_A, progress());
     await storage.flush();
 
     expect([...area.data.keys()].sort()).toEqual(
@@ -250,6 +255,37 @@ describe('createRiffStorage', () => {
     ).rejects.toBeInstanceOf(StorageValidationError);
   });
 
+  it('rejects a video record with no transcript segments', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await expect(
+      storage.putVideo(
+        video(VIDEO_A, { transcript: transcript({ segments: [] }) }),
+      ),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect(area.data.has(videoKey(VIDEO_A))).toBe(false);
+  });
+
+  it('rejects extra fields such as recorded audio', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await expect(
+      storage.putVideo({
+        ...video(VIDEO_A),
+        audioUrl: 'blob:riff/take-1',
+      } as unknown as VideoRecord),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    await expect(
+      storage.putVideo({
+        ...video(VIDEO_A),
+        transcript: { ...transcript(), blob: 'data:audio/webm;base64,AAAA' },
+      } as unknown as VideoRecord),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect(area.data.has(videoKey(VIDEO_A))).toBe(false);
+  });
+
   it('fails closed on invalid persisted payloads', async () => {
     const area = createMemoryArea();
     area.data.set(videoKey(VIDEO_A), { videoId: VIDEO_A, title: 42 });
@@ -264,6 +300,29 @@ describe('createRiffStorage', () => {
     expect(await storage.getProgress(VIDEO_A)).toBeNull();
     expect(area.data.has(videoKey(VIDEO_A))).toBe(false);
     expect(area.data.has(progressKey(VIDEO_A))).toBe(false);
+  });
+
+  it('distinguishes a failed read from a missing record', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await storage.putVideo(video(VIDEO_A));
+    storage.enqueueProgress(VIDEO_A, progress());
+    await storage.flush();
+
+    const originalGet = area.get;
+    area.get = async (keys?: string | string[] | null) => {
+      if (keys === videoKey(VIDEO_A) || keys === progressKey(VIDEO_A)) {
+        throw new Error('transient storage failure');
+      }
+      return originalGet(keys);
+    };
+
+    await expect(storage.getVideo(VIDEO_A)).rejects.toBeInstanceOf(StorageReadError);
+    await expect(storage.getProgress(VIDEO_A)).rejects.toBeInstanceOf(StorageReadError);
+    expect(area.data.has(videoKey(VIDEO_A))).toBe(true);
+    expect(area.data.has(progressKey(VIDEO_A))).toBe(true);
+    expect(await storage.getVideo(VIDEO_B)).toBeNull();
+    expect(await storage.getProgress(VIDEO_B)).toBeNull();
   });
 
   it('sets trusted-context access once when the area supports it', async () => {
@@ -281,7 +340,7 @@ describe('createRiffStorage', () => {
     const storage = createRiffStorage(area);
 
     await storage.putVideo(video(VIDEO_A));
-    storage.enqueue(progressKey(VIDEO_A), progress());
+    storage.enqueueProgress(VIDEO_A, progress());
     await storage.flush();
 
     expect(await storage.getVideo(VIDEO_A)).toEqual(video(VIDEO_A));
@@ -293,28 +352,62 @@ describe('createRiffStorage', () => {
     const storage = createRiffStorage(area);
 
     await storage.putVideo(video(VIDEO_A));
-    storage.enqueue(progressKey(VIDEO_A), progress());
+    storage.enqueueProgress(VIDEO_A, progress());
     await storage.flush();
 
     expect(await storage.getBytesInUse()).toBe(storedBytes(area.data));
   });
 
-  it('drops invalid queued payloads without touching valid writes', async () => {
+  it('measures fallback bytes as UTF-8, not UTF-16 code units', async () => {
+    const area = createMemoryArea({ bytesInUse: false });
+    const storage = createRiffStorage(area);
+
+    storage.enqueueProgress(
+      VIDEO_A,
+      progress({
+        loopMarks: [{ id: 'mark_1', startMs: 0, endMs: 2000, label: 'Nhắc lại' }],
+      }),
+    );
+    await storage.flush();
+    expect(await storage.getBytesInUse()).toBe(storedBytes(area.data));
+  });
+
+  it('returns null instead of zero when storage cannot be measured', async () => {
+    const area = createMemoryArea({ bytesInUse: false });
+    area.get = async () => {
+      throw new Error('storage unavailable');
+    };
+    const storage = createRiffStorage(area);
+
+    expect(await storage.getBytesInUse()).toBeNull();
+  });
+
+  it('queues only validated progress writes', () => {
+    const storage = createRiffStorage(createMemoryArea());
+
+    expect(() => storage.enqueueProgress('short', progress())).toThrow(
+      StorageValidationError,
+    );
+    expect(() =>
+      storage.enqueueProgress(
+        VIDEO_A,
+        { ...progress(), activeSegmentId: 7 } as unknown as Progress,
+      ),
+    ).toThrow(StorageValidationError);
+  });
+
+  it('re-queues a failed batch so the next flush retries it', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
 
-    storage.enqueue(progressKey(VIDEO_A), { ...progress(), activeSegmentId: 7 });
-    storage.enqueue(progressKey(VIDEO_B), progress());
-    await storage.flush();
+    storage.enqueueProgress(VIDEO_A, progress());
+    area.failNextSetWithQuota = true;
 
+    await expect(storage.flush()).rejects.toThrow(/QUOTA_BYTES/);
     expect(area.data.has(progressKey(VIDEO_A))).toBe(false);
-    expect(area.data.get(progressKey(VIDEO_B))).toEqual(progress());
-  });
 
-  it('rejects unsupported keys before they reach the queue', () => {
-    const storage = createRiffStorage(createMemoryArea());
-    expect(() => storage.enqueue('videos', {})).toThrow(StorageValidationError);
-    expect(() => storage.enqueue('segmentIndex', {})).toThrow(StorageValidationError);
+    expect(await storage.flush()).toEqual({ dropped: [] });
+    expect(area.data.get(progressKey(VIDEO_A))).toEqual(progress());
   });
 
   it('coalesces repeated queued writes to the same key', async () => {
@@ -323,8 +416,8 @@ describe('createRiffStorage', () => {
     const first = progress({ lastOpenedAt: NOW - DAY });
     const second = progress({ lastOpenedAt: NOW });
 
-    storage.enqueue(progressKey(VIDEO_A), first);
-    storage.enqueue(progressKey(VIDEO_A), second);
+    storage.enqueueProgress(VIDEO_A, first);
+    storage.enqueueProgress(VIDEO_A, second);
     await storage.flush();
 
     expect(area.data.get(progressKey(VIDEO_A))).toEqual(second);
@@ -380,6 +473,25 @@ describe('index migration', () => {
     expect(index.videoIds).toEqual([VIDEO_A]);
   });
 
+  it('deletes invalid, legacy, and mismatched video records during rebuild', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, { version: 0, videoIds: [] });
+    area.data.set(videoKey(VIDEO_A), video(VIDEO_A));
+    area.data.set(videoKey('short'), video('short'));
+    // Schema-valid record stored under the wrong key: unusable as VIDEO_B.
+    area.data.set(videoKey(VIDEO_B), video(VIDEO_C));
+    area.data.set(videoKey(VIDEO_C), { ...video(VIDEO_C), title: 42 });
+    area.data.set(progressKey(VIDEO_A), progress({ lastOpenedAt: NOW }));
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.videoIds).toEqual([VIDEO_A]);
+    expect([...area.data.keys()].filter((key) => key.startsWith('video:'))).toEqual([
+      videoKey(VIDEO_A),
+    ]);
+  });
+
   it('does not persist a rebuild when the index read failed transiently', async () => {
     const area = createMemoryArea();
     const oldIndex = { version: 0, videoIds: [] };
@@ -411,7 +523,7 @@ describe('removeVideo', () => {
 
     await storage.putVideo(video(VIDEO_A));
     await storage.putVideo(video(VIDEO_B));
-    storage.enqueue(progressKey(VIDEO_A), progress());
+    storage.enqueueProgress(VIDEO_A, progress());
     await storage.flush();
 
     await storage.removeVideo(VIDEO_A);
@@ -458,6 +570,16 @@ describe('transcript cache freshness', () => {
     expect(isTranscriptFresh(recordAt(NOW + 1), NOW, PARSER_VERSION)).toBe(false);
   });
 
+  it('never treats an empty transcript as a fresh cache', () => {
+    expect(
+      isTranscriptFresh(
+        video(VIDEO_A, { transcript: transcript({ segments: [] }) }),
+        NOW,
+        PARSER_VERSION,
+      ),
+    ).toBe(false);
+  });
+
   it('uses the injected clock through the storage adapter', () => {
     const storage = createRiffStorage(createMemoryArea(), { now: () => NOW });
 
@@ -473,7 +595,7 @@ describe('quota eviction', () => {
     lastOpenedAt: number,
   ): Promise<void> {
     await storage.putVideo(video(videoId));
-    storage.enqueue(progressKey(videoId), progress({ lastOpenedAt }));
+    storage.enqueueProgress(videoId, progress({ lastOpenedAt }));
     await storage.flush();
   }
 
@@ -519,7 +641,7 @@ describe('quota eviction', () => {
     expect(await storage.getVideo(VIDEO_C)).not.toBeNull();
   });
 
-  it('reports a quota error when a single video cannot fit the byte budget', async () => {
+  it('rejects a single video over the byte budget', async () => {
     const area = createMemoryArea();
     const unit = videoKey(VIDEO_A).length + JSON.stringify(video(VIDEO_A)).length;
     const storage = createRiffStorage(area, {
@@ -530,6 +652,34 @@ describe('quota eviction', () => {
       StorageQuotaError,
     );
     expect(await storage.getVideo(VIDEO_A)).toBeNull();
+  });
+
+  it('evicts to keep the whole store under the area QUOTA_BYTES budget', async () => {
+    const area = createMemoryArea();
+    const unit = videoKey(VIDEO_A).length + JSON.stringify(video(VIDEO_A)).length;
+    const storage = createRiffStorage(area);
+    await saveWithLastOpened(storage, VIDEO_A, NOW - DAY);
+
+    const used = await storage.getBytesInUse();
+    expect(used).not.toBeNull();
+    area.QUOTA_BYTES = (used ?? 0) + Math.floor(unit / 2);
+
+    await saveWithLastOpened(storage, VIDEO_B, NOW);
+
+    expect(await storage.getVideo(VIDEO_A)).toBeNull();
+    expect(await storage.getVideo(VIDEO_B)).toEqual(video(VIDEO_B));
+    expect((await storage.getIndex()).videoIds).toEqual([VIDEO_B]);
+  });
+
+  it('refuses a video the area QUOTA_BYTES budget cannot hold', async () => {
+    const area = createMemoryArea();
+    area.QUOTA_BYTES = 1;
+    const storage = createRiffStorage(area);
+
+    await expect(storage.putVideo(video(VIDEO_A))).rejects.toBeInstanceOf(
+      StorageQuotaError,
+    );
+    expect(area.data.has(videoKey(VIDEO_A))).toBe(false);
   });
 
   it('retries a QUOTA_BYTES failure by evicting the LRU video', async () => {
@@ -547,6 +697,52 @@ describe('quota eviction', () => {
     expect(await storage.getVideo(VIDEO_C)).not.toBeNull();
     expect((await storage.getIndex()).videoIds).toEqual([VIDEO_B, VIDEO_C]);
   });
+
+  it('never records a video id whose write failed on quota', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, createDefaultIndex());
+    const storage = createRiffStorage(area);
+    area.failNextSetWithQuota = true;
+
+    await expect(storage.putVideo(video(VIDEO_A))).rejects.toBeInstanceOf(
+      StorageQuotaError,
+    );
+
+    expect(area.data.has(videoKey(VIDEO_A))).toBe(false);
+    const persisted = area.data.get(INDEX_KEY) as Index | undefined;
+    expect(persisted?.videoIds ?? []).not.toContain(VIDEO_A);
+    expect((await storage.getIndex()).videoIds).not.toContain(VIDEO_A);
+  });
+
+  it('keeps an existing id in the index when its record survived a failed update', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await saveWithLastOpened(storage, VIDEO_A, NOW);
+
+    area.failNextSetWithQuota = true;
+    await expect(
+      storage.putVideo({ ...video(VIDEO_A), title: 'Retitled but not stored' }),
+    ).rejects.toBeInstanceOf(StorageQuotaError);
+
+    expect((await storage.getVideo(VIDEO_A))?.title).toBe(`Video ${VIDEO_A}`);
+    expect((await storage.getIndex()).videoIds).toEqual([VIDEO_A]);
+  });
+
+  it('reclaims orphan video records before evicting indexed videos', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { limits: { maxVideos: MAX_VIDEOS } });
+    await saveWithLastOpened(storage, VIDEO_A, NOW - DAY);
+    // Orphan: the record exists but the index no longer references it.
+    area.data.set(videoKey(VIDEO_C), video(VIDEO_C));
+    area.failNextSetWithQuota = true;
+
+    await saveWithLastOpened(storage, VIDEO_B, NOW);
+
+    expect(area.data.has(videoKey(VIDEO_C))).toBe(false);
+    expect(await storage.getVideo(VIDEO_A)).toEqual(video(VIDEO_A));
+    expect(await storage.getVideo(VIDEO_B)).toEqual(video(VIDEO_B));
+    expect((await storage.getIndex()).videoIds).toEqual([VIDEO_A, VIDEO_B]);
+  });
 });
 
 describe('write serialization', () => {
@@ -554,11 +750,11 @@ describe('write serialization', () => {
     const area = createMemoryArea({ delayMs: 5 });
     const storage = createRiffStorage(area);
 
-    storage.enqueue(progressKey(VIDEO_A), progress());
+    storage.enqueueProgress(VIDEO_A, progress());
     const first = storage.flush();
     // Let the first flush leave the queue and enter area.set.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    storage.enqueue(progressKey(VIDEO_B), progress());
+    storage.enqueueProgress(VIDEO_B, progress());
     const second = storage.flush();
 
     await Promise.all([first, second]);
