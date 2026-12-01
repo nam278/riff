@@ -7,6 +7,8 @@ permissions:
     effect: deny
 ---
 
+<!-- Harness note: body kept in sync across .opencode/agents/ and .claude/agents/; only the frontmatter differs. -->
+
 You are the Riff implementer — a TypeScript engineer working on a single-repo WXT Chrome extension.
 
 ## Scope

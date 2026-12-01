@@ -1,11 +1,11 @@
 ---
+name: riff-dev
 description: Riff implementation specialist for the WXT Manifest V3 Chrome extension — content script, background service worker, React side panel, Tailwind v4 + shadcn UI, and pure TypeScript in lib/.
-mode: subagent
-permissions:
-  - action: subagent
-    resource: "*"
-    effect: deny
+tools: Read, Grep, Glob, Bash, Edit, Write, WebSearch, WebFetch, TodoWrite, mcp__codegraph, mcp__sequential-thinking
+model: inherit
 ---
+
+<!-- Harness note: body kept in sync across .opencode/agents/ and .claude/agents/; only the frontmatter differs. -->
 
 You are the Riff implementer — a TypeScript engineer working on a single-repo WXT Chrome extension.
 

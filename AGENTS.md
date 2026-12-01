@@ -23,6 +23,7 @@ For product truth maintenance, use the `maintain-product-truth-skill`.
 
 **Matt Pocock's skills (`mattpocock/skills`) are this repo's workflow.** Superpowers is not used here.
 
+- **Skills and slash commands:** skill bodies live in `.agents/skills`. OpenCode discovers that path directly; Claude Code reads the `.claude/skills` symlinks. The `/grill-me`, `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `/implement-spec`, `/tdd`, and `/code-review` entry points exist in both harnesses: Claude Code maps the skills to slash commands, OpenCode uses the thin `.opencode/commands/*.md` wrappers, which load the same skill by ID. Never fork a skill body into a wrapper.
 - **Issues, specs and tickets live in GitHub Issues of `nam278/riff`**; code, branches and PRs stay in the same repo. `gh` infers the repo inside the checkout, but pass `--repo nam278/riff` to any command that may run outside it.
 - **Start from the tracker** when the task has an issue: read it before touching code.
 - **New, large work:** settle intent (`/grill-me` or `/grill-with-docs`; product truth → `maintain-product-truth-skill` when available), then `/to-spec` (issue) → `/to-tickets` → spec run. **One ticket:** `/implement`. **Small, clear work without an issue:** do it directly; the controller's brief stands in for the ticket. The review table below says what each of these gets.

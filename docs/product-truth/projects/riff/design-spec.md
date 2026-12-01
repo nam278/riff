@@ -300,7 +300,7 @@ riff/
 
 ## 14. Tiêu chí hoàn thành v1
 
-- [ ] Cài unpacked từ `dist/` thành công trên Chrome.
+- [ ] Cài unpacked từ `.output/chrome-mv3` thành công trên Chrome.
 - [ ] Dán/mở một video YouTube bất kỳ có caption tiếng Anh → side panel hiện danh sách câu trong < 3 giây.
 - [ ] Click một câu → phát đúng đoạn đó, lặp đúng số lần đã đặt, dừng đúng chỗ.
 - [ ] Ghi âm → nghe lại được, không lẫn tiếng video ở chế độ mặc định.

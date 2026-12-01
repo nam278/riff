@@ -24,10 +24,13 @@ date: 2026-12-01
 
 ## 2. Các bước đã chạy
 
+Bản ghi dưới đây dùng `pnpm dlx` và đường dẫn tương đối để chạy lại được; lần chạy đầu dùng `npx` với cùng bộ cờ.
+
 ```bash
-# 1. WXT init vào thư mục tạm (repo không rỗng), rồi copy scaffold sang
-npx wxt@latest init . --template react --pm pnpm --no-git
-cp -R assets entrypoints public package.json tsconfig.json wxt.config.ts /Users/namnguyen/Workspace/riff/
+# 1. Scaffold WXT vào thư mục tạm (repo đích đã có .git), rồi copy phần cần
+tmp=$(mktemp -d)
+(cd "$tmp" && pnpm dlx wxt@latest init . --template react --pm pnpm --no-git)
+cp -R "$tmp"/{entrypoints,public,package.json,tsconfig.json,wxt.config.ts} .
 
 # 2. Tailwind v4
 pnpm add -D tailwindcss @tailwindcss/vite

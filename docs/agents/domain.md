@@ -5,7 +5,7 @@ How the engineering skills should consume this repo's domain documentation when 
 ## Before exploring, read these
 
 - **`docs/product-truth/projects/riff/design-spec.md`** — the approved design truth for v1: terminology, architecture, message contract, loop semantics, storage shape, and non-goals.
-- **`GLOSSARY.md`** at the repo root, if it exists.
+- **`docs/product-truth/glossary.md`** — canonical product vocabulary; use it for issue titles, test names, and proposals.
 - **`docs/adr/`** — read ADRs that touch the area you're about to work in.
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
@@ -28,7 +28,7 @@ Single-context repo:
 
 ## Use the glossary's vocabulary
 
-When output names a domain concept (issue title, refactor proposal, hypothesis, test name), use the term as defined in the design spec or `GLOSSARY.md`. In particular: **riff** is one 5–15s segment, **segment** is the caption-derived sentence, **drill** is one practice mode, **attempt** is one recording pass. Don't drift to synonyms the spec avoids.
+When output names a domain concept (issue title, refactor proposal, hypothesis, test name), use the term as defined in the design spec or `docs/product-truth/glossary.md`. In particular: **riff** is one 5–15s segment, **segment** is the caption-derived sentence, **drill** is one practice mode, **attempt** is one recording pass. Don't drift to synonyms the spec avoids.
 
 ## Flag ADR conflicts
 
