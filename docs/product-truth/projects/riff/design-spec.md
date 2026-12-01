@@ -1,7 +1,7 @@
 ---
 title: Riff Design Spec v1.1
 status: current
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 document_type: reference
 ---
 
@@ -221,6 +221,8 @@ Không hardcode một client/version. Thứ tự:
 
 `no-captions`, `no-video`, `blocked`, `login-required`, `live-unsupported`, `empty-track`, `parse-failed`, `fetch-failed` → side panel hiện thông báo riêng và **vẫn cho drill** bằng manual A/B (trừ `no-video`: hiện EmptyState). Đây là đường lui bắt buộc.
 
+Panel thử lại `FETCH_TRANSCRIPT` tối đa 3 lần, cách nhau 800ms, khi content script chưa sẵn sàng (`content-unavailable`). Không tải transcript khi đang quảng cáo; khi ad kết thúc mà chưa có segment thì tự tải lại. Fallback `manual` không bị reset bởi ad.
+
 **Spike gate trước khi build UI:** chạy trên 20–30 video (manual en, ASR only, không caption, age-restricted, live, Shorts, video dài, nhiều track). Đo 200-có-data / 200-rỗng / 400/403. Nếu < 70–80% lấy được, đổi chiến lược (A/B-first hoặc transcript là bonus).
 
 ## 7. Loop engine
@@ -256,7 +258,7 @@ idle → playing → gap → playing → … → done
 - **Video selection:** dùng `#movie_player video` + `getVideoData().video_id`; fallback video visible lớn nhất. Không dùng `document.querySelector('video')` trơn vì có thể trúng ad/miniplayer/preview.
 - **Ads:** `#movie_player` state class `ad-showing`/`ad-interrupting` là ngoại lệ có tài liệu của hard rule “không bám class”; hoặc so `duration` với `videoDetails.lengthSeconds`. Khi ad: pause loop; sau ad: seek lại start.
 - **SPA:** nghe `yt-navigate-finish`/`yt-page-data-updated`; fallback poll `location.href` + videoId mỗi 500ms; reset state, clear loop, refetch transcript. Kiểm tra `videoId` trước khi render.
-- **Shorts/live:** live → `live-unsupported`; Shorts best-effort, nếu không chắc thì báo “Shorts chưa hỗ trợ” thay vì loop sai.
+- **Shorts/live:** live → `live-unsupported`; `isLive` lấy từ `duration === Infinity` **hoặc** `#movie_player.getVideoData().isLive` (stream có DVR báo duration hữu hạn). Shorts best-effort, nếu không chắc thì báo “Shorts chưa hỗ trợ” thay vì loop sai.
 - **Video đổi khi đang record:** dừng recorder, huỷ take, reset panel.
 
 ## 8. Ghi âm
@@ -296,7 +298,8 @@ Chromium mặc định bật cả AEC/NS/AGC; set cả ba `false` khi so sánh g
 - Đợi `onstart` rồi mới countdown 3-2-1/beep; `MediaRecorder.start()` có thể trễ 0,5–1s.
 - Auto-stop: `min(15s, max(6s, segmentDuration + 2s))`; cho stop sớm.
 - Giữ **2 take** trong session; take 1 chẩn đoán, take 2 sau khi nghe A/B/A. Take 2 là tùy chọn: người dùng có thể chấm Đạt/Chưa ngay sau take 1 đã review.
-- Đóng panel khi đang thu sẽ mất take; cảnh báo trước. Offscreen document là v2.
+- Đóng panel khi đang thu sẽ mất take; cảnh báo trước. Offscreen document là v2. Cảnh báo hiện là copy tĩnh + `beforeunload`; Chrome side panel có thể bỏ qua `beforeunload`, nên coi đây là biện pháp nhắc nhở, không phải chặn tuyệt đối.
+- Đọc `getSettings()` của stream take thật; nếu thiết bị bỏ qua mono/48 kHz thì hiện cảnh báo nhỏ nhưng vẫn thu.
 - Không auto-play bản ghi; nút “Nghe cặp” chạy A/B/A: original → 0,4s → take → 0,4s → original.
 - Hiển thị duration delta (“bạn nói dài hơn 1,4s”); chỉ là tín hiệu, không phải điểm.
 - Không persist audio v1; revoke object URL cũ.
