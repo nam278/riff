@@ -1,7 +1,10 @@
-# Shadowing Extension — Design Spec
+# Riff — Design Spec
 
 **Ngày:** 2026-12-01
 **Trạng thái:** Chờ duyệt
+
+> **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
+> Một *riff* là đơn vị học: một đoạn 5–15 giây lấy từ video YouTube. Shadowing là kỹ thuật drill đầu tiên; sau này thêm dictation, ngữ điệu, cụm từ — tất cả vẫn drill trên riff.
 
 ---
 
@@ -13,6 +16,10 @@ Các extension hiện có (Language Reactor, eJOY, Toucan) mạnh về phụ đ�
 
 ## 2. Mục tiêu v1
 
+V1 chỉ làm **một** kỹ thuật: shadowing. Nhưng mọi thứ phía dưới (segment, loop engine, ghi âm, lưu trữ) được thiết kế quanh *riff* chứ không quanh shadowing, để thêm kỹ thuật mới về sau chỉ là thêm một chế độ drill — không đụng vào hạ tầng.
+
+Cụ thể:
+
 1. Cài unpacked là dùng được, trên bất kỳ video YouTube nào có caption tiếng Anh.
 2. Vòng drill hoàn chỉnh: tự chia câu → loop đúng câu → ghi âm → nghe lại → đánh dấu tốt/chưa tốt.
 3. Chạy hoàn toàn local: không server, không tài khoản, không chi phí vận hành.
@@ -20,6 +27,7 @@ Các extension hiện có (Language Reactor, eJOY, Toucan) mạnh về phụ đ�
 
 ## 3. Không nằm trong v1
 
+- Các kỹ thuật drill khác ngoài shadowing (dictation, ngữ điệu, cụm từ). Hạ tầng riff đã tính sẵn chỗ, nhưng v1 chỉ làm một chế độ để giữ phạm vi.
 - Chấm điểm phát âm tự động (word-level hoặc phoneme-level). Cần Azure Pronunciation Assessment hoặc Whisper; để phase 2.
 - Dịch câu sang tiếng Việt tự động.
 - Đồng bộ đám mây, tài khoản, chia sẻ giữa người dùng.
@@ -202,7 +210,7 @@ Ghi theo kiểu read-modify-write, debounce 500ms để không nghẽo storage k
 ## 10. Cấu trúc file
 
 ```
-shadowing-extension/
+riff/
 ├── wxt.config.ts
 ├── manifest  (sinh tự động bởi WXT)
 ├── entrypoints/

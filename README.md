@@ -1,8 +1,10 @@
-# Shadowing Extension
+# Riff
 
-Chrome extension để luyện shadowing tiếng Anh trực tiếp trên YouTube.
+Luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn — ngay trên YouTube.
 
-Mở video → side panel tự chia câu từ caption → loop từng câu → ghi âm giọng mình → nghe lại và so sánh.
+Extension Chrome: mở video → side panel tự chia câu từ caption → loop từng câu → ghi âm giọng mình → nghe lại và so sánh.
+
+V1 làm shadowing. Các kỹ thuật khác (dictation, ngữ điệu, cụm từ) dùng chung hạ tầng riff và sẽ thêm sau.
 
 ## Yêu cầu
 
@@ -34,4 +36,4 @@ npm test
 
 ## Tài liệu
 
-- Design: `docs/superpowers/specs/2026-12-01-shadowing-extension-design.md`
+- Design: `docs/superpowers/specs/2026-12-01-riff-design.md`
