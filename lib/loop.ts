@@ -6,14 +6,16 @@
  * actions it executes. No chrome.*, DOM, React, or timers.
  *
  * Timeline per pass:
- *   playing: seek to startMs - 150ms, play until endMs + 200ms
+ *   playing: seek to startMs - 150ms, play until the stop threshold
  *   gap:     pause, seek back to startMs, wait gapMs (wall clock)
  *   done:    pause at startMs after the final gap
  *
  * `repeatIndex` is one-based for direct display: 1..repeats while running,
- * `repeats` once done, 0 when idle. The dynamic safety margin (frame rate,
- * playbackRate) stays in the content script: it may pass `stopAtMs` to
- * `loopTick` and still gets the same transitions.
+ * `repeats` once done, 0 when idle. The stop threshold defaults to
+ * endMs + 200ms; the content script measures its requestAnimationFrame
+ * interval and either passes `frameMs` (the reducer derives the dynamic
+ * safety margin) or a finite precomputed `stopAtMs`. Visibility, seek
+ * waiting, and `video.play()` rejection stay in the content script.
  */
 
 export const LOOP_LEAD_MS = 150;
@@ -23,6 +25,8 @@ export const MAX_REPEATS = 9;
 export const DEFAULT_REPEATS = 3;
 export const MIN_RATE = 0.5;
 export const MAX_RATE = 2;
+export const MIN_LOOP_SAFETY_MS = 12;
+export const MAX_LOOP_SAFETY_MS = 30;
 
 export type LoopConfig = {
   /** Riff start, inclusive, in integer milliseconds. */
@@ -35,7 +39,8 @@ export type LoopConfig = {
   repeats?: number;
   /**
    * Pause after each pass for the learner to speak.
-   * Defaults to max(1000ms, 0.55 * riff length).
+   * Defaults to max(1000ms, 0.55 * riff length). Fractional values are
+   * rounded to whole milliseconds.
    */
   gapMs?: number;
 };
@@ -88,11 +93,16 @@ export type LoopResult = {
 
 export type LoopTickOptions = {
   /**
-   * Content-script stop threshold for the playing phase. Defaults to
-   * `endMs + LOOP_TAIL_MS`. The script subtracts its dynamic safety margin
-   * from that value.
+   * Explicit stop threshold in media time; finite values win over `frameMs`.
+   * Non-finite values are ignored, so a bad reading cannot stall the loop.
    */
   stopAtMs?: number;
+  /**
+   * Measured requestAnimationFrame interval. When finite and positive, the
+   * threshold becomes `endMs + LOOP_TAIL_MS - computeLoopSafetyMs(rate,
+   * frameMs)`. Ignored otherwise, falling back to the fixed tail.
+   */
+  frameMs?: number;
 };
 
 function assertInteger(value: number, name: string, min: number): void {
@@ -108,6 +118,44 @@ function assertRate(rate: number): void {
   if (!Number.isFinite(rate) || rate < MIN_RATE || rate > MAX_RATE) {
     throw new RangeError(`rate must be between ${MIN_RATE} and ${MAX_RATE}`);
   }
+}
+
+/**
+ * Safety margin before the tail-inclusive stop point. One
+ * requestAnimationFrame tick advances media time by roughly
+ * `frameMs * rate`, so the margin grows with both and is clamped to
+ * 12..30ms: room for one frame without cutting audible content. Throws a
+ * RangeError for an invalid rate or frame duration; `loopTick` treats an
+ * unusable `frameMs` as absent instead.
+ */
+export function computeLoopSafetyMs(rate: number, frameMs: number): number {
+  assertRate(rate);
+  if (!Number.isFinite(frameMs) || frameMs <= 0) {
+    throw new RangeError('frameMs must be a positive finite number');
+  }
+
+  const frameAdvanceMs = frameMs * rate;
+  return Math.min(
+    MAX_LOOP_SAFETY_MS,
+    Math.max(MIN_LOOP_SAFETY_MS, Math.round(frameAdvanceMs)),
+  );
+}
+
+/**
+ * Media-time threshold at which the playing phase must stop: the riff end
+ * plus the 200ms tail, minus the dynamic safety margin. The rate comes from
+ * the same config `loopSetRate` updates, so there is one source of truth.
+ */
+export function computeLoopStopAtMs(
+  config: { endMs: number; rate?: number },
+  frameMs: number,
+): number {
+  assertInteger(config.endMs, 'endMs', 0);
+  return (
+    config.endMs +
+    LOOP_TAIL_MS -
+    computeLoopSafetyMs(config.rate ?? 1, frameMs)
+  );
 }
 
 function resolveConfig(config: LoopConfig): ResolvedLoopConfig {
@@ -131,8 +179,9 @@ function resolveConfig(config: LoopConfig): ResolvedLoopConfig {
   }
 
   const gapMs =
-    config.gapMs ??
-    Math.max(1000, Math.round((config.endMs - config.startMs) * 0.55));
+    config.gapMs === undefined
+      ? Math.max(1000, Math.round((config.endMs - config.startMs) * 0.55))
+      : Math.round(config.gapMs);
   assertInteger(gapMs, 'gapMs', 0);
 
   return {
@@ -142,6 +191,30 @@ function resolveConfig(config: LoopConfig): ResolvedLoopConfig {
     repeats,
     gapMs,
   };
+}
+
+function startActions(startMs: number): LoopAction[] {
+  return [
+    { type: 'seek', toMs: Math.max(0, startMs - LOOP_LEAD_MS) },
+    { type: 'play' },
+  ];
+}
+
+function resolveStopAtMs(
+  state: LoopState,
+  options: LoopTickOptions,
+): number {
+  if (options.stopAtMs !== undefined && Number.isFinite(options.stopAtMs)) {
+    return options.stopAtMs;
+  }
+  if (
+    options.frameMs !== undefined &&
+    Number.isFinite(options.frameMs) &&
+    options.frameMs > 0
+  ) {
+    return computeLoopStopAtMs(state.config, options.frameMs);
+  }
+  return state.config.endMs + LOOP_TAIL_MS;
 }
 
 /**
@@ -182,17 +255,11 @@ export function loopTick(
     if (state.phaseStartedAtMs === null) {
       return {
         state: { ...state, phaseStartedAtMs: nowMs },
-        actions: [
-          {
-            type: 'seek',
-            toMs: Math.max(0, state.config.startMs - LOOP_LEAD_MS),
-          },
-          { type: 'play' },
-        ],
+        actions: startActions(state.config.startMs),
       };
     }
 
-    const stopAtMs = options.stopAtMs ?? state.config.endMs + LOOP_TAIL_MS;
+    const stopAtMs = resolveStopAtMs(state, options);
     if (currentTimeMs >= stopAtMs) {
       return {
         state: {
@@ -243,13 +310,7 @@ export function loopTick(
         phaseStartedAtMs: nowMs,
         gapEndsAtMs: null,
       },
-      actions: [
-        {
-          type: 'seek',
-          toMs: Math.max(0, state.config.startMs - LOOP_LEAD_MS),
-        },
-        { type: 'play' },
-      ],
+      actions: startActions(state.config.startMs),
     };
   }
 
@@ -258,7 +319,9 @@ export function loopTick(
 
 /**
  * Stops the loop and returns it to idle. Any phase including `done` can be
- * stopped; idle is a no-op. The caller pauses the video from the action.
+ * stopped; idle is a no-op. A completed loop keeps `stopReason: 'ended'`:
+ * completion is the last meaningful reason and a late stop cannot rewrite
+ * it. The caller pauses the video from the action.
  */
 export function loopStop(
   state: LoopState,
@@ -275,7 +338,7 @@ export function loopStop(
       repeatIndex: 0,
       phaseStartedAtMs: null,
       gapEndsAtMs: null,
-      stopReason: reason,
+      stopReason: state.phase === 'done' ? 'ended' : reason,
     },
     actions: [{ type: 'pause' }],
   };

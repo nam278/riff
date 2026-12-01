@@ -11,7 +11,9 @@
  * A/B/A pair; only then does `RATE` (Đạt = good, Chưa = again) apply. Take 2
  * is optional and follows the same record -> review gate. Cancel and video
  * changes reset everything; a denied mic lands in `error` and `MIC_GRANTED`
- * resumes the phase that requested it.
+ * resumes the phase that requested it. Only phases that can ask for the mic
+ * (recording, reviewing, take 2) react to `MIC_DENIED`; a stale denial from
+ * any other phase is ignored.
  */
 
 export type DrillPhase =
@@ -64,6 +66,17 @@ export type DrillEvent =
   | { type: 'VIDEO_CHANGED' }
   | { type: 'MIC_DENIED' }
   | { type: 'MIC_GRANTED' };
+
+/**
+ * Phases that can request the microphone: take 1 recording, reviewing, and
+ * the take 2 arm. A denial anywhere else is stale (for example after the
+ * take was rated) and must not hijack the flow.
+ */
+const MIC_REQUEST_PHASES: ReadonlySet<DrillPhase> = new Set<DrillPhase>([
+  'recording',
+  'reviewing',
+  'take2',
+]);
 
 export function createDrillState(): DrillState {
   return {
@@ -177,15 +190,15 @@ export function drillReduce(state: DrillState, event: DrillEvent): DrillState {
       return createDrillState();
 
     case 'MIC_DENIED':
-      return state.phase === 'idle' || state.phase === 'error'
-        ? state
-        : {
+      return MIC_REQUEST_PHASES.has(state.phase)
+        ? {
             ...state,
             phase: 'error',
             error: 'mic-denied',
             resumePhase: state.phase,
             recordingStarted: false,
-          };
+          }
+        : state;
 
     case 'MIC_GRANTED':
       if (state.phase !== 'error') {

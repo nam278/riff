@@ -38,6 +38,17 @@ const SILENT_E_END = /[^aeiouy]e$/;
 const VOWEL_START = /^[aeiou]/;
 
 /**
+ * High-frequency words whose spelling over-counts vowel groups. Kept tiny on
+ * purpose: these are learner-facing traps found in tests, not a
+ * pronunciation dictionary. Compounds of "every" (for example
+ * "everywhere") are still approximated by the vowel heuristic.
+ */
+const SYLLABLE_OVERRIDES: Readonly<Record<string, number>> = {
+  every: 2,
+  something: 2,
+};
+
+/**
  * Pairs where spelling hides the link: a vowel letter (or a glide) behaves
  * like a consonant before the next vowel. Kept small and explicit.
  */
@@ -78,6 +89,11 @@ function endingCue(words: string[]): Cue | null {
  */
 function countSyllables(word: string): number {
   const cleaned = word.replace(/'/g, '');
+  const override = SYLLABLE_OVERRIDES[cleaned];
+  if (override !== undefined) {
+    return override;
+  }
+
   let count = cleaned.match(/[aeiou]+/g)?.length ?? 0;
 
   if (count === 0 && cleaned.includes('y')) {
@@ -138,15 +154,34 @@ function linkingCue(words: string[]): Cue | null {
   return null;
 }
 
+const CUE_DETECTORS: Readonly<
+  Record<CueKind, (words: string[]) => Cue | null>
+> = {
+  ending: endingCue,
+  stress: stressCue,
+  linking: linkingCue,
+};
+
 /**
  * Returns the single strongest cue for a riff, or null when no heuristic
- * applies. Empty or punctuation-only text yields null.
+ * applies. Empty or punctuation-only text yields null. `CUE_PRIORITY` drives
+ * the lookup order; callers may pass another order for experiments or tests.
  */
-export function cueForText(text: string): Cue | null {
+export function cueForText(
+  text: string,
+  priority: readonly CueKind[] = CUE_PRIORITY,
+): Cue | null {
   const words = tokenize(text);
   if (words.length === 0) {
     return null;
   }
 
-  return endingCue(words) ?? stressCue(words) ?? linkingCue(words);
+  for (const kind of priority) {
+    const cue = CUE_DETECTORS[kind](words);
+    if (cue) {
+      return cue;
+    }
+  }
+
+  return null;
 }

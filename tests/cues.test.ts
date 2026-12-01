@@ -95,6 +95,32 @@ describe('cueForText', () => {
     expect(CUE_PRIORITY).toEqual(['ending', 'stress', 'linking']);
   });
 
+  it('drives selection from the supplied priority order', () => {
+    const text = 'I understand it';
+
+    expect(cueForText(text)).toEqual({ kind: 'ending', target: 'it' });
+    expect(cueForText(text, ['linking', 'stress', 'ending'])).toEqual({
+      kind: 'linking',
+      target: 'understand it',
+    });
+    expect(cueForText(text, ['stress', 'ending', 'linking'])).toEqual({
+      kind: 'stress',
+      target: 'understand',
+    });
+  });
+
+  it('does not flag two-syllable high-frequency words as stress', () => {
+    expect(cueForText('every day')).toBeNull();
+    expect(cueForText('something nice')).toBeNull();
+  });
+
+  it('keeps a real final consonant ahead of a stress false positive', () => {
+    expect(cueForText('something good')).toEqual({
+      kind: 'ending',
+      target: 'good',
+    });
+  });
+
   it('returns null when no heuristic applies', () => {
     expect(cueForText('Go home')).toBeNull();
     expect(cueForText('I am here')).toBeNull();

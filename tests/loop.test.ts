@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_REPEATS,
+  computeLoopSafetyMs,
+  computeLoopStopAtMs,
   createLoopState,
   loopSetRate,
   loopStop,
@@ -52,6 +54,22 @@ describe('createLoopState', () => {
     );
   });
 
+  it('rounds the derived gap to whole milliseconds', () => {
+    // 0.55 * 3101ms = 1705.55ms.
+    expect(createLoopState({ startMs: 0, endMs: 3101 }).config.gapMs).toBe(
+      1706,
+    );
+  });
+
+  it('rounds a fractional gap instead of rejecting it', () => {
+    expect(createLoopState({ ...CONFIG, gapMs: 1100.4 }).config.gapMs).toBe(
+      1100,
+    );
+    expect(createLoopState({ ...CONFIG, gapMs: 1100.5 }).config.gapMs).toBe(
+      1101,
+    );
+  });
+
   it('rejects invalid configs', () => {
     const invalid: Array<[string, LoopConfig]> = [
       ['negative start', { startMs: -1, endMs: 3000 }],
@@ -65,12 +83,52 @@ describe('createLoopState', () => {
       ['fast rate', { startMs: 1000, endMs: 3000, rate: 2.25 }],
       ['non-finite rate', { startMs: 1000, endMs: 3000, rate: Number.NaN }],
       ['negative gap', { startMs: 1000, endMs: 3000, gapMs: -1 }],
-      ['fractional gap', { startMs: 1000, endMs: 3000, gapMs: 10.5 }],
+      ['non-finite gap', { startMs: 1000, endMs: 3000, gapMs: Number.NaN }],
+      [
+        'infinite gap',
+        { startMs: 1000, endMs: 3000, gapMs: Number.POSITIVE_INFINITY },
+      ],
     ];
 
     for (const [label, config] of invalid) {
       expect(() => createLoopState(config), label).toThrow(RangeError);
     }
+  });
+});
+
+describe('computeLoopSafetyMs', () => {
+  it('clamps the margin to the media time one frame advances', () => {
+    expect(computeLoopSafetyMs(0.5, 16)).toBe(12);
+    expect(computeLoopSafetyMs(1, 16)).toBe(16);
+    expect(computeLoopSafetyMs(2, 16)).toBe(30);
+    expect(computeLoopSafetyMs(0.5, 32)).toBe(16);
+    expect(computeLoopSafetyMs(1, 32)).toBe(30);
+    expect(computeLoopSafetyMs(2, 32)).toBe(30);
+  });
+
+  it('rejects a rate or frame duration outside the supported range', () => {
+    expect(() => computeLoopSafetyMs(0.25, 16)).toThrow(RangeError);
+    expect(() => computeLoopSafetyMs(2.25, 16)).toThrow(RangeError);
+    expect(() => computeLoopSafetyMs(Number.NaN, 16)).toThrow(RangeError);
+    expect(() => computeLoopSafetyMs(1, 0)).toThrow(RangeError);
+    expect(() => computeLoopSafetyMs(1, -16)).toThrow(RangeError);
+    expect(() => computeLoopSafetyMs(1, Number.NaN)).toThrow(RangeError);
+    expect(() => computeLoopSafetyMs(1, Number.POSITIVE_INFINITY)).toThrow(
+      RangeError,
+    );
+  });
+
+  it('moves the stop threshold earlier as frame and rate grow', () => {
+    expect(computeLoopStopAtMs({ endMs: 3000, rate: 0.5 }, 16)).toBe(3188);
+    expect(computeLoopStopAtMs({ endMs: 3000, rate: 1 }, 16)).toBe(3184);
+    expect(computeLoopStopAtMs({ endMs: 3000, rate: 2 }, 16)).toBe(3170);
+    expect(computeLoopStopAtMs({ endMs: 3000, rate: 1 }, 32)).toBe(3170);
+  });
+
+  it('validates the riff end', () => {
+    expect(() => computeLoopStopAtMs({ endMs: 1000.5 }, 16)).toThrow(
+      RangeError,
+    );
   });
 });
 
@@ -207,6 +265,74 @@ describe('loopTick', () => {
     expect(loopTick(state, 100, stopAtMs).state.phase).toBe('playing');
   });
 
+  it('stops earlier when the content script reports a slower frame rate', () => {
+    const state = arm(CONFIG).state;
+
+    expect(loopTick(state, 100, 3183, { frameMs: 16 }).state.phase).toBe(
+      'playing',
+    );
+    expect(loopTick(state, 100, 3184, { frameMs: 16 }).state.phase).toBe('gap');
+    expect(loopTick(state, 100, 3169, { frameMs: 32 }).state.phase).toBe(
+      'playing',
+    );
+    expect(loopTick(state, 100, 3170, { frameMs: 32 }).state.phase).toBe('gap');
+    // An explicit threshold still wins over the frame-derived one.
+    expect(
+      loopTick(state, 100, 3100, { stopAtMs: 3100, frameMs: 32 }).state.phase,
+    ).toBe('gap');
+  });
+
+  it('moves the playing threshold with the current rate', () => {
+    const slow = loopSetRate(arm(CONFIG).state, 0.5);
+    const fast = loopSetRate(arm(CONFIG).state, 2);
+
+    expect(loopTick(slow, 100, 3187, { frameMs: 16 }).state.phase).toBe(
+      'playing',
+    );
+    expect(loopTick(slow, 100, 3188, { frameMs: 16 }).state.phase).toBe('gap');
+    expect(loopTick(fast, 100, 3169, { frameMs: 16 }).state.phase).toBe(
+      'playing',
+    );
+    expect(loopTick(fast, 100, 3170, { frameMs: 16 }).state.phase).toBe('gap');
+  });
+
+  it('ignores a non-finite stopAtMs instead of stalling the loop', () => {
+    const state = arm(CONFIG).state;
+
+    for (const stopAtMs of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
+      expect(
+        loopTick(state, 100, END_WITH_TAIL_MS - 1, { stopAtMs }).state.phase,
+        String(stopAtMs),
+      ).toBe('playing');
+      expect(
+        loopTick(state, 100, END_WITH_TAIL_MS, { stopAtMs }).state.phase,
+        String(stopAtMs),
+      ).toBe('gap');
+    }
+
+    // A valid frame margin still applies when the explicit value is unusable.
+    expect(
+      loopTick(state, 100, 3184, { stopAtMs: Number.NaN, frameMs: 16 }).state
+        .phase,
+    ).toBe('gap');
+  });
+
+  it('falls back to the fixed tail when frameMs is unusable', () => {
+    const state = arm(CONFIG).state;
+
+    expect(loopTick(state, 100, 3199, { frameMs: Number.NaN }).state.phase).toBe(
+      'playing',
+    );
+    expect(loopTick(state, 100, 3200, { frameMs: Number.NaN }).state.phase).toBe(
+      'gap',
+    );
+    expect(loopTick(state, 100, 3200, { frameMs: 0 }).state.phase).toBe('gap');
+  });
+
   it('does not double-advance when a late tick lands past the end', () => {
     const state = arm(CONFIG).state;
 
@@ -273,5 +399,21 @@ describe('loopTick', () => {
     expect(stopped.state.phase).toBe('idle');
     expect(stopped.state.repeatIndex).toBe(0);
     expect(stopped.actions).toEqual([{ type: 'pause' }]);
+  });
+
+  it('keeps the ended reason when a completed loop is stopped', () => {
+    let state = arm({ ...CONFIG, repeats: 1 }).state;
+    state = loopTick(state, 100, END_WITH_TAIL_MS).state;
+    state = loopTick(state, 1100, 1000).state;
+    expect(state.phase).toBe('done');
+    expect(state.stopReason).toBe('ended');
+
+    const stopped = loopStop(state);
+    expect(stopped.state.phase).toBe('idle');
+    expect(stopped.state.stopReason).toBe('ended');
+
+    // A late stop reason cannot rewrite the completion result.
+    const stoppedHidden = loopStop(state, 'hidden');
+    expect(stoppedHidden.state.stopReason).toBe('ended');
   });
 });

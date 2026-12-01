@@ -145,6 +145,36 @@ describe('drillReduce', () => {
     expect(state.take).toBe(1);
   });
 
+  it('ignores a mic denial outside the phases that can request the mic', () => {
+    const listening = selected();
+    expect(apply(listening, { type: 'MIC_DENIED' })).toBe(listening);
+
+    const loop = inLoop();
+    expect(apply(loop, { type: 'MIC_DENIED' })).toBe(loop);
+
+    const rated = apply(reviewedTake1(), { type: 'RATE', rating: 'good' });
+    expect(apply(rated, { type: 'MIC_DENIED' })).toBe(rated);
+
+    const next = apply(rated, { type: 'NEXT' });
+    expect(apply(next, { type: 'MIC_DENIED' })).toBe(next);
+  });
+
+  it('recovers a mic denial while reviewing or arming take 2', () => {
+    const reviewing = apply(reviewingTake1(), { type: 'MIC_DENIED' });
+    expect(reviewing.phase).toBe('error');
+    expect(reviewing.resumePhase).toBe('reviewing');
+    expect(apply(reviewing, { type: 'MIC_GRANTED' }).phase).toBe('reviewing');
+
+    const take2 = apply(
+      reviewedTake1(),
+      { type: 'TAKE_2' },
+      { type: 'MIC_DENIED' },
+    );
+    expect(take2.phase).toBe('error');
+    expect(take2.resumePhase).toBe('take2');
+    expect(apply(take2, { type: 'MIC_GRANTED' }).phase).toBe('take2');
+  });
+
   it('can leave the mic error by cancelling', () => {
     let state = apply(recordingTake1(), { type: 'MIC_DENIED' });
     state = apply(state, { type: 'CANCEL' });
