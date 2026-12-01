@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_REPEATS,
+  clampLoopEndMs,
   computeLoopSafetyMs,
   computeLoopStopAtMs,
   createLoopState,
@@ -27,6 +28,26 @@ const START_WITH_LEAD_MS = 850;
 function arm(config: LoopConfig = CONFIG, nowMs = 0): LoopResult {
   return loopTick(createLoopState(config), nowMs, 0);
 }
+
+describe('clampLoopEndMs', () => {
+  it('clamps a riff end that runs past the media duration', () => {
+    expect(clampLoopEndMs(12_000, 10_000)).toBe(10_000);
+  });
+
+  it('keeps an end inside the media and floors fractional media time', () => {
+    expect(clampLoopEndMs(8_000, 10_000)).toBe(8_000);
+    expect(clampLoopEndMs(10_000, 9_999.7)).toBe(9_999);
+  });
+
+  it('leaves the end alone when the duration is unknown or unusable', () => {
+    expect(clampLoopEndMs(12_000, null)).toBe(12_000);
+    expect(clampLoopEndMs(12_000, undefined)).toBe(12_000);
+    expect(clampLoopEndMs(12_000, Number.NaN)).toBe(12_000);
+    expect(clampLoopEndMs(12_000, Number.POSITIVE_INFINITY)).toBe(12_000);
+    expect(clampLoopEndMs(12_000, 0)).toBe(12_000);
+    expect(clampLoopEndMs(12_000, -1)).toBe(12_000);
+  });
+});
 
 describe('createLoopState', () => {
   it('derives defaults from the riff length', () => {

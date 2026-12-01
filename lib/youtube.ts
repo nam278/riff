@@ -400,7 +400,36 @@ export function classifyAvailability(input: AvailabilityInput): TranscriptFailur
   return null;
 }
 
-/** A parsed caption cue before sentence merging. */
+/**
+ * Caption responses are srv3 XML or json3 JSON. A 200 with an HTML error or
+ * consent page must be a failed fetch, never parsed as captions. The media
+ * type is case-insensitive and parameters (`; charset=…`) are ignored.
+ */
+export function isCaptionContentType(
+  value: string | null | undefined,
+): boolean {
+  if (typeof value !== 'string') {
+    return false;
+  }
+
+  const mediaType = value.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+  if (!mediaType) {
+    return false;
+  }
+
+  return (
+    mediaType === 'text/xml' ||
+    mediaType === 'application/xml' ||
+    mediaType.endsWith('+xml') ||
+    mediaType === 'text/json' ||
+    mediaType === 'application/json' ||
+    mediaType.endsWith('+json')
+  );
+}
+
+/**
+ * A parsed caption cue before sentence merging.
+ */
 export type CaptionCue = {
   startMs: number;
   endMs: number;

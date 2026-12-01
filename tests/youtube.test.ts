@@ -8,6 +8,7 @@ import {
   decodeHtmlEntities,
   getTrackName,
   hasCaptionPot,
+  isCaptionContentType,
   mergeCuesIntoSegments,
   normalizeRuntimeCaptionTracks,
   parseJson3,
@@ -301,6 +302,32 @@ describe('decodeHtmlEntities', () => {
       'rock & roll\'s "best" <3',
     );
     expect(decodeHtmlEntities('A &#x26; B &#38; C')).toBe('A & B & C');
+  });
+});
+
+describe('isCaptionContentType', () => {
+  it.each([
+    'text/xml',
+    'text/xml; charset=UTF-8',
+    'application/xml',
+    'APPLICATION/XML',
+    'application/json',
+    'application/json; charset=utf-8',
+    'application/ld+json',
+  ])('accepts %s caption bodies', (contentType) => {
+    expect(isCaptionContentType(contentType)).toBe(true);
+  });
+
+  it.each([
+    'text/html',
+    'text/plain',
+    'application/octet-stream',
+    'application/javascript',
+    '',
+    null,
+    undefined,
+  ])('rejects %s as a caption body', (contentType) => {
+    expect(isCaptionContentType(contentType)).toBe(false);
   });
 });
 

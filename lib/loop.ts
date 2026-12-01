@@ -106,6 +106,26 @@ export type LoopTickOptions = {
   frameMs?: number;
 };
 
+/**
+ * Clamp a riff end to the media duration (design spec §7.3). `durationMs` may
+ * be `null`, `NaN`, or `Infinity` when metadata is missing or the stream is
+ * live; those keep the requested end unchanged. A finite duration floors to
+ * whole milliseconds, matching the loop config contract.
+ */
+export function clampLoopEndMs(
+  endMs: number,
+  durationMs: number | null | undefined,
+): number {
+  if (
+    typeof durationMs !== 'number' ||
+    !Number.isFinite(durationMs) ||
+    durationMs <= 0
+  ) {
+    return endMs;
+  }
+  return Math.min(endMs, Math.floor(durationMs));
+}
+
 function assertInteger(value: number, name: string, min: number): void {
   if (!Number.isInteger(value)) {
     throw new RangeError(`${name} must be an integer number of milliseconds`);

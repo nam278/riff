@@ -12,6 +12,7 @@
 import {
   MAX_RATE,
   MIN_RATE,
+  clampLoopEndMs,
   createLoopState,
   loopSetRate,
   loopStop,
@@ -19,55 +20,33 @@ import {
   type LoopAction,
   type LoopState,
   type LoopStopReason,
+  type ResolvedLoopConfig,
 } from '../lib/loop';
-import type {
-  LoopEvent,
-  Msg,
-  TranscriptResult,
-  VideoState,
-} from '../lib/messages';
+import type { ContentVideoState, LoopEvent, Msg } from '../lib/messages';
 import {
-  PARSER_VERSION,
-  buildCaptionFetchUrl,
-  classifyAvailability,
-  hasCaptionPot,
-  normalizeRuntimeCaptionTracks,
-  parseTranscriptBody,
-  parseYouTubeUrl,
-  selectEnglishTrack,
-  type CaptionTrack,
-  type TrackSelection,
-} from '../lib/youtube';
+  createPlayerDataRequest,
+  readPlayerDataReply,
+  type PlayerData,
+} from '../lib/player-relay';
+import {
+  hasAdStateClass,
+  isLiveDuration,
+  isVisibleVideoLayout,
+  pickLargestVisibleVideo,
+  type VideoLayout,
+  type VideoLayoutCandidate,
+} from '../lib/youtube-dom';
+import { parseYouTubeUrl } from '../lib/youtube';
+import { fetchTranscript } from './content/transcript';
 
 const PLAYER_SELECTOR = '#movie_player';
-const MAIN_SOURCE = 'riff-main';
-const MAIN_PLAYER_DATA = 'PLAYER_DATA';
-const REQUEST_SOURCE = 'riff-content';
-const REQUEST_PLAYER_DATA = 'GET_PLAYER_DATA';
 
 const SPA_POLL_MS = 500;
-const TRACK_POLL_MS = 250;
-const PLAYING_TRACK_WAIT_MS = 5000;
-const PAUSED_TRACK_WAIT_MS = 1000;
 const MAIN_REPLY_TIMEOUT_MS = 800;
 const SEEK_FALLBACK_MS = 200;
 const SEEK_TIMEOUT_MS = 2000;
 
 type CommandResponse = { ok: true } | { ok: false; error: string };
-
-type PlayerMetadata = {
-  title: string;
-  channel: string;
-  durationMs: number;
-  thumbnailUrl: string;
-};
-
-type MainPlayerData = {
-  videoId: string | null;
-  metadata: PlayerMetadata;
-  tracks: CaptionTrack[];
-  playabilityStatus: { status?: string; reason?: string } | null;
-};
 
 type PendingPlay = {
   video: HTMLVideoElement;
@@ -75,18 +54,30 @@ type PendingPlay = {
   seeked: boolean;
 };
 
+/**
+ * Snapshot taken when an ad interrupts an active loop. The design spec (§7.3,
+ * §12.2) requires the loop to pause for the ad and then seek back to the riff
+ * start and resume on its own.
+ */
+type PendingAdResume = {
+  config: ResolvedLoopConfig;
+  videoId: string | null;
+};
+
 let loopState: LoopState | null = null;
 let loopGeneration = 0;
 let rafId: number | null = null;
 let lastFrameAtMs = 0;
 let pendingPlay: PendingPlay | null = null;
+let pendingAdResume: PendingAdResume | null = null;
+let adObserver: MutationObserver | null = null;
 let announcedPhase: LoopState['phase'] | null = null;
 let announcedRepeatIndex = 0;
 let lastKnownVideoId: string | null = null;
 let requestCounter = 0;
 const pendingMainRequests = new Map<
   string,
-  { resolve: (data: MainPlayerData | null) => void; timeoutId: number }
+  { resolve: (data: PlayerData | null) => void; timeoutId: number }
 >();
 
 export default defineContentScript({
@@ -99,6 +90,7 @@ export default defineContentScript({
     chrome.runtime.onMessage.addListener(handleRuntimeMessage);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     document.addEventListener('ratechange', handleRateChange, true);
+    document.addEventListener('ended', handleEnded, true);
     window.addEventListener('yt-navigate-finish', handleNavigate);
     document.addEventListener('yt-navigate-finish', handleNavigate);
     document.addEventListener('yt-page-data-updated', handleNavigate);
@@ -130,7 +122,12 @@ function handleRuntimeMessage(
         typeof (msg as { videoId?: unknown }).videoId === 'string'
           ? (msg as { videoId: string }).videoId
           : '';
-      void fetchTranscript(videoId).then(
+      void fetchTranscript(videoId, {
+        findVideo,
+        requestPlayerData,
+        readCurrentVideoId,
+        getDocumentTitle: () => document.title,
+      }).then(
         sendResponse,
         () => sendResponse({ ok: false, reason: 'fetch-failed' }),
       );
@@ -183,18 +180,19 @@ function handleMainMessage(event: MessageEvent): void {
     return;
   }
 
-  const data = event.data as {
-    source?: unknown;
-    type?: unknown;
-    requestId?: unknown;
-  } | null;
+  const data = event.data as { requestId?: unknown } | null;
   if (
     !data ||
     typeof data !== 'object' ||
-    data.source !== MAIN_SOURCE ||
-    data.type !== MAIN_PLAYER_DATA ||
     typeof data.requestId !== 'string'
   ) {
+    return;
+  }
+
+  // Validate the envelope before consuming a pending request, so a spoofed
+  // message cannot resolve it with `null`.
+  const playerData = readPlayerDataReply(data);
+  if (!playerData) {
     return;
   }
 
@@ -205,47 +203,12 @@ function handleMainMessage(event: MessageEvent): void {
 
   pendingMainRequests.delete(data.requestId);
   window.clearTimeout(pending.timeoutId);
-  pending.resolve(readMainPlayerData(data));
-}
-
-function readMainPlayerData(
-  value: Record<string, unknown>,
-): MainPlayerData | null {
-  const metadata = value.metadata;
-  if (!metadata || typeof metadata !== 'object') {
-    return null;
-  }
-
-  const rawMetadata = metadata as Record<string, unknown>;
-  const playability = value.playabilityStatus;
-  const rawPlayability =
-    playability && typeof playability === 'object'
-      ? (playability as Record<string, unknown>)
-      : null;
-
-  return {
-    videoId: typeof value.videoId === 'string' ? value.videoId : null,
-    metadata: {
-      title: readString(rawMetadata.title),
-      channel: readString(rawMetadata.channel),
-      durationMs: readFiniteNumber(rawMetadata.durationMs),
-      thumbnailUrl: readString(rawMetadata.thumbnailUrl),
-    },
-    tracks: normalizeRuntimeCaptionTracks(
-      Array.isArray(value.tracks) ? value.tracks : null,
-    ),
-    playabilityStatus: rawPlayability
-      ? {
-          status: readString(rawPlayability.status) || undefined,
-          reason: readString(rawPlayability.reason) || undefined,
-        }
-      : null,
-  };
+  pending.resolve(playerData);
 }
 
 function requestPlayerData(
   timeoutMs = MAIN_REPLY_TIMEOUT_MS,
-): Promise<MainPlayerData | null> {
+): Promise<PlayerData | null> {
   const requestId = `riff-${Date.now()}-${++requestCounter}`;
 
   return new Promise((resolve) => {
@@ -257,11 +220,7 @@ function requestPlayerData(
 
     try {
       window.postMessage(
-        {
-          source: REQUEST_SOURCE,
-          type: REQUEST_PLAYER_DATA,
-          requestId,
-        },
+        createPlayerDataRequest(requestId),
         window.location.origin,
       );
     } catch {
@@ -276,7 +235,7 @@ function requestPlayerData(
 // Video state
 // ---------------------------------------------------------------------------
 
-function readVideoState(): VideoState {
+function readVideoState(): ContentVideoState {
   const video = findVideo();
 
   return {
@@ -291,14 +250,48 @@ function readVideoState(): VideoState {
   };
 }
 
+/**
+ * `#movie_player video` first (design spec §7.3). The fallback is the largest
+ * *visible* `<video>` by viewport area — never a bare `querySelector('video')`
+ * that could hit an ad, mini-player, or hover preview. No candidate means
+ * "no video" and the panel shows the unsupported state.
+ */
 function findVideo(): HTMLVideoElement | null {
   const player = document.querySelector(PLAYER_SELECTOR);
-  // Never cache: YouTube may replace the element. Only fall back to a bare
-  // video query when the player container itself is missing (e.g. Shorts).
-  const video = player
-    ? player.querySelector('video')
-    : document.querySelector('video');
-  return video instanceof HTMLVideoElement ? video : null;
+  const primary = player?.querySelector('video');
+
+  if (primary instanceof HTMLVideoElement) {
+    if (isVisibleVideoLayout(readVideoLayout(primary))) {
+      return primary;
+    }
+  }
+
+  const candidates: VideoLayoutCandidate<HTMLVideoElement>[] = [];
+  for (const video of document.querySelectorAll('video')) {
+    if (!(video instanceof HTMLVideoElement) || video === primary) {
+      continue;
+    }
+    candidates.push({ video, ...readVideoLayout(video) });
+  }
+
+  return pickLargestVisibleVideo(candidates)?.video ?? null;
+}
+
+function readVideoLayout(video: HTMLVideoElement): VideoLayout {
+  const rect = video.getBoundingClientRect();
+  const style = window.getComputedStyle(video);
+
+  return {
+    width: rect.width,
+    height: rect.height,
+    intersectsViewport:
+      rect.right > 0 &&
+      rect.bottom > 0 &&
+      rect.left < window.innerWidth &&
+      rect.top < window.innerHeight,
+    display: style.display,
+    visibility: style.visibility,
+  };
 }
 
 function readCurrentVideoId(): string | null {
@@ -307,138 +300,13 @@ function readCurrentVideoId(): string | null {
 
 function isLiveVideo(video: HTMLVideoElement | null): boolean {
   // `NaN` means metadata has not loaded yet; only live streams report Infinity.
-  return video?.duration === Number.POSITIVE_INFINITY;
+  return video ? isLiveDuration(video.duration) : false;
 }
 
 function isAdShowing(): boolean {
   // `ad-showing` / `ad-interrupting` are the documented state-class exception.
   const player = document.querySelector(PLAYER_SELECTOR);
-  return Boolean(
-    player?.classList.contains('ad-showing') ||
-      player?.classList.contains('ad-interrupting'),
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Transcript
-// ---------------------------------------------------------------------------
-
-async function fetchTranscript(videoId: string): Promise<TranscriptResult> {
-  const video = findVideo();
-  if (!video) {
-    return { ok: false, reason: 'no-captions' };
-  }
-  if (isLiveVideo(video)) {
-    return { ok: false, reason: 'live-unsupported' };
-  }
-
-  const deadline =
-    Date.now() + (video.paused ? PAUSED_TRACK_WAIT_MS : PLAYING_TRACK_WAIT_MS);
-
-  while (true) {
-    const data = await requestPlayerData();
-    const mismatched = Boolean(
-      data?.videoId && videoId && data.videoId !== videoId,
-    );
-
-    const availability = classifyAvailability({
-      isLive: false,
-      trackCount: data?.tracks.length ?? 0,
-      playabilityStatus: mismatched ? null : data?.playabilityStatus,
-    });
-    if (availability && availability !== 'no-captions') {
-      return { ok: false, reason: availability };
-    }
-
-    const selection = mismatched
-      ? null
-      : selectEnglishTrack(data?.tracks ?? null);
-
-    if (data && selection) {
-      // The runtime URL only becomes fetchable once it carries a PoToken.
-      // Video paused before first play has no pot; #6 owns the Android fallback.
-      if (hasCaptionPot(selection.track.baseUrl)) {
-        return fetchTrackTranscript(data, selection, video);
-      }
-      if (Date.now() >= deadline) {
-        return { ok: false, reason: 'empty-track' };
-      }
-    } else if (Date.now() >= deadline) {
-      return {
-        ok: false,
-        reason: mismatched ? 'fetch-failed' : 'no-captions',
-      };
-    }
-
-    await delay(TRACK_POLL_MS);
-  }
-}
-
-async function fetchTrackTranscript(
-  data: MainPlayerData,
-  selection: TrackSelection,
-  video: HTMLVideoElement,
-): Promise<TranscriptResult> {
-  const url = buildCaptionFetchUrl(selection.track.baseUrl, 'srv3');
-  if (!url) {
-    return { ok: false, reason: 'fetch-failed' };
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-    });
-  } catch {
-    return { ok: false, reason: 'fetch-failed' };
-  }
-
-  if (!response.ok) {
-    return { ok: false, reason: 'fetch-failed' };
-  }
-
-  let body: string;
-  try {
-    body = await response.text();
-  } catch {
-    return { ok: false, reason: 'fetch-failed' };
-  }
-
-  // HTTP 200 with an empty body is the common PoToken failure, never success.
-  if (!body.trim()) {
-    return { ok: false, reason: 'empty-track' };
-  }
-
-  const parsed = parseTranscriptBody(body);
-  if (!parsed.ok) {
-    return { ok: false, reason: parsed.reason };
-  }
-  if (parsed.segments.length === 0) {
-    return { ok: false, reason: 'empty-track' };
-  }
-
-  const resolvedVideoId = data.videoId ?? readCurrentVideoId() ?? '';
-  const durationMs =
-    data.metadata.durationMs ||
-    Math.round((Number.isFinite(video.duration) ? video.duration : 0) * 1000);
-
-  return {
-    ok: true,
-    videoId: resolvedVideoId,
-    title: data.metadata.title || stripYouTubeTitle(document.title),
-    channel: data.metadata.channel,
-    durationMs,
-    thumbnailUrl:
-      data.metadata.thumbnailUrl ||
-      (resolvedVideoId
-        ? `https://i.ytimg.com/vi/${resolvedVideoId}/hqdefault.jpg`
-        : ''),
-    track: selection.kind,
-    format: parsed.format,
-    segments: parsed.segments,
-    parserVersion: PARSER_VERSION,
-  };
+  return Boolean(player && hasAdStateClass(player.classList));
 }
 
 // ---------------------------------------------------------------------------
@@ -463,11 +331,20 @@ function startLoop(
     return { ok: false, error: 'ad' };
   }
 
+  const durationMs = Number.isFinite(video.duration)
+    ? video.duration * 1000
+    : null;
+  const endMs = clampLoopEndMs(request.endMs, durationMs);
+  if (endMs <= request.startMs) {
+    // Clamping can collapse a riff whose start is at/after the media end.
+    return { ok: false, error: 'invalid-riff' };
+  }
+
   let state: LoopState;
   try {
     state = createLoopState({
       startMs: request.startMs,
-      endMs: request.endMs,
+      endMs,
       rate: request.rate,
       repeats: request.repeats,
       gapMs: request.gapMs,
@@ -479,6 +356,7 @@ function startLoop(
     };
   }
 
+  cancelAdResume();
   cancelLoop();
   loopState = state;
   applyRate(video, state.config.rate);
@@ -500,7 +378,7 @@ function tick(timestamp: number): void {
     return;
   }
   if (isAdShowing()) {
-    stopLoop('ad');
+    suspendLoopForAd();
     return;
   }
 
@@ -668,10 +546,14 @@ function handlePlayFailure(error: unknown, generation: number): void {
 }
 
 function stopFromMessage(): void {
+  // A user STOP during an ad also cancels the automatic resume.
+  cancelAdResume();
   const state = loopState;
   if (!state || state.phase === 'idle' || state.phase === 'done') {
     cancelLoop();
-    findVideo()?.pause();
+    if (!isAdShowing()) {
+      findVideo()?.pause();
+    }
     return;
   }
 
@@ -685,7 +567,10 @@ function stopFromMessage(): void {
   });
 }
 
-function stopLoop(reason: LoopStopReason): void {
+function stopLoop(
+  reason: LoopStopReason,
+  options: { pauseVideo?: boolean } = {},
+): void {
   const state = loopState;
   if (!state) {
     return;
@@ -698,9 +583,11 @@ function stopLoop(reason: LoopStopReason): void {
 
   const result = loopStop(state, reason);
   loopState = result.state;
-  for (const action of result.actions) {
-    if (action.type === 'pause') {
-      findVideo()?.pause();
+  if (options.pauseVideo !== false) {
+    for (const action of result.actions) {
+      if (action.type === 'pause') {
+        findVideo()?.pause();
+      }
     }
   }
 
@@ -765,6 +652,12 @@ function setRate(rate: unknown): CommandResponse {
     } catch {
       return { ok: false, error: 'invalid-rate' };
     }
+  } else if (pendingAdResume) {
+    // Ad pause has no loopState; the resumed loop must use the new rate.
+    pendingAdResume = {
+      ...pendingAdResume,
+      config: { ...pendingAdResume.config, rate },
+    };
   }
 
   applyRate(findVideo(), rate);
@@ -790,8 +683,12 @@ function handleRateChange(event: Event): void {
   if (!state || state.phase === 'idle' || state.phase === 'done') {
     return;
   }
-  if (event.target instanceof HTMLVideoElement) {
-    applyRate(event.target, state.config.rate);
+
+  // `ratechange` bubbles from previews/mini-player videos too; only undo a
+  // rate change on the video this loop actually drives.
+  const video = findVideo();
+  if (video && event.target === video) {
+    applyRate(video, state.config.rate);
   }
 }
 
@@ -803,6 +700,7 @@ function handleVisibilityChange(): void {
   if (!document.hidden) {
     return;
   }
+  cancelAdResume();
   const state = loopState;
   if (!state || state.phase === 'idle' || state.phase === 'done') {
     return;
@@ -810,6 +708,113 @@ function handleVisibilityChange(): void {
 
   findVideo()?.pause();
   stopLoop('hidden');
+}
+
+/**
+ * The media ran out before the loop threshold could fire (e.g. a riff end
+ * clamped to the duration). Stop instead of spinning past the end.
+ */
+function handleEnded(event: Event): void {
+  const state = loopState;
+  if (!state || state.phase === 'idle' || state.phase === 'done') {
+    return;
+  }
+
+  const video = findVideo();
+  if (!video || event.target !== video) {
+    return;
+  }
+
+  stopLoop('ended');
+}
+
+/**
+ * Ad interruption (design spec §7.3, §12.2): pause the loop, remember its
+ * config, and resume from the riff start once `ad-showing` /
+ * `ad-interrupting` clears. The observer exists only while a resume is pending.
+ */
+function suspendLoopForAd(): void {
+  const state = loopState;
+  if (!state || state.phase === 'idle' || state.phase === 'done') {
+    cancelLoop();
+    return;
+  }
+
+  const resume: PendingAdResume = {
+    config: state.config,
+    videoId: readCurrentVideoId(),
+  };
+  // Never pause the ad's own <video>: a paused ad never finishes, so the
+  // ad-showing class would never clear and the resume would never fire.
+  stopLoop('ad', { pauseVideo: false });
+  armAdResume(resume);
+}
+
+function armAdResume(resume: PendingAdResume): void {
+  cancelAdResume();
+  pendingAdResume = resume;
+
+  const player = document.querySelector(PLAYER_SELECTOR);
+  if (!player) {
+    pendingAdResume = null;
+    return;
+  }
+
+  adObserver = new MutationObserver(() => {
+    if (!isAdShowing()) {
+      resumeAfterAd();
+    }
+  });
+  adObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
+
+  // The ad can end between the stop decision and attaching the observer.
+  if (!isAdShowing()) {
+    resumeAfterAd();
+  }
+}
+
+function resumeAfterAd(): void {
+  const resume = pendingAdResume;
+  if (!resume) {
+    return;
+  }
+
+  disconnectAdObserver();
+  pendingAdResume = null;
+
+  if (loopState || document.hidden) {
+    return;
+  }
+  if (readCurrentVideoId() !== resume.videoId) {
+    return;
+  }
+
+  const video = findVideo();
+  if (!video || isLiveVideo(video)) {
+    return;
+  }
+
+  try {
+    loopState = createLoopState(resume.config);
+  } catch {
+    return;
+  }
+
+  lastFrameAtMs = 0;
+  applyRate(video, loopState.config.rate);
+  rafId = window.requestAnimationFrame(tick);
+}
+
+function cancelAdResume(): void {
+  disconnectAdObserver();
+  pendingAdResume = null;
+}
+
+function disconnectAdObserver(): void {
+  if (adObserver) {
+    adObserver.disconnect();
+    adObserver = null;
+  }
 }
 
 function handleNavigate(): void {
@@ -823,6 +828,7 @@ function checkVideoIdentity(): void {
     return;
   }
   lastKnownVideoId = current;
+  cancelAdResume();
 
   const state = loopState;
   if (state && state.phase !== 'idle' && state.phase !== 'done') {
@@ -854,20 +860,4 @@ function postLoopEvent(event: LoopEvent): void {
   } catch {
     // Events are best-effort; never break playback because of messaging.
   }
-}
-
-function readString(value: unknown): string {
-  return typeof value === 'string' ? value : '';
-}
-
-function readFiniteNumber(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
-
-function stripYouTubeTitle(title: string): string {
-  return title.replace(/\s*-\s*YouTube\s*$/i, '').trim();
 }

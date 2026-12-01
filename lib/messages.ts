@@ -30,6 +30,8 @@ export type TranscriptResult =
       durationMs: number;
       thumbnailUrl: string;
       track: TranscriptTrackKind;
+      /** BCP-47 language of the chosen track, e.g. `en`, `en-US`. */
+      lang: string;
       format: TranscriptFormat;
       segments: Segment[];
       parserVersion: number;
@@ -39,10 +41,10 @@ export type TranscriptResult =
       reason: TranscriptFailureReason;
     };
 
-/** Live player state read straight from `#movie_player video`. */
+/** Live player state read straight from `#movie_player video` (design spec §5). */
 export type VideoState = {
-  /** Filled in by the background router; the content script omits it. */
-  tabId?: number;
+  /** Filled in by the background router; only it knows the sender's tab id. */
+  tabId: number;
   videoId: string | null;
   currentTime: number;
   duration: number;
@@ -51,6 +53,12 @@ export type VideoState = {
   isLive: boolean;
   isAd: boolean;
 };
+
+/**
+ * What the content script can answer: it never knows its own tab id, so the
+ * router adds `tabId` on the way back (design spec §5).
+ */
+export type ContentVideoState = Omit<VideoState, 'tabId'>;
 
 /** Side panel / background → content script commands (design spec §5). */
 export type Msg =

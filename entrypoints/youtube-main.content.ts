@@ -11,34 +11,15 @@
  */
 
 import {
+  createPlayerDataReply,
+  readPlayerDataRequest,
+  type PlayerData,
+  type PlayerPlayabilityStatus,
+} from '../lib/player-relay';
+import {
   normalizeRuntimeCaptionTracks,
   parseYouTubeUrl,
-  type CaptionTrack,
 } from '../lib/youtube';
-
-const REQUEST_SOURCE = 'riff-content';
-const RESPONSE_SOURCE = 'riff-main';
-const REQUEST_TYPE = 'GET_PLAYER_DATA';
-const RESPONSE_TYPE = 'PLAYER_DATA';
-
-type PlayerMetadata = {
-  title: string;
-  channel: string;
-  durationMs: number;
-  thumbnailUrl: string;
-};
-
-type PlayabilityStatus = {
-  status?: string;
-  reason?: string;
-};
-
-type PlayerData = {
-  videoId: string | null;
-  metadata: PlayerMetadata;
-  tracks: CaptionTrack[];
-  playabilityStatus: PlayabilityStatus | null;
-};
 
 type CaptionTrackList = {
   captionTracks?: unknown[];
@@ -69,7 +50,7 @@ type InitialPlayerResponse = {
   captions?: {
     playerCaptionsTracklistRenderer?: CaptionTrackList;
   };
-  playabilityStatus?: PlayabilityStatus;
+  playabilityStatus?: PlayerPlayabilityStatus;
 };
 
 declare global {
@@ -92,43 +73,16 @@ function handleMessage(event: MessageEvent): void {
     return;
   }
 
-  const request = readRequest(event.data);
+  const request = readPlayerDataRequest(event.data);
   if (!request) {
     return;
   }
 
-  const reply: Record<string, unknown> = {
-    source: RESPONSE_SOURCE,
-    type: RESPONSE_TYPE,
-    ...readPlayerData(),
-  };
-  if (request.requestId) {
-    reply.requestId = request.requestId;
-  }
-
   // Only the YouTube origin receives the player data (caption tokens).
-  window.postMessage(reply, window.location.origin);
-}
-
-function readRequest(
-  value: unknown,
-): { requestId: string | null } | null {
-  if (!value || typeof value !== 'object') {
-    return null;
-  }
-
-  const data = value as {
-    source?: unknown;
-    type?: unknown;
-    requestId?: unknown;
-  };
-  if (data.source !== REQUEST_SOURCE || data.type !== REQUEST_TYPE) {
-    return null;
-  }
-
-  return {
-    requestId: typeof data.requestId === 'string' ? data.requestId : null,
-  };
+  window.postMessage(
+    createPlayerDataReply(readPlayerData(), request.requestId),
+    window.location.origin,
+  );
 }
 
 function readPlayerData(): PlayerData {
