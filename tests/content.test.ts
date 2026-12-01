@@ -21,6 +21,7 @@ import {
 
 const PLAYER_DATA: PlayerData = {
   videoId: 'dQw4w9WgXcQ',
+  isLive: false,
   metadata: {
     title: 'A talk',
     channel: 'A channel',
@@ -86,6 +87,22 @@ describe('player relay replies', () => {
 
     expect(reply).not.toHaveProperty('requestId');
     expect(readPlayerDataReply(reply)).toEqual(PLAYER_DATA);
+  });
+
+  it('relays live state, including finite-DVR streams', () => {
+    const reply = createPlayerDataReply({ ...PLAYER_DATA, isLive: true }, 'riff-1');
+
+    expect(readPlayerDataReply(reply)).toMatchObject({ isLive: true });
+  });
+
+  it('treats a missing or malformed isLive flag as not live', () => {
+    const reply = createPlayerDataReply(PLAYER_DATA, 'riff-1');
+
+    expect(readPlayerDataReply({ ...reply, isLive: 'yes' })).toMatchObject({
+      isLive: false,
+    });
+    const { isLive: _isLive, ...withoutFlag } = reply;
+    expect(readPlayerDataReply(withoutFlag)).toMatchObject({ isLive: false });
   });
 
   it('rejects a reply with the wrong source or type', () => {

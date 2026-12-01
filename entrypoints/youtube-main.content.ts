@@ -32,6 +32,7 @@ type MoviePlayer = HTMLElement & {
         video_id?: string;
         title?: string;
         author?: string;
+        isLive?: boolean;
       }
     | null
     | undefined;
@@ -43,6 +44,7 @@ type InitialPlayerResponse = {
     title?: string;
     author?: string;
     lengthSeconds?: string | number;
+    isLive?: boolean;
     thumbnail?: {
       thumbnails?: Array<{ url?: string; width?: number }>;
     };
@@ -114,6 +116,9 @@ function readPlayerData(): PlayerData {
 
   return {
     videoId,
+    isLive: initialMatches
+      ? videoData?.isLive === true || details?.isLive === true
+      : videoData?.isLive === true,
     metadata: {
       title:
         firstString(
@@ -166,7 +171,12 @@ function readAudioTrack(
 
 function readVideoData(
   player: MoviePlayer | null,
-): { video_id?: string; title?: string; author?: string } | null {
+): {
+  video_id?: string;
+  title?: string;
+  author?: string;
+  isLive?: boolean;
+} | null {
   if (!player?.getVideoData) {
     return null;
   }

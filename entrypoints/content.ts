@@ -74,6 +74,7 @@ let adObserver: MutationObserver | null = null;
 let announcedPhase: LoopState['phase'] | null = null;
 let announcedRepeatIndex = 0;
 let lastKnownVideoId: string | null = null;
+let playerLiveCache: { videoId: string | null; isLive: boolean } | null = null;
 let requestCounter = 0;
 const pendingMainRequests = new Map<
   string,
@@ -114,8 +115,8 @@ function handleRuntimeMessage(
 
   switch (msg.type) {
     case 'GET_VIDEO_STATE':
-      sendResponse(readVideoState());
-      return undefined;
+      void readVideoState().then(sendResponse);
+      return true;
 
     case 'FETCH_TRANSCRIPT': {
       const videoId =
@@ -201,6 +202,10 @@ function handleMainMessage(event: MessageEvent): void {
     return;
   }
 
+  playerLiveCache = {
+    videoId: playerData.videoId,
+    isLive: playerData.isLive,
+  };
   pendingMainRequests.delete(data.requestId);
   window.clearTimeout(pending.timeoutId);
   pending.resolve(playerData);
@@ -235,8 +240,10 @@ function requestPlayerData(
 // Video state
 // ---------------------------------------------------------------------------
 
-function readVideoState(): ContentVideoState {
+async function readVideoState(): Promise<ContentVideoState> {
   const video = findVideo();
+  const liveByDuration = isLiveVideo(video);
+  const isLive = liveByDuration || (video ? await readPlayerIsLive() : false);
 
   return {
     videoId: readCurrentVideoId(),
@@ -245,9 +252,28 @@ function readVideoState(): ContentVideoState {
     duration: video && Number.isFinite(video.duration) ? video.duration : 0,
     paused: video ? video.paused : true,
     hasVideo: Boolean(video),
-    isLive: isLiveVideo(video),
+    isLive,
     isAd: isAdShowing(),
   };
+}
+
+/**
+ * Live streams with a DVR window report a finite duration, so the media
+ * element alone is not enough. `getVideoData().isLive` covers those; cache the
+ * relay reply per video so the 1s poll does not ask MAIN every second.
+ */
+async function readPlayerIsLive(): Promise<boolean> {
+  const videoId = readCurrentVideoId();
+  if (playerLiveCache && playerLiveCache.videoId === videoId) {
+    return playerLiveCache.isLive;
+  }
+
+  const data = await requestPlayerData();
+  if (data && data.videoId === videoId) {
+    playerLiveCache = { videoId, isLive: data.isLive };
+    return data.isLive;
+  }
+  return false;
 }
 
 /**
@@ -299,8 +325,16 @@ function readCurrentVideoId(): string | null {
 }
 
 function isLiveVideo(video: HTMLVideoElement | null): boolean {
-  // `NaN` means metadata has not loaded yet; only live streams report Infinity.
-  return video ? isLiveDuration(video.duration) : false;
+  if (!video) {
+    return false;
+  }
+  // `NaN` means metadata has not loaded yet; Infinity is the classic live
+  // signal, and `getVideoData().isLive` catches finite-DVR live streams.
+  return (
+    isLiveDuration(video.duration) ||
+    (playerLiveCache?.videoId === readCurrentVideoId() &&
+      playerLiveCache.isLive)
+  );
 }
 
 function isAdShowing(): boolean {
@@ -828,6 +862,7 @@ function checkVideoIdentity(): void {
     return;
   }
   lastKnownVideoId = current;
+  playerLiveCache = null;
   cancelAdResume();
 
   const state = loopState;

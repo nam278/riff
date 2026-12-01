@@ -30,6 +30,8 @@ export type PlayerPlayabilityStatus = {
 /** Normalized player payload relayed by the MAIN-world script. */
 export type PlayerData = {
   videoId: string | null;
+  /** Live state from `#movie_player.getVideoData().isLive` (finite DVR too). */
+  isLive: boolean;
   metadata: PlayerMetadata;
   tracks: CaptionTrack[];
   playabilityStatus: PlayerPlayabilityStatus | null;
@@ -122,6 +124,7 @@ export function readPlayerDataReply(value: unknown): PlayerData | null {
 
   return {
     videoId: typeof data.videoId === 'string' ? data.videoId : null,
+    isLive: data.isLive === true,
     metadata: {
       title: readString(rawMetadata.title),
       channel: readString(rawMetadata.channel),
