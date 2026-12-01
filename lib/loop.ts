@@ -60,7 +60,8 @@ export type LoopStopReason =
   | 'ended'
   | 'video-changed'
   | 'hidden'
-  | 'ad';
+  | 'ad'
+  | 'autoplay-blocked';
 
 export type LoopState = {
   phase: LoopPhase;

@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   PARSER_VERSION,
+  buildCaptionFetchUrl,
   buildCaptionUrl,
   classifyAvailability,
   decodeHtmlEntities,
   getTrackName,
+  hasCaptionPot,
   mergeCuesIntoSegments,
+  normalizeRuntimeCaptionTracks,
   parseJson3,
   parseSrv3,
   parseTranscriptBody,
@@ -179,6 +182,116 @@ describe('buildCaptionUrl', () => {
     );
     expect(buildCaptionUrl('')).toBeNull();
     expect(buildCaptionUrl('://bad')).toBeNull();
+  });
+});
+
+describe('normalizeRuntimeCaptionTracks', () => {
+  it('maps the runtime url field onto baseUrl and keeps track metadata', () => {
+    const tracks = normalizeRuntimeCaptionTracks([
+      {
+        url: 'https://www.youtube.com/api/timedtext?v=1&lang=en&pot=abc',
+        baseUrl: '',
+        languageCode: 'en',
+        vssId: '.en',
+        name: { simpleText: 'English' },
+        isTranslatable: true,
+      },
+    ]);
+
+    expect(tracks).toEqual([
+      {
+        baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=en&pot=abc',
+        languageCode: 'en',
+        vssId: '.en',
+        name: { simpleText: 'English' },
+        isTranslatable: true,
+      },
+    ]);
+    expect('url' in tracks[0]!).toBe(false);
+  });
+
+  it('keeps legacy baseUrl tracks and normalizes name.runs', () => {
+    expect(
+      normalizeRuntimeCaptionTracks([
+        {
+          baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=en',
+          languageCode: 'en',
+          kind: 'asr',
+          name: { runs: [{ text: 'English (auto-generated)' }, {}] },
+        },
+      ]),
+    ).toEqual([
+      {
+        baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=en',
+        languageCode: 'en',
+        kind: 'asr',
+        name: { runs: [{ text: 'English (auto-generated)' }] },
+      },
+    ]);
+  });
+
+  it('drops unusable entries instead of throwing', () => {
+    expect(normalizeRuntimeCaptionTracks(null)).toEqual([]);
+    expect(normalizeRuntimeCaptionTracks(undefined)).toEqual([]);
+    expect(
+      normalizeRuntimeCaptionTracks([
+        null,
+        'not a track',
+        {},
+        { url: 'https://www.youtube.com/api/timedtext?x=1' },
+        { url: 'https://www.youtube.com/api/timedtext?x=1', languageCode: '' },
+        42,
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe('hasCaptionPot', () => {
+  it('treats a non-empty, non-zero pot as usable', () => {
+    expect(
+      hasCaptionPot('https://www.youtube.com/api/timedtext?v=1&pot=abc123'),
+    ).toBe(true);
+  });
+
+  it('rejects missing, empty, zero, and unusable urls', () => {
+    expect(hasCaptionPot('https://www.youtube.com/api/timedtext?v=1')).toBe(
+      false,
+    );
+    expect(
+      hasCaptionPot('https://www.youtube.com/api/timedtext?v=1&pot='),
+    ).toBe(false);
+    expect(
+      hasCaptionPot('https://www.youtube.com/api/timedtext?v=1&pot=0'),
+    ).toBe(false);
+    expect(hasCaptionPot('')).toBe(false);
+    expect(hasCaptionPot('://bad')).toBe(false);
+  });
+
+  it('resolves escaped and relative runtime urls before reading pot', () => {
+    expect(
+      hasCaptionPot('/api/timedtext?v=1&amp;pot=abc'),
+    ).toBe(true);
+  });
+});
+
+describe('buildCaptionFetchUrl', () => {
+  it('keeps pot/potc, forces srv3, and adds the required c=WEB', () => {
+    const built = buildCaptionFetchUrl(
+      'https://www.youtube.com/api/timedtext?v=1&pot=abc&potc=1&fmt=json3',
+    );
+    expect(built).not.toBeNull();
+
+    const url = new URL(built!);
+    expect(url.searchParams.get('fmt')).toBe('srv3');
+    expect(url.searchParams.get('c')).toBe('WEB');
+    expect(url.searchParams.get('pot')).toBe('abc');
+    expect(url.searchParams.get('potc')).toBe('1');
+    expect(url.searchParams.getAll('c')).toEqual(['WEB']);
+  });
+
+  it('returns null for unusable input', () => {
+    expect(buildCaptionFetchUrl('')).toBeNull();
+    expect(buildCaptionFetchUrl('://bad')).toBeNull();
   });
 });
 

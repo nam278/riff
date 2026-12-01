@@ -215,6 +215,128 @@ export function buildCaptionUrl(baseUrl: string, format: CaptionFormat = 'srv3')
   return url.toString();
 }
 
+/**
+ * Runtime caption URL for a same-origin fetch. The spike (2026-12-01) showed
+ * that runtime player URLs carry `pot`/`potc`, and YouTube returns HTTP 200
+ * with a zero-byte body unless `c=WEB` is present. `fmt` is forced with
+ * `URLSearchParams.set`, never appended.
+ */
+export function buildCaptionFetchUrl(
+  baseUrl: string,
+  format: CaptionFormat = 'srv3',
+): string | null {
+  const built = buildCaptionUrl(baseUrl, format);
+  if (!built) {
+    return null;
+  }
+
+  const url = new URL(built);
+  url.searchParams.set('c', 'WEB');
+  return url.toString();
+}
+
+/**
+ * A runtime track is only fetchable once it carries a real PoToken. The spike
+ * saw URLs without `pot`, with an empty `pot`, and with `pot=0`; all returned
+ * unusable bodies, so the Android fallback (#6) owns those cases.
+ */
+export function hasCaptionPot(baseUrl: string): boolean {
+  const built = buildCaptionUrl(baseUrl, 'srv3');
+  if (!built) {
+    return false;
+  }
+
+  const pot = new URL(built).searchParams.get('pot');
+  return pot !== null && pot !== '' && pot !== '0';
+}
+
+/**
+ * Normalize `#movie_player.getAudioTrack().captionTracks` into the pure
+ * `CaptionTrack` shape. Runtime tracks expose the fetch URL as `url` (not
+ * `baseUrl`) per the 2026-12-01 spike; the page-response shape uses `baseUrl`.
+ * Entries without a URL or language are dropped rather than throwing.
+ */
+export function normalizeRuntimeCaptionTracks(
+  tracks: readonly unknown[] | null | undefined,
+): CaptionTrack[] {
+  if (!Array.isArray(tracks)) {
+    return [];
+  }
+
+  const normalized: CaptionTrack[] = [];
+  for (const entry of tracks) {
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+
+    const raw = entry as Record<string, unknown>;
+    const baseUrl = readTrackUrl(raw);
+    const languageCode =
+      typeof raw.languageCode === 'string' ? raw.languageCode.trim() : '';
+    if (!baseUrl || !languageCode) {
+      continue;
+    }
+
+    const track: CaptionTrack = { baseUrl, languageCode };
+    if (typeof raw.kind === 'string' && raw.kind) {
+      track.kind = raw.kind;
+    }
+    if (typeof raw.vssId === 'string' && raw.vssId) {
+      track.vssId = raw.vssId;
+    }
+    const name = normalizeTrackName(raw.name);
+    if (name) {
+      track.name = name;
+    }
+    if (typeof raw.isTranslatable === 'boolean') {
+      track.isTranslatable = raw.isTranslatable;
+    }
+    normalized.push(track);
+  }
+
+  return normalized;
+}
+
+function readTrackUrl(raw: Record<string, unknown>): string {
+  for (const field of ['url', 'baseUrl'] as const) {
+    const value = raw[field];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return '';
+}
+
+function normalizeTrackName(value: unknown): CaptionTrack['name'] | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined;
+  }
+
+  const raw = value as { simpleText?: unknown; runs?: unknown };
+  const name: NonNullable<CaptionTrack['name']> = {};
+
+  if (typeof raw.simpleText === 'string' && raw.simpleText) {
+    name.simpleText = raw.simpleText;
+  }
+
+  if (Array.isArray(raw.runs)) {
+    const runs = raw.runs.flatMap((run) =>
+      run &&
+      typeof run === 'object' &&
+      typeof (run as { text?: unknown }).text === 'string'
+        ? [{ text: (run as { text: string }).text }]
+        : [],
+    );
+    if (runs.length > 0) {
+      name.runs = runs;
+    }
+  }
+
+  return name.simpleText !== undefined || name.runs !== undefined
+    ? name
+    : undefined;
+}
+
 const NAMED_ENTITIES: Record<string, string> = {
   amp: '&',
   lt: '<',

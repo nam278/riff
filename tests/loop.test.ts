@@ -227,6 +227,15 @@ describe('loopTick', () => {
     expect(stopped.actions).toEqual([{ type: 'pause' }]);
   });
 
+  it('reports an autoplay-blocked stop reason', () => {
+    const state = arm(CONFIG).state;
+
+    const stopped = loopStop(state, 'autoplay-blocked');
+    expect(stopped.state.phase).toBe('idle');
+    expect(stopped.state.stopReason).toBe('autoplay-blocked');
+    expect(stopped.actions).toEqual([{ type: 'pause' }]);
+  });
+
   it('changes rate mid-loop without moving the riff end', () => {
     const state = arm(CONFIG).state;
     const faster = loopSetRate(state, 1.5);
