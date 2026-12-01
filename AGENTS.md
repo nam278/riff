@@ -1,0 +1,128 @@
+# Riff — Chrome extension for shadowing real speech
+
+> One repo. WXT Manifest V3 extension. No server, no account, no API key, no running cost.
+
+## Project
+
+Riff turns any YouTube video with English captions into a drill: caption → sentence segments → loop one riff (5–15s) → record yourself → compare with the original.
+
+| Layer | Stack | Role |
+|---|---|---|
+| Extension shell | WXT 0.21 · Manifest V3 · TypeScript | Side panel, content script, background service worker, manifest generation |
+| UI | React 18 · Tailwind CSS v4 · shadcn/ui (copy-in) | Side panel only, single column, ~400px |
+| Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop state machine, storage types |
+| Storage | `chrome.storage.local` | Videos, segments, loop marks, attempt stats. No cloud. |
+
+**Design truth:** `docs/superpowers/specs/2026-12-01-riff-design.md` — approved and frozen. Do not re-brainstorm or edit it. New decisions go into a new issue/spec or an ADR.
+
+**Status:** spec approved; infrastructure + spike only. Product code starts in `lib/`.
+
+## Workflow — MANDATORY
+
+**Matt Pocock's skills (`mattpocock/skills`) are this repo's workflow.** Superpowers is not used here.
+
+- **Issues, specs and tickets live in GitHub Issues of `nam278/riff`**; code, branches and PRs stay in the same repo. `gh` infers the repo inside the checkout, but pass `--repo nam278/riff` to any command that may run outside it.
+- **Start from the tracker** when the task has an issue: read it before touching code.
+- **New, large work:** settle intent (`/grill-me` or `/grill-with-docs`; product truth → `maintain-product-truth-skill` when available), then `/to-spec` (issue) → `/to-tickets` → spec run. **One ticket:** `/implement`. **Small, clear work without an issue:** do it directly; the controller's brief stands in for the ticket. The review table below says what each of these gets.
+- **Gates:** the **ticket gate** is non-mutating typecheck + the focused tests for the touched area; the **full lane** is typecheck + all tests + production build. Commands below. Run a gate after the ticket, not after every edit.
+- **Spec run (adapts `/implement-spec`):** one branch in the checkout, tickets run one at a time along the frontier (parallel only when tickets touch disjoint files and the user asks). Each ticket: `/tdd` → ticket gate → local commit → ticket review. After the last ticket: full lane → final review when the branch got 2+ tickets → one fix dispatch for all findings → full lane again.
+- **Review = `/code-review` with the `task-reviewer` seat.** The controller's range and spec replace the skill's steps 1–2; step 3 (standards sources + smell baseline) stays; step 4 dispatches the `task-reviewer` role instead of generic sub-agents; step 5 keeps the axes side by side, never reranked. The user may ask for two seats anywhere.
+
+  | Work | Gate before the review | Review: seats · range · spec |
+  |---|---|---|
+  | Strings/docs/config only | ticket gate | none |
+  | Small work that changes logic/contract/schema | ticket gate | ONE seat · `BASE..HEAD` · the brief |
+  | Lone `/implement` ticket | full lane | ONE seat · `BASE..HEAD` · the ticket |
+  | Each ticket of a spec run | ticket gate | ONE seat covering both axes · `BASE..HEAD` · the ticket |
+  | End of a branch with 2+ tickets | full lane | TWO seats in parallel, `Spec only` and `Standards only` (smell baseline pasted) · `MERGE_BASE..HEAD` · the parent spec, limited to this branch's tickets |
+  | End of a one-ticket branch | full lane | none: its ticket review already saw the same diff |
+
+- **Fixes and re-review:** Critical/Important findings → one fix → rerun the gate that came before that review. Per-ticket fixes get no re-review when a final review follows: they fall inside its range. Any other fix — after a final review, after a one-ticket branch's full lane, on a lone `/implement` ticket, on small work — gets a **scoped re-review** (one seat, range `REVIEWED_TIP..HEAD` from the reviewed tip, plus the earlier findings) only when it fixes a Critical finding, changes logic/contract/schema rather than strings/tests/docs, or is large (about 50+ lines, or files the review did not see); otherwise the gate is enough. The user can always ask for one.
+- **Remote gate:** commits stay local on the working branch; never push, open a PR, or merge without explicit user approval.
+- **Commit style:** conventional commits (`feat:`, `fix:`, `test:`, `chore:`, `docs:`), small and coherent per ticket.
+
+## Agent roster
+
+The implementation roster is used when the parent session delegates work to a named role; the parent session may also implement inline itself. The reviewer contract applies to every review.
+
+| Role | Agent (OpenCode · Claude Code) | Notes |
+|---|---|---|
+| Implement Riff | `riff-dev` | WXT/MV3/React/TS. Fresh context, ticket-first, TDD, runs the named gate, writes a report |
+| Task review (spec compliance + code quality, 1 seat) | `task-reviewer` | **No edit/write, no delegation**; read-only review over the named range; report in the reply |
+
+Rules:
+- **Named-agent dispatch:** use `riff-dev` for implementation and `task-reviewer` for every review. Do not substitute generic workers or general-purpose reviewers.
+- **Model/thinking inheritance:** dev and reviewer inherit the parent session's model and thinking unless the agent definition or the user explicitly overrides. Do not silently pick a cheaper or stronger model.
+- **Context = fresh everywhere**, so a dispatch is self-contained and points at context (ticket/spec, branch, commits) instead of retyping it.
+- **Implementer dispatch contract:** the ticket number (`gh issue view <N> --repo nam278/riff`) or the approved brief, the branch, the recorded `BASE` commit, which gate to run, and the report path. Missing fields → `NEEDS_CONTEXT`.
+- **Reviewer dispatch contract:** the ticket or spec, the diff range (`BASE..HEAD`; `MERGE_BASE..HEAD` with `MERGE_BASE = git merge-base main HEAD` for the end of a branch; `REVIEWED_TIP..HEAD` plus earlier findings for a scoped re-review), the controller's gate evidence, the reviewer `cwd`, and from `/code-review` the standards sources plus the smell baseline. Review Focus lines are optional. The implementer's self-review never counts.
+- **Bounds:** implementer ~30 minutes, ticket review ~15, each end-of-branch seat ~30, enforced with controls the harness exposes (never invented `timeoutMs`/`toolBudget` fields). A slow child is a workflow incident, not evidence against the code.
+
+## Architecture
+
+```
+[Side panel: React]  ──GET_VIDEO_STATE / PLAY_SEGMENT / STOP──▶  [Background: SW]
+        │                                                             │
+        │  FETCH_TRANSCRIPT(videoId)                                  │ chrome.scripting message
+        ▼                                                             ▼
+[Background: fetch youtubei/v1/player + caption baseUrl]       [Content script: <video>]
+                                                                      │
+                                                               requestAnimationFrame loop
+```
+
+- **Content script** (`entrypoints/content.ts`): finds `document.querySelector('video')`, reads `currentTime`, obeys play/pause/seek/rate, reports SPA video changes. No UI, no drill logic.
+- **Background** (`entrypoints/background.ts`): message router + InnerTube fetch (host permissions bypass CORS). Holds no durable state — MV3 kills the worker at any time.
+- **Side panel** (`entrypoints/sidepanel/`): all UI, recording, loop orchestration, `chrome.storage.local`. Never touches the page's `document`.
+
+### Hard rules
+
+1. **`lib/` never imports `chrome.*`** except `lib/storage.ts`. Pure TS, Vitest without Chrome. Playback portability depends on this.
+2. **Depend only on `document.querySelector('video')` and `#movie_player`** on YouTube. Never bind to class names.
+3. **Loop with `requestAnimationFrame`**, pause at `currentTime >= end - 0.03`, then seek to `start`. Never use `playerVars.end` or `timeupdate`.
+4. **No long-lived state in the service worker.** State lives in `chrome.storage.local` and the side panel.
+5. **Transcript is best-effort.** `no-captions` / `fetch-failed` still allows drilling via manual A/B marks. This fallback is mandatory.
+6. **Default drill mode `repeat-after` pauses the video before recording.** Never capture speaker bleed.
+7. **Side panel is one column, ~400px.** Design mobile-first; no desktop dashboard layout.
+8. **No pronunciation scoring, no cloud, no account, no API key in v1.**
+
+### File layout
+
+```
+riff/
+├── wxt.config.ts
+├── entrypoints/
+│   ├── background.ts
+│   ├── content.ts
+│   └── sidepanel/{index.html,main.tsx,App.tsx,style.css}
+├── lib/{messages,youtube,loop,storage,format}.ts
+├── components/{VideoHeader,SegmentList,LoopBar,Recorder,EmptyState}.tsx
+├── components/ui/                 # shadcn copy-ins
+└── tests/{youtube,loop}.test.ts
+```
+
+## Commands
+
+```bash
+npm install            # first time
+npm run dev            # WXT dev (Chrome, HMR)
+npm run compile        # tsc --noEmit — ticket-gate typecheck
+npm test               # Vitest, full lane
+npx vitest run tests/youtube.test.ts   # focused ticket-gate test
+npm run build          # production build → .output/chrome-mv3
+```
+
+Load `.output/chrome-mv3` via `chrome://extensions` → Developer mode → Load unpacked. Requires Chrome/Edge 114+ (side panel API).
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues of this repo (`nam278/riff`); code and PRs stay here too. See [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Five canonical labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See [`docs/agents/triage-labels.md`](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Single-context: the approved design spec is the domain truth; `GLOSSARY.md` and `docs/adr/` appear lazily when terms or decisions are settled. See [`docs/agents/domain.md`](docs/agents/domain.md).
