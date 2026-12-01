@@ -109,12 +109,13 @@ riff/
 │   ├── content.ts                 # video controller + loop + SPA/ads/visibility
 │   ├── content/transcript.ts      # runtime caption fetch + srv3 parse
 │   ├── youtube-main.content.ts    # MAIN world: player response + getAudioTrack
-│   ├── mic-permission/{index.html,main.tsx}
-│   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,rules.ts,guards.ts,progress.ts,messaging.ts,apply-theme.ts,ManualAbPanel.tsx,style.css,hooks/}
+│   ├── mic-permission/{index.html,main.tsx,page.css}
+│   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,rules.ts,guards.ts,progress.ts,messaging.ts,apply-theme.ts,ManualAbPanel.tsx,SavedVideosDialog.tsx,style.css,hooks/}
 ├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,cues,recorder,storage,theme,format,utils}.ts
 ├── components/{VideoHeader,SegmentList,LoopBar,DrillControls,TakeReview,Rating,Recorder,ThemeToggle,EmptyState}.tsx
 ├── components/ui/                 # shadcn copy-ins (Base UI, base-nova)
-└── tests/{youtube,loop,drill,cues,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,setup}.test.ts
+├── public/theme-init.js           # áp theme trước paint (CSP-safe)
+└── tests/{youtube,loop,drill,cues,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,setup}.test.ts + fixtures/youtube.ts
 ```
 
 ## Commands

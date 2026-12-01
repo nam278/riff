@@ -6,9 +6,7 @@
  * Vietnamese copy maps. Vitest covers both through `tests/sidepanel-store.test.ts`.
  */
 
-import type { DrillPhase, DrillRating, DrillTakeNumber } from '../../lib/drill';
-import type { CueKind } from '../../lib/cues';
-import { canStartTake2 } from '../../lib/drill';
+import type { DrillPhase } from '../../lib/drill';
 
 export { retryFocusHint } from '../../lib/cues';
 export { canStartTake2 } from '../../lib/drill';

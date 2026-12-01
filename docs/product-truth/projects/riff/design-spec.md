@@ -381,7 +381,8 @@ riff/
 │   ├── youtube-main.content.ts  # MAIN world: player response + getAudioTrack
 │   ├── mic-permission/          # extension page xin quyền micro
 │   │   ├── index.html
-│   │   └── main.tsx
+│   │   ├── main.tsx
+│   │   └── page.css
 │   └── sidepanel/
 │       ├── index.html
 │       ├── main.tsx
@@ -393,6 +394,7 @@ riff/
 │       ├── messaging.ts         # sendRouteMessage
 │       ├── apply-theme.ts       # áp .dark, mirror localStorage
 │       ├── ManualAbPanel.tsx    # đặt A/B + mark
+│       ├── SavedVideosDialog.tsx # danh sách + xoá video đã lưu
 │       ├── hooks/               # useRiffSession, useDrill, useRecorder, useAbaPlayback, useProgressPersistence, useThemePreference
 │       └── style.css
 ├── lib/
@@ -421,6 +423,7 @@ riff/
 │   ├── Recorder.tsx
 │   ├── ThemeToggle.tsx
 │   └── EmptyState.tsx
+├── public/theme-init.js         # áp theme trước paint (CSP-safe)
 ├── docs/
 └── tests/
     ├── youtube.test.ts
@@ -436,7 +439,8 @@ riff/
     ├── sidepanel-store.test.ts
     ├── sidepanel-theme.test.ts
     ├── sidepanel-messaging.test.ts
-    └── setup.test.ts
+    ├── setup.test.ts
+    └── fixtures/youtube.ts
 ```
 
 **Nguyên tắc:** `lib/` không được import `chrome.*` (trừ `storage.ts`). Nhờ vậy unit test chạy bằng Vitest thuần, và sau này port sang web/mobile chỉ cần thay lớp playback.
