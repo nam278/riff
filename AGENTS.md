@@ -110,11 +110,11 @@ riff/
 │   ├── content/transcript.ts      # runtime caption fetch + srv3 parse
 │   ├── youtube-main.content.ts    # MAIN world: player response + getAudioTrack
 │   ├── mic-permission/{index.html,main.tsx}
-│   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,style.css,hooks/}
-├── lib/{messages,background-router,player-relay,youtube,youtube-dom,loop,drill,cues,storage,format,utils}.ts
-├── components/{VideoHeader,SegmentList,LoopBar,DrillControls,TakeReview,Rating,Recorder,EmptyState}.tsx
+│   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,rules.ts,guards.ts,progress.ts,messaging.ts,apply-theme.ts,ManualAbPanel.tsx,style.css,hooks/}
+├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,cues,recorder,storage,theme,format,utils}.ts
+├── components/{VideoHeader,SegmentList,LoopBar,DrillControls,TakeReview,Rating,Recorder,ThemeToggle,EmptyState}.tsx
 ├── components/ui/                 # shadcn copy-ins (Base UI, base-nova)
-└── tests/{youtube,loop,drill,cues,storage,format}.test.ts
+└── tests/{youtube,loop,drill,cues,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,setup}.test.ts
 ```
 
 ## Commands

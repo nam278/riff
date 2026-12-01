@@ -9,7 +9,7 @@ document_type: reference
 
 **Ngày:** 2026-12-01
 **Phiên bản:** 1.1 — sau rà soát spec và kiểm chứng kỹ thuật
-**Trạng thái:** Đã duyệt (2026-12-01)
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02)
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
 > Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. V1 dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc. Nói đuổi (shadow đồng thời) để v1.1.
@@ -189,7 +189,7 @@ Không hardcode một client/version. Thứ tự:
 1. **Runtime player (tốt nhất, khi video đã play):** MAIN-world đọc `#movie_player.getAudioTrack()?.captionTracks`. Sau khi video play, track có `pot`. Fetch same-origin với `fmt=srv3`, `c=WEB`, giữ `pot`/`potc` nếu có. Thiếu `c=WEB` thì có `pot` vẫn có thể trả 0 byte.
 2. **ANDROID 20.x (khi video pause hoặc runtime fail):** gọi `POST /youtubei/v1/player` với client `ANDROID`, version còn sống (test hiện tại: `20.03.25`, `20.10.38`; **không** dùng `19.09.37` — trả HTTP 400). Đặt version trong một constant `lib/youtube.ts`, có test phát hiện 400 và track rỗng.
 3. **Page response:** `ytInitialPlayerResponse` chỉ dùng để lấy metadata + track list. URL trong response có thể có `exp=xpe` và trả 200 rỗng nếu thiếu `pot`; không dùng làm nguồn nội dung chính.
-4. **Transcript panel:** scrape `Show transcript` là fallback tuỳ chọn, chưa xác minh; cô lập trong `lib/youtube-dom.ts`, chấp nhận vỡ khi YouTube đổi.
+4. **Transcript panel:** scrape `Show transcript` là fallback tuỳ chọn, **chưa triển khai**; nếu làm thì cô lập trong `lib/youtube-dom.ts`, chấp nhận vỡ khi YouTube đổi.
 5. **Manual A/B:** luôn có; không coi là lỗi hiếm.
 
 ### 6.2. URL và format
@@ -386,18 +386,25 @@ riff/
 │       ├── main.tsx
 │       ├── App.tsx
 │       ├── store.ts             # zustand UI store (slices)
+│       ├── rules.ts             # thuần: range, drill, copy, guard
+│       ├── guards.ts            # phụ thuộc chrome: session, retry, video state
+│       ├── progress.ts          # đọc/ghi progress debounce
+│       ├── messaging.ts         # sendRouteMessage
 │       ├── apply-theme.ts       # áp .dark, mirror localStorage
-│       ├── hooks/               # useRiffSession, useProgressPersistence, useThemePreference
+│       ├── ManualAbPanel.tsx    # đặt A/B + mark
+│       ├── hooks/               # useRiffSession, useDrill, useRecorder, useAbaPlayback, useProgressPersistence, useThemePreference
 │       └── style.css
 ├── lib/
 │   ├── messages.ts              # contract
 │   ├── background-router.ts     # stateless command router (ports)
+│   ├── background-transcript.ts # ANDROID fallback + parse in background
 │   ├── player-relay.ts          # MAIN ↔ isolated relay protocol
 │   ├── youtube.ts               # URL, track, srv3/json3 parse, merge, errors
-│   ├── youtube-dom.ts           # fallback transcript panel (DOM; optional)
+│   ├── youtube-dom.ts           # video selection, visible layout, ad/live helpers
 │   ├── loop.ts                  # state machine + gap
 │   ├── drill.ts                 # drill state machine
 │   ├── cues.ts                  # cue nghe đuôi/trọng âm/nối
+│   ├── recorder.ts              # recorder/ABA state machines + pure policy
 │   ├── storage.ts               # wrapper chrome.storage.local
 │   ├── format.ts                # mm:ss, truncate
 │   ├── theme.ts                 # resolve/cycle Sáng-Tối-Hệ thống (pure)
@@ -419,8 +426,16 @@ riff/
     ├── loop.test.ts
     ├── drill.test.ts
     ├── cues.test.ts
+    ├── recorder.test.ts
     ├── storage.test.ts
-    └── format.test.ts
+    ├── format.test.ts
+    ├── content.test.ts
+    ├── background.test.ts
+    ├── background-router.test.ts
+    ├── sidepanel-store.test.ts
+    ├── sidepanel-theme.test.ts
+    ├── sidepanel-messaging.test.ts
+    └── setup.test.ts
 ```
 
 **Nguyên tắc:** `lib/` không được import `chrome.*` (trừ `storage.ts`). Nhờ vậy unit test chạy bằng Vitest thuần, và sau này port sang web/mobile chỉ cần thay lớp playback.
@@ -430,7 +445,7 @@ riff/
 - **WXT 0.21** — framework extension, sinh manifest, HMR, side panel, content script `world: 'MAIN'`.
 - **React 18 + TypeScript**
 - **Tailwind CSS v4** — CSS-first, `@theme`, plugin `@tailwindcss/vite`.
-- **shadcn/ui (Base UI, style `base-nova`)** — **mọi primitive UI copy từ shadcn**, không tự viết design system. Theme comic: giấy ấm, viền mực, hard offset shadow; font Bangers + Nunito local. Chế độ **Sáng / Tối / Hệ thống** áp class `.dark` lên `<html>`, lưu ở `settings.theme` (mặc định `system`), có mirror `localStorage` để không nháy theme khi mở panel.
+- **shadcn/ui (Base UI, style `base-nova`)** — **mọi primitive UI copy từ shadcn**, không tự viết design system. Theme comic: giấy ấm, viền mực, hard offset shadow; font Bangers + Nunito local. Chế độ **Sáng / Tối / Hệ thống** ([ADR-0001](../../../adr/0001-light-dark-system-theme.md)) áp class `.dark` lên `<html>`, lưu ở `settings.theme` (mặc định `system`), có mirror `localStorage` để không nháy theme khi mở panel.
 - **zustand** — state UI dùng chung cho side panel: video, transcript, drill, recorder, progress. Logic thuần vẫn ở `lib/*.ts`; store chỉ là glue, không chứa business rule.
 - **zod** — validate storage/message/transcript ở boundary; hỗ trợ `parserVersion` + migration. Không dùng để parse srv3.
 - **sonner** — toast lỗi mic/caption/ads/lưu; dùng component `sonner` của shadcn.
