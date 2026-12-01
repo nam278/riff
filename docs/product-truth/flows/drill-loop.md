@@ -93,7 +93,7 @@ Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nê
 
 Người dùng bấm “Nghe cặp” để chạy **A/B/A**: original → 0,4s → take → 0,4s → original. Hiện duration delta và một cue nghe (đuôi / trọng âm / nối).
 
-Sau take 2, người dùng chọn **Đạt** hoặc **Chưa**:
+Sau khi nghe A/B/A, người dùng chọn **Đạt** hoặc **Chưa**. Take 2 là tùy chọn: có thể chấm ngay sau take 1 đã review, hoặc ghi thêm take 2 rồi mới chấm.
 
 - `good` = chuyển câu; `again` = luyện lại; `new` = chưa đụng.
 - Progress bar tính theo số riff đã có ít nhất 1 take, không theo `good`.

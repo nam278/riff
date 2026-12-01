@@ -295,7 +295,7 @@ Chromium mặc định bật cả AEC/NS/AGC; set cả ba `false` khi so sánh g
 - `start(1000)`; mime `audio/webm;codecs=opus` (fallback `audio/webm`), `audioBitsPerSecond: 128000`.
 - Đợi `onstart` rồi mới countdown 3-2-1/beep; `MediaRecorder.start()` có thể trễ 0,5–1s.
 - Auto-stop: `min(15s, max(6s, segmentDuration + 2s))`; cho stop sớm.
-- Giữ **2 take** trong session; take 1 chẩn đoán, take 2 sau khi nghe A/B/A.
+- Giữ **2 take** trong session; take 1 chẩn đoán, take 2 sau khi nghe A/B/A. Take 2 là tùy chọn: người dùng có thể chấm Đạt/Chưa ngay sau take 1 đã review.
 - Đóng panel khi đang thu sẽ mất take; cảnh báo trước. Offscreen document là v2.
 - Không auto-play bản ghi; nút “Nghe cặp” chạy A/B/A: original → 0,4s → take → 0,4s → original.
 - Hiển thị duration delta (“bạn nói dài hơn 1,4s”); chỉ là tín hiệu, không phải điểm.
