@@ -16,3 +16,8 @@
   --text-lg: 18px;
   --text-xl: 20px;
 }
+
+/* Keep the 16px-equivalent minimal-skin radius instead of pinning comic 8px. */
+.riff-page-lookup[data-theme-style="minimal"] {
+  --radius: 10px;
+}
