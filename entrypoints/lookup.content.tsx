@@ -39,11 +39,14 @@ export default defineContentScript({
     let ui: ShadowRootContentScriptUi<Root> | null = null;
     let uiPromise: Promise<ShadowRootContentScriptUi<Root>> | null = null;
     let root: Root | null = null;
+    let shadowRoot: ShadowRoot | null = null;
     let mounted = false;
     let renderVersion = 0;
 
     const render = () => {
-      root?.render(<PageLookupOverlay settings={settings} />);
+      root?.render(
+        <PageLookupOverlay settings={settings} shadowRoot={shadowRoot} />,
+      );
     };
 
     const ensureUi = async () => {
@@ -56,7 +59,8 @@ export default defineContentScript({
           position: 'overlay',
           zIndex: 2_147_483_647,
           anchor: 'body',
-          onMount(container) {
+          onMount(container, shadow) {
+            shadowRoot = shadow;
             root = createRoot(container);
             render();
             return root;
@@ -67,6 +71,7 @@ export default defineContentScript({
             // after the learner opts out.
             mountedRoot?.unmount();
             root = null;
+            shadowRoot = null;
           },
         });
       }

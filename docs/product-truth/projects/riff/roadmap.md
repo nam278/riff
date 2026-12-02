@@ -74,7 +74,15 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Cache bản dịch AI theo video (`ai-translation:<videoId>`, TTL 30 ngày, 50 video/2.000 entry), nút xoá trong Cài đặt; xoá video xoá cache.
 - Privacy: chỉ text của riff rời máy khi chọn AI; key lưu local, không sync/log; OpenCode Go dành cho coding-agent traffic, có thể chạm rate limit.
 
-## 7. Nền tảng sau v1.6
+## 7. V1.7 — Tra từ nhập tay + lồng nhau
+
+- Panel có ô nhập cố định ngay dưới header để tra từ/cụm bất kỳ; submit fetch ngay, không cần selection, ẩn khi tắt lookup.
+- Card có ô nhập query tại chỗ; sửa + Enter thay query card đó, đóng card con, giữ card cha.
+- Bôi đen/click đúp trong definition/example mở card con; dùng lại trigger settings hiện có, không thêm setting.
+- Panel giữ card cha dưới card con (đè lên, lệch 12px/lớp); page cũng xếp chuỗi card, tối đa 3 card, quá 3 thì thay card trên cùng.
+- Stack chỉ trong session, tối đa 3; async generation chặn request cũ mở lại card đã đóng; không đổi API/cache/privacy/quyền.
+
+## 8. Nền tảng sau v1.6
 
 - **AI lookup:** tra từ/cụm theo ngữ cảnh bằng provider BYOK; vẫn giữ dictionary cho phiên âm/definition, AI thay phần nghĩa VI khi bật.
 - **Nói đuổi (shadow đồng thời):** run 20–60s, cần tai nghe, không thu hoặc thu có cảnh báo.

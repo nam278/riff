@@ -7,7 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { LookupCard } from '@/features/lookup/components/LookupCard';
+import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
 
 import type { PanelController } from '../use-panel-controller';
@@ -38,11 +38,12 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
 
   return (
     <>
-      <LookupCard
+      <LookupStack
+        cards={lookup.cards}
         onClose={lookup.close}
         onOpen={lookup.open}
         onRetry={lookup.retry}
-        state={lookup.state}
+        onSubmitQuery={lookup.replaceQuery}
       />
 
       <SettingsDialog

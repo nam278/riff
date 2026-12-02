@@ -1,5 +1,5 @@
 ---
-title: Riff Design Spec v1.6
+title: Riff Design Spec v1.7
 status: current
 last_updated: 2026-12-02
 document_type: reference
@@ -8,8 +8,8 @@ document_type: reference
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Phiên bản:** 1.6 — AI adapter dùng chung + nguồn dịch AI
-**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02)
+**Phiên bản:** 1.7 — tra từ nhập tay + lồng nhau
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
 > Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. **Luyện** dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc; riff phát **một lượt**, người học tự bấm Phát lại. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bôi đen từ/cụm trong transcript để tra nghĩa (API ngoài, tuỳ chọn). Nói đuổi (shadow đồng thời) để sau.
@@ -499,7 +499,7 @@ riff/
 ├── features/
 │   ├── ai/{components,hooks}    # AiSettingsSection · useAiSettings, useAiConfig
 │   ├── drill/{components,hooks} # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder + hooks/recorder/, useAbaPlayback
-│   ├── lookup/{components,hooks} # LookupCard, PageLookupOverlay · useTextLookup, useLookupPreference
+│   ├── lookup/{components,hooks} # LookupCard, LookupStack, PanelLookupInput, PageLookupOverlay · useTextLookup, useLookupPreference
 │   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
 │   ├── settings/{components,hooks} # SettingsDialog · useThemePreference
 │   ├── transcript/{components,hooks} # SegmentList · useAutoScrollPreference
@@ -517,6 +517,7 @@ riff/
 │   ├── modes.ts                 # practice mode capabilities + playing-segment helper
 │   ├── cues.ts                  # cue nghe đuôi/trọng âm/nối
 │   ├── lookup.ts                # external dictionary/translation fetch + cache
+│   ├── lookup-stack.ts          # pure root/child card chain (max 3)
 │   ├── translation.ts           # source resolution, range alignment, copy, Translator port
 │   ├── recorder.ts              # recorder/ABA state machines + pure policy
 │   ├── storage.ts               # wrapper chrome.storage.local
@@ -579,6 +580,7 @@ riff/
 | `features/translation/ai-translation-cache.ts` | một load/video; debounce 1s; flush; clear/delete tăng generation và chặn write cũ; session cache không bị stale; helper request→cache dùng chung cho active + rows |
 | `lib/drill.ts` | select→listen→loop→record→review→rate→next; cancel giữa; video change; take 2; mic denied/granted |
 | `lib/lookup.ts` | chuẩn hoá text; word vs phrase; gọi dictionary + translation; dictionary 404 vẫn giữ VI; translation lỗi vẫn giữ definition; rate-limit; cache session |
+| `lib/lookup-stack.ts` | root/push/replace/back/close/closeAll; max 3; push cắt nhánh con; settle đúng generation; id cũ không mở lại card |
 | `lib/storage.ts` | id ổn định khi re-parse; key tách; migration (kể cả `translationEnabled`/`translationSource`/`ai*`/`lookup*`/`themeStyle`); quota eviction; cache transcript TTL; key AI theo provider; cache AI round-trip/TTL/caps/hỏng; serialize/flush |
 | `lib/cues.ts` | đuôi /s,z,t,d/; từ ≥3 âm tiết; cụm phụ âm + nguyên âm; priority; false-positive cases |
 
@@ -608,6 +610,8 @@ riff/
 22. Chọn nguồn **AI**, dịch active riff rồi các hàng đang thấy; đổi model/effort → cache không trộn; đóng/mở panel → bản dịch AI tải từ cache, không gọi API.
 23. Xoá cache AI trong Cài đặt → cache biến mất, session cache reset; xoá video → cache của video đó cũng bị xoá.
 24. Tắt mạng hoặc để key trống → lỗi rõ, không gọi API khi chưa có key; chuyển lại YouTube/on-device không dính trạng thái AI.
+25. Panel: ô nhập tay tra ngay không cần selection; sửa query trong card giữ card cha và đóng card con; bôi đen/click đúp trong card mở card con đè lên, card cha vẫn thấy và X đóng đúng nhánh; tắt lookup thì ô nhập biến mất.
+26. Page: card con lệch 12px/lớp, tối đa 3 card, không tràn viewport; quá 3 thì thay card trên cùng; click/selection trong card không đóng; ngoài/scroll/Escape/navigation đóng đúng luật.
 
 ## 13. Rủi ro và cách cô lập
 
@@ -687,10 +691,25 @@ riff/
 
 - **Kiểu giao diện:** `themeStyle` (`comic` mặc định / `minimal`) độc lập với `theme` sáng-tối. Skin Gọn chỉ override token và một số utility (border mảnh, shadow mềm, bỏ font display, bỏ chấm nền), không fork component. `data-theme-style` trên `<html>` (panel) hoặc wrapper trong Shadow DOM (card trên trang); `theme-init.js` đọc mirror `localStorage` trước paint.
 - **Tra từ trong panel:** bôi đen text tiếng Anh trong danh sách câu. Selection phải bắt đầu trong `[data-lookup-text]`; timestamp, trạng thái và bản dịch VI không phải vùng tra. Click đúp một từ là trigger tuỳ chọn; khi bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở. Row là `div role="button"` có nút **Phát** riêng; click row hoặc nút đều phát/chọn câu, drag chọn chữ không phát.
-- **Tra từ trên trang:** content script riêng (`lookup.content.tsx`, `matches: <all_urls>`) dựng card trong Shadow DOM để không đụng CSS/JS của trang. Cùng trigger, card và API với panel; bỏ qua selection trong input/textarea/contenteditable và trong chính card. `lookupPage` mặc định bật; tắt trong Cài đặt thì content script không mount UI. Host permission của API vẫn hẹp; quyền đọc mọi trang đến từ `content_scripts.matches` và hiện cảnh báo khi cài. Card pin token `--spacing`/`--text-*`/`--radius` về baseline 16px trên wrapper Shadow DOM, vì `rem` vẫn tính theo `<html>` của trang host (YouTube dùng 10px).
+- **Tra từ trên trang:** content script riêng (`lookup.content.tsx`, `matches: <all_urls>`) dựng card trong Shadow DOM để không đụng CSS/JS của trang. Cùng trigger, card và API với panel; bỏ qua selection trong input/textarea/contenteditable; selection bắt đầu trong card mở card con (xem §17), không đóng card. `lookupPage` mặc định bật; tắt trong Cài đặt thì content script không mount UI. Host permission của API vẫn hẹp; quyền đọc mọi trang đến từ `content_scripts.matches` và hiện cảnh báo khi cài. Card pin token `--spacing`/`--text-*`/`--radius` về baseline 16px trên wrapper Shadow DOM, vì `rem` vẫn tính theo `<html>` của trang host (YouTube dùng 10px).
 - **Cầu nối content script:** `chrome.storage.local` bị giới hạn `TRUSTED_CONTEXTS`, nên background đọc `Index.settings` và gửi slice lookup/theme qua runtime message; content script không đọc storage trực tiếp. Background cũng nhận `LOOKUP_TEXT` và fetch hộ: `fetch` trong content script chịu CSP `connect-src` của trang (GitHub/X chặn), còn service worker dùng host permission của extension. Background không giữ cache bền; cache session nằm ở phía gọi (panel) hoặc trong bộ nhớ worker.
-- **Card:** neo theo `Range.getBoundingClientRect()`, ưu tiên dưới vùng chọn, đổi lên trên khi thiếu chỗ; tối đa ~340px, cuộn trong card. Từ đơn hiện nghĩa VI, phiên âm, definition + ví dụ (tối đa 3 nghĩa, 2 definition/mỗi nghĩa) và nút nghe phát âm bằng TTS trên máy; cụm từ chỉ hiện nghĩa VI nhưng vẫn nghe được cả cụm. Không dùng audio CDN của dictionary (URL hiện trả 404). Đóng bằng X, click ra ngoài, scroll, Escape, đổi video hoặc đổi mode.
+- **Card:** neo theo `Range.getBoundingClientRect()`, ưu tiên dưới vùng chọn, đổi lên trên khi thiếu chỗ; tối đa ~340px, cuộn trong card. Từ đơn hiện nghĩa VI, phiên âm, definition + ví dụ (tối đa 3 nghĩa, 2 definition/mỗi nghĩa) và nút nghe phát âm bằng TTS trên máy; cụm từ chỉ hiện nghĩa VI nhưng vẫn nghe được cả cụm. Không dùng audio CDN của dictionary (URL hiện trả 404). Card có ô nhập query tại chỗ; sửa + Enter thay query card đó, cắt card con, giữ card cha. Đóng bằng X (đóng card đó + con), click ra ngoài, scroll ngoài, Escape (đóng card trên cùng; còn card gốc thì đóng cả), đổi video hoặc đổi mode.
 - **Nguồn:** `api.dictionaryapi.dev` cho từ đơn và `api.mymemory.translated.net` cho nghĩa EN–VI/cụm từ; không key, không backend. Panel fetch trực tiếp; card trên trang nhờ background fetch hộ. Cache session 1 giờ theo text đã chuẩn hoá. Dictionary lỗi vẫn giữ nghĩa VI; translation lỗi vẫn giữ definition. Cả hai lỗi → card lỗi + Thử lại.
 - **Chuẩn hoá:** gộp whitespace, bỏ dấu câu bao ngoài, giới hạn 80 ký tự; từ đơn cho phép apostrophe/hyphen. Không tra chuỗi rỗng/quá dài. Card trên trang đóng khi click ngoài, scroll, Escape hoặc navigation (`popstate`/`yt-navigate-finish`).
 - **Riêng tư:** có hai đường text ra ngoài, đều opt-in và có disclosure. Tra từ gửi chữ đã chọn tới `dictionaryapi.dev`/MyMemory, bật/tắt trong Cài đặt; bật tra trên mọi trang nghĩa là chữ bôi đen ở bất kỳ trang nào cũng có thể được gửi khi người học chủ động tra, tắt toggle thì content script không mount UI. Bản dịch AI chỉ gửi text của riff tới provider BYOK khi người học chọn nguồn AI; key lưu local, không sync, không log. Bản dịch on-device/YouTube và phát âm vẫn local.
 - **Không làm trong v1.6:** lưu từ/cụm vào vocab list, Alt+click, options page, từ điển offline, đồng bộ setting giữa nhiều cửa sổ; provider AI khác trong UI, streaming token, sync key/cache.
+
+## 17. Tra từ nhập tay + lồng nhau (v1.7, issue #39)
+
+Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô nhập tay hoặc selection ngoài card, rồi card con khi người học bôi đen/click đúp trong card trước. Tối đa **3 card** (gốc + 2 con); quá 3 thì query mới thay card trên cùng. Stack chỉ sống trong session panel/card, không lưu storage.
+
+- **Panel:** ô nhập cố định ngay dưới header, trên vùng transcript; chỉ hiện khi `lookupEnabled`; placeholder “Tra từ hoặc cụm…”, Enter hoặc nút search để tra. Submit thay toàn bộ stack bằng card gốc neo vào ô nhập và fetch ngay, kể cả khi `lookupAutoOpen` tắt. Khi mở card con, card cha **vẫn nằm dưới** và card con đè lên (lệch 12px/lớp, z-index tăng dần); không có nút back, X đóng card hiện tại và các card con, card cha lộ ra nguyên kết quả.
+- **Page:** không có ô nhập cố định; card con neo vào vùng chọn trong card cha, lệch 12px/lớp, z-index tăng dần, clamp trong viewport; card cha vẫn thấy. Quá 3 card thì thay query card trên cùng thay vì mở thêm.
+- **Sửa query tại card:** input hiển thị query hiện tại; sửa + Enter thay query card đó, đóng toàn bộ card con, giữ card cha, fetch ngay. Query trùng card hiện tại hoặc rỗng bị bỏ qua; giới hạn `MAX_LOOKUP_LENGTH`.
+- **Trigger lồng nhau:** dùng lại `lookupSelection` (bôi đen) và `lookupDoubleClick` (click đúp); không thêm single-click. Card con vẫn theo `lookupAutoOpen`: tắt thì hiện nút preview “Tra …”, bấm mới fetch. Hai trigger đều tắt thì chỉ còn đường sửa query trong card.
+- **Đóng:** click ngoài card, scroll ngoài card, đổi video/navigation đóng cả stack. Escape đóng card trên cùng; nếu chỉ còn card gốc thì đóng cả. Click hoặc bôi đen bên trong card không tự đóng. Selection vắt qua ranh giới card hoặc bắt đầu trong input/textarea/contenteditable bị bỏ qua.
+- **Async:** mỗi request có generation; kết quả chỉ settle card còn tồn tại và đúng generation, nên request cũ không mở lại card đã đóng hay ghi đè query mới.
+- **Code:** `lib/lookup-stack.ts` là reducer thuần (`root`, `push`, `replace`, `start`, `ready`, `error`, `back`, `close`, `closeAll`) với max 3; `useTextLookup` sở hữu DOM listener, phân loại selection ngoài card → root / trong card → con, fetch và generation. `LookupStack` render toàn chuỗi ở cả panel và page. `PanelLookupInput` lấy anchor từ rect của ô nhập. Page/panel khác nhau ở root scope (panel chỉ nhận text trong `[data-lookup-text]`), không fork state machine.
+- **Shadow DOM:** card trên trang nằm trong shadow root; `window.getSelection()` trả selection collapsed/range rỗng khi bôi đen trong card. Đọc selection bằng `ShadowRoot.getSelection()` (Chromium) khi pointer down/up cùng một card; nếu thiếu API này thì fallback `window.getSelection()` và selection trong card không mở được. `data-lookup-card-id` + composed path xác định card nguồn, nên click/scroll trong card không đóng stack.
+- **Không đổi:** API, cache session, privacy, quyền, storage, translation/drill; không thêm AI lookup, vocab hay history.
+- **Không làm trong v1.7:** lưu lịch sử tra, ghim card, kéo thả card, tra nhiều nhánh song song.

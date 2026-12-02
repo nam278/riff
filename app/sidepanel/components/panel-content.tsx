@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput';
 import { SegmentList } from '@/features/transcript/components/SegmentList';
 
 import type { PanelController } from '../use-panel-controller';
@@ -107,7 +108,7 @@ export function PanelContent({
             autoScroll={
               modeCapabilities.continuousPlayback &&
               autoScrollPreference.enabled &&
-              lookup.state.status === 'idle'
+              lookup.cards.length === 0
             }
             deferRowClick={
               lookupPreference.enabled && lookupPreference.doubleClick
@@ -142,6 +143,10 @@ export function PanelContent({
             </AlertDescription>
           </Alert>
         </div>
+      ) : null}
+
+      {lookupPreference.enabled ? (
+        <PanelLookupInput onSubmit={lookup.submitRoot} />
       ) : null}
 
       <ScrollArea className="min-h-0 flex-1">
