@@ -491,6 +491,8 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     pageDenialRef.current = null;
     clearTimers();
     setElapsedMs(0);
+    /** Only a run that opened the permission tab needs the tab-active wait. */
+    let permissionPageOpened = false;
 
     try {
       let permission = await queryMicPermission();
@@ -516,6 +518,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
           toast.error('Không mở được trang cấp quyền micro.');
           return;
         }
+        permissionPageOpened = true;
         const granted = await waitForGrant();
         if (runId !== runIdRef.current) {
           return;
@@ -589,12 +592,15 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         return;
       }
 
-      // The video is paused; wait for the permission tab to close and the
-      // YouTube tab to come forward before the quiet settle, so the learner
-      // sees the panel when recording starts.
-      await waitForYouTubeTabActive();
-      if (runId !== runIdRef.current) {
-        return;
+      // The video is paused; after a first grant, wait for the permission tab
+      // to close and the YouTube tab to come forward before the quiet settle,
+      // so the learner sees the panel when recording starts. Already-granted
+      // runs record without this extra wait.
+      if (permissionPageOpened) {
+        await waitForYouTubeTabActive();
+        if (runId !== runIdRef.current) {
+          return;
+        }
       }
 
       // Give the speaker path 150ms to go quiet so a repeat-after take never

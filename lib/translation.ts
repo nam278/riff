@@ -146,14 +146,6 @@ export function segmentTranslationsFromCues(
 }
 
 /** Session cache key for an on-device segment translation. */
-export function segmentTranslationCacheKey(
-  videoId: string,
-  segmentId: string,
-  text: string,
-): string {
-  return `${videoId}|${segmentId}|${text.replace(/\s+/g, ' ').trim()}`;
-}
-
 /**
  * Pick the visible rows that still need an on-device translation, in document
  * order. The active riff is the card's job, so it stays out of this queue.
@@ -407,6 +399,39 @@ const OPTIONS: TranslatorLanguageOptions = {
   sourceLanguage: TRANSLATION_SOURCE_LANG,
   targetLanguage: TRANSLATION_TARGET_LANG,
 };
+
+/**
+ * One on-device translator for the panel session. The active card and the
+ * riff list share the instance, its download progress, and its cache so the
+ * same sentence is never translated twice.
+ */
+let sharedClient: TranslatorClient | null | undefined;
+
+export function sharedTranslatorClient(): TranslatorClient | null {
+  if (sharedClient === undefined) {
+    const port = readTranslatorPort(globalThis);
+    sharedClient = port ? createTranslatorClient(port) : null;
+  }
+  return sharedClient;
+}
+
+const onDeviceTextCache = new Map<string, string>();
+
+function normalizeCachedText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/** Session cache for on-device text, shared by the card and the riff list. */
+export function readOnDeviceTranslation(text: string): string | undefined {
+  return onDeviceTextCache.get(normalizeCachedText(text));
+}
+
+export function writeOnDeviceTranslation(
+  text: string,
+  translation: string,
+): void {
+  onDeviceTextCache.set(normalizeCachedText(text), translation);
+}
 
 /**
  * Bind `self.Translator` into the injectable port. An absent or partial

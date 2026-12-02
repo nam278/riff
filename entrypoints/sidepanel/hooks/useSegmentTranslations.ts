@@ -11,11 +11,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Segment } from '@/lib/messages';
 import {
-  createTranslatorClient,
   orderSegmentTranslationQueue,
-  readTranslatorPort,
-  segmentTranslationCacheKey,
+  readOnDeviceTranslation,
   segmentTranslationsFromCues,
+  sharedTranslatorClient,
+  writeOnDeviceTranslation,
   type ResolvedTranslationSource,
   type RiffTranslationStatus,
   type TranslationSource,
@@ -47,18 +47,9 @@ const EMPTY: SegmentTranslations = {
   pending: new Set(),
 };
 
-/** Session-wide cache; survives toggling off/on and switching riffs. */
-const sessionCache = new Map<string, string>();
-
-function boundClient(): TranslatorClient | null {
-  const port = readTranslatorPort(globalThis);
-  return port ? createTranslatorClient(port) : null;
-}
-
 type QueueItem = {
   id: string;
   text: string;
-  key: string;
 };
 
 export function useSegmentTranslations(
@@ -79,7 +70,7 @@ export function useSegmentTranslations(
 
   const clientRef = useRef<TranslatorClient | null | undefined>(undefined);
   if (clientRef.current === undefined) {
-    clientRef.current = boundClient();
+    clientRef.current = sharedTranslatorClient();
   }
 
   const [translated, setTranslated] = useState<ReadonlyMap<string, string>>(
@@ -93,7 +84,7 @@ export function useSegmentTranslations(
   const drainingRef = useRef(false);
 
   // A new video/toggle/source invalidates rows still waiting in the queue.
-  // Completed translations stay in `sessionCache`.
+  // Completed translations stay in the shared on-device cache.
   useEffect(() => {
     generationRef.current += 1;
     queueRef.current = [];
@@ -101,6 +92,33 @@ export function useSegmentTranslations(
     setTranslated(new Map());
     setPending(new Set());
   }, [enabled, source, videoId]);
+
+  // The active card translates its riff with the shared client; seed that
+  // result into the list so switching riffs never re-translates the old one.
+  useEffect(() => {
+    if (
+      !enabled ||
+      resolvedSource !== 'on-device' ||
+      !videoId ||
+      !activeId ||
+      activeTranslation === null
+    ) {
+      return;
+    }
+    const segment = segments.find((item) => item.id === activeId);
+    if (!segment) {
+      return;
+    }
+    writeOnDeviceTranslation(segment.text, activeTranslation);
+    setTranslated((previous) => {
+      if (previous.get(activeId) === activeTranslation) {
+        return previous;
+      }
+      const next = new Map(previous);
+      next.set(activeId, activeTranslation);
+      return next;
+    });
+  }, [activeId, activeTranslation, enabled, resolvedSource, segments, videoId]);
 
   const drain = useCallback(() => {
     if (drainingRef.current) {
@@ -134,7 +152,7 @@ export function useSegmentTranslations(
             break;
           }
 
-          const cached = sessionCache.get(item.key);
+          const cached = readOnDeviceTranslation(item.text);
           if (cached !== undefined) {
             setTranslated((previous) => {
               if (previous.get(item.id) === cached) {
@@ -160,7 +178,7 @@ export function useSegmentTranslations(
             if (generation !== generationRef.current) {
               break;
             }
-            sessionCache.set(item.key, text);
+            writeOnDeviceTranslation(item.text, text);
             setTranslated((previous) => {
               const next = new Map(previous);
               next.set(item.id, text);
@@ -214,8 +232,7 @@ export function useSegmentTranslations(
     });
 
     for (const item of queue) {
-      const key = segmentTranslationCacheKey(videoId, item.id, item.text);
-      const cached = sessionCache.get(key);
+      const cached = readOnDeviceTranslation(item.text);
       if (cached !== undefined) {
         setTranslated((previous) => {
           if (previous.get(item.id) === cached) {
@@ -228,7 +245,7 @@ export function useSegmentTranslations(
         continue;
       }
       enqueuedRef.current.add(item.id);
-      queueRef.current.push({ ...item, key });
+      queueRef.current.push(item);
     }
 
     if (queueRef.current.length > 0) {

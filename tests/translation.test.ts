@@ -8,14 +8,16 @@ import {
   createTranslatorClient,
   onDeviceStatusCopy,
   orderSegmentTranslationQueue,
+  readOnDeviceTranslation,
   readTranslatorPort,
   resolveTranslationSource,
-  segmentTranslationCacheKey,
   segmentTranslationsFromCues,
+  sharedTranslatorClient,
   shouldRetryYouTubeTranslation,
   translationForRange,
   translationSourceLabel,
   translationStatusCopy,
+  writeOnDeviceTranslation,
   youtubeTranslationCacheKey,
   youtubeTranslationHint,
   type TranslatorCreateOptions,
@@ -192,10 +194,14 @@ describe('segment translation helpers', () => {
     expect(translations.has('c')).toBe(false);
   });
 
-  it('keys the session cache by video, riff and normalized text', () => {
-    expect(segmentTranslationCacheKey('vid', 'seg', '  hello   world ')).toBe(
-      'vid|seg|hello world',
-    );
+  it('shares one on-device cache keyed by normalized text', () => {
+    writeOnDeviceTranslation('  hello   world ', 'Xin chào thế giới');
+    expect(readOnDeviceTranslation('hello world')).toBe('Xin chào thế giới');
+    expect(readOnDeviceTranslation('missing')).toBeUndefined();
+  });
+
+  it('returns the same translator client for the card and the list', () => {
+    expect(sharedTranslatorClient()).toBe(sharedTranslatorClient());
   });
 
   it('queues only visible, untranslated riffs in document order', () => {

@@ -13,12 +13,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Segment, TranscriptResult } from '@/lib/messages';
 import {
   YOUTUBE_TRANSLATION_LANG,
-  createTranslatorClient,
-  readTranslatorPort,
+  readOnDeviceTranslation,
   resolveTranslationSource,
+  sharedTranslatorClient,
   shouldRetryYouTubeTranslation,
   translationForRange,
   translationStatusCopy,
+  writeOnDeviceTranslation,
   youtubeTranslationCacheKey,
   type ResolvedTranslationSource,
   type RiffTranslationStatus,
@@ -75,11 +76,6 @@ function normalizeText(text: string | null): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function boundClient(): TranslatorClient | null {
-  const port = readTranslatorPort(globalThis);
-  return port ? createTranslatorClient(port) : null;
-}
-
 function clampProgress(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
@@ -112,7 +108,7 @@ export function useRiffTranslation(
 
   const clientRef = useRef<TranslatorClient | null | undefined>(undefined);
   if (clientRef.current === undefined) {
-    clientRef.current = boundClient();
+    clientRef.current = sharedTranslatorClient();
   }
 
   const [view, setView] = useState<TranslationView>(OFF);
@@ -124,7 +120,6 @@ export function useRiffTranslation(
   const requestRef = useRef(0);
   /** Hides the previous riff's translation for the frame before the effect runs. */
   const translatedKeyRef = useRef<string | null>(null);
-  const onDeviceCacheRef = useRef(new Map<string, string>());
   const youtubeCacheRef = useRef(
     new Map<string, Extract<TranscriptResult, { ok: true }>>(),
   );
@@ -296,7 +291,7 @@ export function useRiffTranslation(
       }
 
       const translateOnDevice = async (): Promise<void> => {
-        const cached = onDeviceCacheRef.current.get(currentText);
+        const cached = readOnDeviceTranslation(currentText);
         if (cached !== undefined) {
           translatedKeyRef.current = currentKey;
           setView({
@@ -314,7 +309,7 @@ export function useRiffTranslation(
           if (!isCurrent()) {
             return;
           }
-          onDeviceCacheRef.current.set(currentText, translated);
+          writeOnDeviceTranslation(currentText, translated);
           translatedKeyRef.current = currentKey;
           setView({
             status: 'ready',
@@ -467,7 +462,7 @@ export function useRiffTranslation(
         if (requestRef.current !== request) {
           return;
         }
-        onDeviceCacheRef.current.set(currentText, translated);
+        writeOnDeviceTranslation(currentText, translated);
         translatedKeyRef.current = currentKey;
         setView({
           status: 'ready',
