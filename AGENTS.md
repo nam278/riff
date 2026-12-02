@@ -17,7 +17,7 @@ Riff turns any YouTube video with English captions into a drill: caption → sen
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
-**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) and v1.5 (tra từ toàn trang + kiểu Comic/Gọn) merged. v1.6 (AI adapter dùng chung + nguồn dịch AI opt-in, spec #31, tickets #32–#37) is implemented on `feat/ai-adapter-translation`; gate/review/merge pending. v1.5 widens content-script access to `<all_urls>`; v1.6 adds `https://opencode.ai/*` host access for BYOK AI. Keep both permission warnings and privacy docs honest.
+**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) and v1.5 (tra từ toàn trang + kiểu Comic/Gọn) merged. v1.6 (AI adapter dùng chung + nguồn dịch AI opt-in, spec #31, tickets #32–#37) merged to `main` via PR #38 (2026-12-02); issues #31–#37 closed. v1.5 widens content-script access to `<all_urls>`; v1.6 adds `https://opencode.ai/*` host access for BYOK AI. Keep both permission warnings and privacy docs honest.
 
 ## Workflow — MANDATORY
 
