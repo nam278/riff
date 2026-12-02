@@ -22,7 +22,11 @@ import { useVideoPolling } from './riff-session/use-video-polling';
 export type RiffSession = {
   refresh: () => void;
   playRiff: () => Promise<void>;
-  playRangeOnce: (startMs: number, endMs: number) => Promise<boolean>;
+  playRangeOnce: (
+    startMs: number,
+    endMs: number,
+    rateOverride?: number,
+  ) => Promise<boolean>;
   stopRiff: () => Promise<void>;
   stopLoopIfNeeded: () => Promise<void>;
   selectRiff: (segmentId: string) => Promise<void>;

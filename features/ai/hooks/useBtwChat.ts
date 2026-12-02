@@ -15,6 +15,7 @@ import {
   isAiAbortError,
   type AiFailureKind,
 } from '@/lib/ai';
+import { lruSet } from '@/lib/lru';
 import type { Segment } from '@/lib/messages';
 
 import {
@@ -141,18 +142,8 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     (key: string, update: (latest: BtwConversation) => BtwConversation) => {
       setConversations((previous) => {
         const latest = previous.get(key) ?? EMPTY_CONVERSATION;
-        const next = new Map(previous);
         // Refresh insertion order so the Map behaves as an LRU.
-        next.delete(key);
-        next.set(key, update(latest));
-        while (next.size > MAX_CONVERSATIONS) {
-          const oldest = next.keys().next().value;
-          if (oldest === undefined) {
-            break;
-          }
-          next.delete(oldest);
-        }
-        return next;
+        return lruSet(previous, key, update(latest), MAX_CONVERSATIONS);
       });
     },
     [],

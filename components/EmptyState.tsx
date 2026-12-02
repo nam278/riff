@@ -7,7 +7,8 @@ import {
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+
+import { EmptyStateCard } from './EmptyStateCard';
 
 export type EmptyStateKind =
   | 'no-youtube-tab'
@@ -56,48 +57,33 @@ const ICONS = {
 
 export function EmptyState({ kind, detail, onRetry }: EmptyStateProps) {
   const copy = COPY[kind];
-  const Icon = ICONS[kind];
 
   return (
-    <Card
-      aria-live="polite"
-      className="comic-panel gap-2 border-2 border-foreground bg-card ring-0"
-      size="sm"
+    <EmptyStateCard
+      description={copy.description}
+      detail={detail}
+      icon={ICONS[kind]}
+      title={copy.title}
     >
-      <CardHeader className="gap-1">
-        <span className="grid size-11 place-items-center rounded-full border-2 border-foreground bg-secondary shadow-[3px_3px_0_0_var(--foreground)]">
-          <Icon aria-hidden="true" className="size-5" />
-        </span>
-        <CardTitle className="comic-title mt-1 text-2xl leading-none">{copy.title}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="text-sm leading-snug text-muted-foreground">{copy.description}</p>
-        {detail ? (
-          <p className="mt-2 rounded-md border-2 border-dashed border-foreground/30 bg-muted/50 px-2 py-1.5 text-[11px] font-bold text-muted-foreground">
-            {detail}
-          </p>
-        ) : null}
+      {kind === 'no-youtube-tab' || kind === 'no-video' ? (
+        <ol className="mt-3 space-y-1 text-sm font-bold">
+          <li>1. Mở youtube.com và chọn một video tiếng Anh.</li>
+          <li>2. Bấm icon Riff để mở panel này.</li>
+          <li>3. Chọn một câu, nghe lặp, rồi nói lại.</li>
+        </ol>
+      ) : null}
 
-        {kind === 'no-youtube-tab' || kind === 'no-video' ? (
-          <ol className="mt-3 space-y-1 text-sm font-bold">
-            <li>1. Mở youtube.com và chọn một video tiếng Anh.</li>
-            <li>2. Bấm icon Riff để mở panel này.</li>
-            <li>3. Chọn một câu, nghe lặp, rồi nói lại.</li>
-          </ol>
-        ) : null}
-
-        {copy.retry && onRetry ? (
-          <Button
-            className="mt-3 w-full text-[11px] font-black tracking-[0.12em] uppercase"
-            onClick={onRetry}
-            size="sm"
-            variant="outline"
-          >
-            <RefreshCw aria-hidden="true" />
-            Thử lại
-          </Button>
-        ) : null}
-      </CardContent>
-    </Card>
+      {copy.retry && onRetry ? (
+        <Button
+          className="mt-3 w-full text-[11px] font-black tracking-[0.12em] uppercase"
+          onClick={onRetry}
+          size="sm"
+          variant="outline"
+        >
+          <RefreshCw aria-hidden="true" />
+          Thử lại
+        </Button>
+      ) : null}
+    </EmptyStateCard>
   );
 }

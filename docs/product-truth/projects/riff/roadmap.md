@@ -48,7 +48,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Chuyển mode dừng sạch loop/ghi âm/A-B/A, giữ vị trí video và câu đang chọn.
 - Bỏ card “Câu đang luyện” lặp câu; thay bằng thanh dịch mảnh (nguồn + trạng thái + tải/thử lại); danh sách là nơi duy nhất hiện EN+VI.
 - Panel fluid width theo Chrome; thêm license MIT.
-- Registry `lib/modes.ts` để thêm shadowing/dictation sau này.
+- Registry `lib/modes.ts` để thêm shadowing sau này.
 
 ## 4. V1.4 — Cài đặt + tra từ/cụm từ
 
@@ -99,30 +99,39 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Prompt lưu local ở `Index.settings.aiBtwSystemPrompt`, gửi làm system message đầu mỗi request; đóng băng ở lượt gửi đầu, **Cuộc trò chuyện mới** mới nhận prompt mới.
 - Chỉ áp dụng `/btw`; prompt dịch, cache bản dịch và lịch sử chat (panel memory) không đổi.
 
-## 10. Nền tảng sau v1.9
+## 10. V1.10 — Nghe chép (dictation)
+
+- Thêm mode thứ ba **Nghe chép** vào picker **Xem / Luyện / Nghe chép**; capability + `Settings.practiceMode`, giữ mode khi video không caption với empty state và nút chuyển sang Luyện (#47).
+- Hàng đợi tuần tự theo video trong bộ nhớ panel (LRU 10), một lượt phát tự động, Phát lại, 0.75x/1x local, Câu trước/Câu sau/Bỏ qua; hàng đợi ẩn chữ/bản dịch/lookup hook (#48).
+- Engine thuần: chuẩn hoá, tokenize, LCS, near-miss, diff từ; textarea cả câu, Enter kiểm tra (tôn trọng IME), đếm từ, Thử lại; kết quả chỉ trong phiên (#49).
+- Xem đáp án không tính accuracy; bản dịch/tra từ chỉ mở sau khi kiểm tra/xem; summary cuối queue + Làm lại; resume theo video qua Xem/Luyện; không lưu storage (#50).
+- Docs product truth v1.10: design spec §19, roadmap, glossary, README (#51).
+- Follow-up #52: toggle **Bỏ qua từ thừa đầu/cuối** mặc định bật, chỉ bỏ qua từ thừa hai đầu, từ thừa giữa câu vẫn strict.
+- Không lưu lịch sử/kết quả, không chấm phát âm, không AI grading, không auto-advance/streak.
+
+## 11. Nền tảng sau v1.10
 
 - **AI lookup:** tra từ/cụm theo ngữ cảnh bằng provider BYOK; vẫn giữ dictionary cho phiên âm/definition, AI thay phần nghĩa VI khi bật.
 - **Nói đuổi (shadow đồng thời):** run 20–60s, cần tai nghe, không thu hoặc thu có cảnh báo.
 - **Session 8–10 phút:** 2–3 riff ôn + 2–3 riff mới + summary.
 - **Persist 1 take mốc/riff** (IndexedDB, ≤60s, xoá sau 30 ngày) + weekly recap.
 - **Phrase chips:** riff > 10s chia 2–3 cụm theo pause; loop từng cụm.
-- **Ẩn chữ:** toggle + “chỉ hiện khi pause”.
+- **Ẩn chữ:** toggle + “chỉ hiện khi pause” cho Xem/Luyện (Nghe chép đã ẩn đáp án mặc định).
 - **Tip tiếng Việt theo riff:** đuôi / trọng âm / nối; onboarding 3 thẻ.
 - **Keyboard shortcuts:** Space/S/A/D/Q/R/Esc khi panel focused.
 - **Slow tail replay:** 0,6s cuối ở 0.75×.
 - **Virtual list** (`@tanstack/react-virtual`) nếu transcript > 200–300 dòng.
 - **Offscreen recording** nếu cần sống sót khi đóng panel.
 
-## 11. Sau nền tảng
+## 12. Sau nền tảng
 
-- Drill dictation: nghe riff rồi gõ lại.
 - Drill ngữ điệu: so contour cao độ với bản gốc.
 - Drill cụm từ: tách collocation từ riff.
 - Chấm điểm phát âm word-level/phoneme-level (Azure/Whisper) — chỉ khi có bằng chứng và UI cho phép bỏ qua.
 - Đồng bộ tiến độ qua tài khoản.
 - Bản web/mobile dùng chung `lib/`.
 
-## 12. Ngoài phạm vi
+## 13. Ngoài phạm vi
 
 - Tải video hoặc tách audio khỏi YouTube.
 - Dịch sang ngôn ngữ đích khác tiếng Việt.

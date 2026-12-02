@@ -9,6 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
 import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
+import { useDictation } from '@/features/dictation/hooks/useDictation';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
@@ -47,12 +48,6 @@ export function usePanelState() {
   useAiTranslationCachePersistence();
   const { theme, style: themeStyle, setTheme, setStyle } = useThemePreference();
   const translationPreference = useTranslationPreference();
-  const aiConfig = useAiConfig({
-    enabled:
-      (translationPreference.enabled &&
-        translationPreference.source === 'ai') ||
-      btwPreference.enabled,
-  });
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -81,11 +76,47 @@ export function usePanelState() {
     })),
   );
 
+  // The sentence actually under the video clock, independent of the active
+  // mode. A new Nghe chép session starts here, so entering from Xem does not
+  // miss the sentence the learner is watching. The selector returns a string,
+  // so the panel re-renders only when the playing sentence changes.
+  const playingId = useRiffStore(
+    useCallback(
+      (state) => playingSegmentId(state.segments, state.currentTimeMs),
+      [],
+    ),
+  );
+
   useEffect(() => {
     if (view.videoId === null || view.status !== 'ready') {
       setManualOpen(false);
     }
   }, [view.videoId, view.status]);
+
+  const dictation = useDictation({
+    active: modeCapabilities.dictation,
+    videoId: view.videoId,
+    segments: view.segments,
+    preferredSegmentId: playingId ?? view.activeSegmentId,
+    playRangeOnce: session.playRangeOnce,
+    stopRiff: session.stopRiff,
+    setVideoRate: session.setVideoRate,
+    isAd: view.isAd,
+  });
+
+  // Nghe chép hides every sentence until it is checked or revealed. Only that
+  // exposed sentence may reach translation or selection lookup; the last
+  // answered sentence stays exposed beside the summary, but /btw never runs
+  // here.
+  const dictationExposed =
+    modeCapabilities.dictation && dictation.exposed;
+  const aiConfig = useAiConfig({
+    enabled:
+      (!modeCapabilities.dictation || dictationExposed) &&
+      ((translationPreference.enabled &&
+        translationPreference.source === 'ai') ||
+        (!modeCapabilities.dictation && btwPreference.enabled)),
+  });
 
   const range = useMemo(
     () => selectLoopRange(view),
@@ -122,22 +153,12 @@ export function usePanelState() {
     () => selectActiveSegment(view),
     [view.segments, view.activeSegmentId],
   );
-  // Subscribe to the *derived* sentence, not the raw clock. The selector runs
-  // on every store update, but the panel only re-renders when the playing riff
-  // actually changes instead of on every poll tick.
-  const watchSegmentId = useRiffStore(
-    useCallback(
-      (state) =>
-        mode === 'watch'
-          ? playingSegmentId(state.segments, state.currentTimeMs)
-          : null,
-      [mode],
-    ),
-  );
-  const displayActiveId =
-    mode === 'watch'
-      ? (watchSegmentId ?? view.activeSegmentId)
-      : view.activeSegmentId;
+  // Xem's view of the playing sentence. Nghe chép uses the same id to seed a
+  // new session, but its concealed queue never renders it as playing text.
+  const watchSegmentId = modeCapabilities.continuousPlayback ? playingId : null;
+  const displayActiveId = modeCapabilities.continuousPlayback
+    ? (watchSegmentId ?? view.activeSegmentId)
+    : view.activeSegmentId;
   const displayActiveSegment = useMemo(
     () =>
       view.segments && displayActiveId
@@ -162,26 +183,37 @@ export function usePanelState() {
   }, [btwChat.setOpen, btwPreference.enabled]);
 
   const lookup = useTextLookup({
-    enabled: lookupPreference.enabled,
+    // Nghe chép exposes lookup only on the answer area after checking or
+    // revealing; hidden sentences never get a lookup hook.
+    enabled:
+      lookupPreference.enabled &&
+      (!modeCapabilities.dictation || dictationExposed),
     selection: lookupPreference.selection,
     doubleClick: lookupPreference.doubleClick,
     autoOpen: lookupPreference.autoOpen,
     videoId: view.videoId,
   });
+  // Hidden text is never sent to a translator. In Nghe chép only the exposed
+  // sentence is a translation source.
+  const translationSegment = modeCapabilities.dictation
+    ? (dictationExposed ? dictation.currentSegment : null)
+    : displayActiveSegment;
   const translationText =
     translationPreference.enabled &&
-    displayActiveSegment &&
-    displayActiveSegment.text.trim().length > 0
-      ? displayActiveSegment.text
+    translationSegment &&
+    translationSegment.text.trim().length > 0
+      ? translationSegment.text
       : null;
-  const translationRange = displayActiveSegment
+  const translationRange = translationSegment
     ? {
-        startMs: displayActiveSegment.startMs,
-        endMs: displayActiveSegment.endMs,
+        startMs: translationSegment.startMs,
+        endMs: translationSegment.endMs,
       }
     : null;
   const translation = useRiffTranslation({
-    enabled: translationPreference.enabled,
+    enabled:
+      translationPreference.enabled &&
+      (!modeCapabilities.dictation || dictationExposed),
     source: translationPreference.source,
     text: translationText,
     range: translationRange,
@@ -200,17 +232,21 @@ export function usePanelState() {
     await forgetAiTranslationVideoCache(videoId);
   }, []);
   const segmentTranslations = useSegmentTranslations({
-    enabled: translationPreference.enabled,
+    enabled: translationPreference.enabled && !modeCapabilities.dictation,
     source: translationPreference.source,
     resolvedSource: translation.activeSource,
     activeStatus: translation.status,
     activeFailure: translation.failureReason,
     videoId: view.videoId,
-    segments: view.segments ?? [],
-    activeId: displayActiveSegment?.id ?? null,
-    visibleIds,
-    youtubeCues: translation.cues,
-    activeTranslation: translation.translation,
+    segments: modeCapabilities.dictation ? [] : (view.segments ?? []),
+    activeId: modeCapabilities.dictation
+      ? null
+      : (displayActiveSegment?.id ?? null),
+    visibleIds: modeCapabilities.dictation ? [] : visibleIds,
+    youtubeCues: modeCapabilities.dictation ? null : translation.cues,
+    activeTranslation: modeCapabilities.dictation
+      ? null
+      : translation.translation,
     ai: aiConfig,
   });
   const riffDurationMs = range ? range.endMs - range.startMs : 0;
@@ -246,6 +282,7 @@ export function usePanelState() {
     settingsOpen,
     setSettingsOpen,
     view,
+    dictation,
     range,
     practiced,
     riffCount,

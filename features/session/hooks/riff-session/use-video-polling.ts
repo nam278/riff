@@ -28,7 +28,10 @@ import {
   videoPollDelayMs,
 } from '@/app/sidepanel/store';
 import { isLoopEvent } from '@/lib/background-router';
-import type { PracticeMode } from '@/lib/modes';
+import {
+  PRACTICE_MODE_CAPABILITIES,
+  type PracticeMode,
+} from '@/lib/modes';
 
 export function useVideoPolling(
   loadVideo: (videoId: string) => Promise<void>,
@@ -129,9 +132,9 @@ export function useVideoPolling(
 
         if (response.isAd && !wasAd) {
           toast.info(
-            practiceMode === 'watch'
-              ? 'Đang quảng cáo — video tiếp tục sau quảng cáo.'
-              : 'Đang quảng cáo — loop sẽ tạm dừng.',
+            PRACTICE_MODE_CAPABILITIES[practiceMode].drill
+              ? 'Đang quảng cáo — loop sẽ tạm dừng.'
+              : 'Đang quảng cáo — video tiếp tục sau quảng cáo.',
           );
         }
 

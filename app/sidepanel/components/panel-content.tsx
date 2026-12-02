@@ -4,6 +4,9 @@ import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { DictationCard } from '@/features/dictation/components/DictationCard';
+import { DictationEmptyState } from '@/features/dictation/components/DictationEmptyState';
+import { DictationSummary } from '@/features/dictation/components/DictationSummary';
 import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput';
 import { SegmentList } from '@/features/transcript/components/SegmentList';
 
@@ -26,17 +29,24 @@ export function PanelContent({
   const {
     autoScrollPreference,
     btw,
+    controlsDisabled,
+    dictation,
     handleSegmentSelect,
     handleVisibleChange,
     lookup,
     lookupPreference,
-    mode,
     modeCapabilities,
     segmentTranslations,
     session,
+    translation,
     view,
     watchSegmentId,
   } = panel;
+
+  // Nghe chép hides the persistent lookup/`/btw` input for the whole mode.
+  const showLookupInput =
+    !modeCapabilities.dictation &&
+    (lookupPreference.enabled || btw.enabled);
 
   const content = (() => {
     if (view.status === 'no-youtube-tab') {
@@ -77,6 +87,13 @@ export function PanelContent({
       return <LoadingRiffs />;
     }
     if (view.status === 'manual') {
+      if (modeCapabilities.dictation) {
+        return (
+          <DictationEmptyState
+            onSwitchToPractice={() => panel.handleModeChange('practice')}
+          />
+        );
+      }
       if (!modeCapabilities.drill) {
         return (
           <Alert className="comic-panel border-2 border-foreground bg-secondary/50">
@@ -100,6 +117,71 @@ export function PanelContent({
       );
     }
 
+    if (modeCapabilities.dictation) {
+      const currentSegment = dictation.currentSegment;
+      const translating =
+        translation.status === 'checking' ||
+        translation.status === 'downloading';
+      return (
+        <>
+          {failureAlert}
+          {currentSegment ? (
+            <DictationCard
+              canNext={dictation.canNext}
+              canPrevious={dictation.canPrevious}
+              currentIndex={dictation.currentIndex}
+              disabled={controlsDisabled}
+              draft={dictation.draft}
+              endMs={currentSegment.endMs}
+              entry={dictation.entry}
+              ignoreEdgeExtras={dictation.ignoreEdgeExtras}
+              onCheck={dictation.check}
+              onDraftChange={dictation.updateDraft}
+              onIgnoreEdgeExtrasChange={dictation.setIgnoreEdgeExtras}
+              onNext={dictation.next}
+              onPlay={dictation.play}
+              onPrevious={dictation.previous}
+              onRateChange={dictation.setRate}
+              onRetry={dictation.retry}
+              onReveal={dictation.reveal}
+              onSkip={dictation.skip}
+              rate={dictation.rate}
+              sentence={currentSegment.text}
+              skipped={dictation.skipped}
+              startMs={currentSegment.startMs}
+              total={dictation.total}
+              translating={translating}
+              translation={translation.translation}
+              wordCount={dictation.wordCount}
+            />
+          ) : (
+            <LoadingRiffs />
+          )}
+          {view.segments && view.segments.length > 0 ? (
+            <SegmentList
+              activeId={dictation.session?.currentSegmentId ?? null}
+              autoScroll
+              checkedIds={dictation.checkedIds}
+              concealed
+              onSelect={handleSegmentSelect}
+              playingId={dictation.session?.currentSegmentId ?? null}
+              progress={view.progress}
+              revealedIds={dictation.revealedIds}
+              segments={view.segments}
+              skippedIds={dictation.skippedIds}
+            />
+          ) : null}
+          {dictation.complete ? (
+            <DictationSummary
+              disabled={controlsDisabled}
+              onRestart={dictation.restart}
+              summary={dictation.summary}
+            />
+          ) : null}
+        </>
+      );
+    }
+
     return (
       <>
         {failureAlert}
@@ -117,7 +199,9 @@ export function PanelContent({
             onSelect={handleSegmentSelect}
             onVisibleChange={handleVisibleChange}
             pending={segmentTranslations.pending}
-            playingId={mode === 'watch' ? watchSegmentId : null}
+            playingId={
+              modeCapabilities.continuousPlayback ? watchSegmentId : null
+            }
             progress={view.progress}
             segments={view.segments}
             translations={segmentTranslations.translations}
@@ -140,13 +224,15 @@ export function PanelContent({
             <AlertDescription className="text-sm">
               {modeCapabilities.drill
                 ? 'Loop tạm dừng. Panel sẽ chạy lại sau quảng cáo.'
-                : 'Video tiếp tục sau quảng cáo. Panel giữ nguyên câu đang xem.'}
+                : modeCapabilities.dictation
+                  ? 'Video tiếp tục sau quảng cáo. Panel giữ nguyên câu đang nghe.'
+                  : 'Video tiếp tục sau quảng cáo. Panel giữ nguyên câu đang xem.'}
             </AlertDescription>
           </Alert>
         </div>
       ) : null}
 
-      {lookupPreference.enabled || btw.enabled ? (
+      {showLookupInput ? (
         <PanelLookupInput
           btwEnabled={btw.enabled}
           lookupEnabled={lookupPreference.enabled}

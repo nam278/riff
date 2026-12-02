@@ -4,20 +4,20 @@
 
 ## Project
 
-Riff turns any YouTube video with English captions into a drill: caption → sentence segments → play one riff (4–12s, target 4–8) once → replay by button → record yourself → compare with the original. **Luyện** drills **Nhắc lại (repeat-after)**; **Xem** plays the video continuously with transcript highlight + click-to-seek. Optional EN–VI translation appears under each riff (on-device/YouTube are session-only; AI is BYOK with a per-video cache). True simultaneous Shadowing comes later.
+Riff turns any YouTube video with English captions into a drill: caption → sentence segments → play one riff (4–12s, target 4–8) once → replay by button → record yourself → compare with the original. **Luyện** drills **Nhắc lại (repeat-after)**; **Xem** plays the video continuously with transcript highlight + click-to-seek; **Nghe chép** plays one sentence at a time and checks a typed transcription with a word-level diff (per-video queue/session in panel memory only). Optional EN–VI translation appears under each riff (on-device/YouTube are session-only; AI is BYOK with a per-video cache). True simultaneous Shadowing comes later.
 
 | Layer | Stack | Role |
 |---|---|---|
 | Extension shell | WXT 0.21 · Manifest V3 · TypeScript | Side panel, content script, background service worker, manifest generation |
 | UI | React 18 · Tailwind CSS v4 · shadcn/ui (Base UI, copy-in) · zustand · zod · sonner | Side panel only, single column, fluid width |
 | Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop/drill state machines, AI adapter, storage types |
-| Storage | `chrome.storage.local` | Videos, progress, riff status, loop marks. No cloud. |
+| Storage | `chrome.storage.local` | Videos, progress, riff status, loop marks, settings. No cloud. Dictation sessions stay in panel memory only. |
 
-**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02); current is v1.9 per issue #44 (2026-12-02), with v1.8 per issues #41–#42 and v1.7 per issue #39. Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
+**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02); current is v1.10 per issues #46–#52 (2026-12-02), with v1.9 per issue #44, v1.8 per issues #41–#42 and v1.7 per issue #39. Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
-**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) and v1.5 (tra từ toàn trang + kiểu Comic/Gọn) merged. v1.6 (AI adapter dùng chung + nguồn dịch AI opt-in, spec #31, tickets #32–#37) merged to `main` via PR #38 (2026-12-02); issues #31–#37 closed. v1.7 (ô tra nhập tay + tra từ lồng nhau, spec #39) merged via PR #40 (2026-12-02); issue #39 closed. v1.8 (`/btw` chat nối tiếp theo video + mức suy luận `Tắt` cho DeepSeek + Cài đặt chia tab + drawer/dialog theo bề rộng, specs #41–#42, #41 superseded) merged to `main` via PR #43 (2026-12-02); issues #41–#42 closed. v1.9 (system prompt tuỳ chỉnh cho `/btw`, issue #44) merged to `main` via PR #45 (2026-12-02); issue #44 closed. v1.5 widens content-script access to `<all_urls>`; v1.6 adds `https://opencode.ai/*` host access for BYOK AI. Keep both permission warnings and privacy docs honest.
+**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) and v1.5 (tra từ toàn trang + kiểu Comic/Gọn) merged. v1.6 (AI adapter dùng chung + nguồn dịch AI opt-in, spec #31, tickets #32–#37) merged to `main` via PR #38 (2026-12-02); issues #31–#37 closed. v1.7 (ô tra nhập tay + tra từ lồng nhau, spec #39) merged via PR #40 (2026-12-02); issue #39 closed. v1.8 (`/btw` chat nối tiếp theo video + mức suy luận `Tắt` cho DeepSeek + Cài đặt chia tab + drawer/dialog theo bề rộng, specs #41–#42, #41 superseded) merged to `main` via PR #43 (2026-12-02); issues #41–#42 closed. v1.9 (system prompt tuỳ chỉnh cho `/btw`, issue #44) merged to `main` via PR #45 (2026-12-02); issue #44 closed. v1.10 (Nghe chép dictation mode + từ thừa đầu/cuối, spec #46, tickets #47–#52) merged to `main` via PR #53 (2026-12-02); issues #46–#52 closed. Dictation sessions are panel-memory only; only `practiceMode` is persisted. v1.5 widens content-script access to `<all_urls>`; v1.6 adds `https://opencode.ai/*` host access for BYOK AI. Keep both permission warnings and privacy docs honest.
 
 ## Workflow — MANDATORY
 
@@ -139,6 +139,7 @@ riff/
 ├── features/
 │   ├── ai/{btw.ts,components,hooks} # /btw parser+prompt, BtwDialog, useBtwChat · useAiSettings, useAiConfig, useBtwPreference
 │   ├── drill/{components,hooks}   # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder + hooks/recorder/, useAbaPlayback
+│   ├── dictation/{components,hooks} # DictationCard, DictationSummary, DictationEmptyState · useDictation
 │   ├── lookup/{components,hooks}  # LookupCard, PageLookupOverlay · useTextLookup, useLookupPreference
 │   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
 │   ├── settings/{components,hooks}# SettingsDialog · useThemePreference
@@ -147,10 +148,11 @@ riff/
 ├── components/
 │   ├── ui/                        # shadcn copy-ins (Base UI, base-nova)
 │   ├── EmptyState.tsx
+│   ├── EmptyStateCard.tsx
 │   ├── ModeToggle.tsx
 │   └── TranslationBar.tsx         # shared by panel + SettingsDialog
 ├── lib/ai/{client,providers,types}.ts # OpenAI-compatible adapter (no chrome/React/translation types)
-├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,modes,cues,lookup,translation,recorder,storage,theme,format,utils}.ts
+├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,dictation,modes,cues,lru,lookup,translation,recorder,storage,theme,format,utils}.ts
 ├── public/theme-init.js           # áp theme + skin trước paint (CSP-safe)
 ├── styles/page-lookup.css         # token/utility dùng chung cho card trên trang
 └── tests/
@@ -159,7 +161,7 @@ riff/
     ├── features/ai/{btw,copy,settings-view}.test.ts   # btw: parser, context block, history window
     ├── features/translation/{ai-translation,ai-translation-cache}.test.ts
     ├── lib/ai/client.test.ts
-    ├── lib/{youtube,loop,drill,modes,cues,lookup,lookup-settings,recorder,storage,format,background-transcript,background-router,translation,shared-translator,utils}.test.ts
+    ├── lib/{youtube,loop,drill,dictation,modes,cues,lru,lookup,lookup-settings,recorder,storage,format,background-transcript,background-router,translation,shared-translator,utils}.test.ts
     └── fixtures/youtube.ts
 ```
 

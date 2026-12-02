@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  PRACTICE_MODES,
   PRACTICE_MODE_CAPABILITIES,
   isPracticeMode,
   playingSegmentId,
@@ -13,9 +14,14 @@ const SEGMENTS = [
 ];
 
 describe('practice modes', () => {
+  it('lists watch, practice and dictation in picker order', () => {
+    expect(PRACTICE_MODES).toEqual(['watch', 'practice', 'dictation']);
+  });
+
   it('accepts only the implemented modes', () => {
     expect(isPracticeMode('practice')).toBe(true);
     expect(isPracticeMode('watch')).toBe(true);
+    expect(isPracticeMode('dictation')).toBe(true);
     expect(isPracticeMode('shadow')).toBe(false);
     expect(isPracticeMode(null)).toBe(false);
   });
@@ -23,13 +29,28 @@ describe('practice modes', () => {
   it('marks only practice as a drill mode', () => {
     expect(PRACTICE_MODE_CAPABILITIES.practice).toMatchObject({
       label: 'Luyện',
+      badge: 'Luyện nói',
       drill: true,
       continuousPlayback: false,
+      dictation: false,
     });
     expect(PRACTICE_MODE_CAPABILITIES.watch).toMatchObject({
       label: 'Xem',
+      badge: 'Đang xem',
       drill: false,
       continuousPlayback: true,
+      dictation: false,
+    });
+  });
+
+  it('exposes dictation as neither drill nor continuous playback', () => {
+    expect(PRACTICE_MODE_CAPABILITIES.dictation).toEqual({
+      label: 'Nghe chép',
+      badge: 'Nghe chép',
+      hint: 'Nghe một câu rồi gõ lại',
+      drill: false,
+      continuousPlayback: false,
+      dictation: true,
     });
   });
 });

@@ -18,9 +18,20 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **caption track** | Một track phụ đề YouTube. Ưu tiên track `en` do người làm (`kind !== "asr"`, `vssId` không bắt đầu `a.`), sau đó track `en` auto. |
 | **transcript** | Tập caption đã capture, parse (srv3/json3) và gộp thành segment. |
 | **loop mark** | Cặp `startMs`/`endMs` do người dùng đặt thủ công khi không có caption hoặc muốn drill một đoạn khác. |
-| **drill** | Một chế độ luyện trên riff. Hiện có **Nhắc lại (repeat-after)** trong chế độ Luyện; sau này thêm nói đuổi, dictation, ngữ điệu, cụm từ. |
+| **drill** | Một kỹ thuật luyện trên riff. Hiện có **Nhắc lại (repeat-after)** trong chế độ Luyện; **Nghe chép** là chế độ riêng (không phải drill trong Luyện); sau này thêm nói đuổi, ngữ điệu, cụm từ. |
 | **chế độ Xem** | Cách dùng panel để xem video liên tục như YouTube: transcript + bản dịch, highlight câu đang phát, bấm câu để tua + phát. Không ghi âm, không phải drill. Lưu ở `Settings.practiceMode = 'watch'`, mặc định. |
 | **chế độ Luyện** | Cách dùng panel để drill repeat-after: chọn câu, nghe một lượt, ghi âm, A/B/A, Đạt/Chưa. Lưu ở `Settings.practiceMode = 'practice'`. |
+| **Nghe chép** | Kỹ thuật nghe một câu rồi gõ lại toàn bộ câu; chấm word-level diff và ẩn đáp án tới khi kiểm tra/xem. Là chế độ dùng panel thứ ba, **không phải drill trong Luyện**; không ghi âm, không chấm phát âm. |
+| **chế độ Nghe chép** | Cách dùng panel cho Nghe chép: hàng đợi câu tuần tự theo video, card chép câu, rate 0.75x/1x local, phiên theo video. Lưu ở `Settings.practiceMode = 'dictation'`; mặc định vẫn `watch`. |
+| **phiên nghe chép** | Trạng thái Nghe chép của **một video** trong bộ nhớ panel: câu hiện tại, rate, toggle từ thừa đầu/cuối, draft và entry từng câu. Giữ tối đa 10 video (LRU), không ghi storage, mất khi đóng/reload panel; khác **session** 8–10 phút. |
+| **đáp án** | Câu gốc tiếng Anh của câu đang chép. Ẩn hoàn toàn trước khi kiểm tra/xem; khi đã checked/revealed thì hiện trong card, kèm diff theo từ. |
+| **đã kiểm tra** | Entry `checked`: người học gửi draft không rỗng bằng **Kiểm tra**/Enter. Có `Đúng X/Y từ`, gần đúng/thiếu/sai, được tính accuracy; textarea khoá tới **Thử lại**. |
+| **đã xem đáp án** | Entry `revealed`: người học bấm **Xem đáp án**. Hiện đáp án + diff (nếu có draft) nhưng **không tính accuracy** và khoá kiểm tra tới **Thử lại**. |
+| **bỏ qua (nghe chép)** | Entry `skipped`: rời câu mà không kiểm tra/xem. Vẫn **chưa done**, không tính accuracy; câu đã checked/revealed giữ nguyên trạng thái khi bấm Bỏ qua. |
+| **từ thừa** | Từ người học gõ không khớp từ gốc trong câu. Từ thừa giữa câu luôn hiện đỏ/gạch; từ thừa đầu/cuối có thể được bỏ qua. |
+| **từ thừa đầu/cuối** | Từ gõ thêm trước từ khớp đầu tiên hoặc sau từ khớp cuối cùng **sau khi ghép substitution trong gap**, điển hình do audio lọt sang câu bên cạnh. Khi toggle **Bỏ qua từ thừa đầu/cuối** bật, chúng vào `ignoredExtras`, hiện muted “Ngoài câu (bỏ qua)” và không tính vào extras/accuracy/near/missing/wrong. |
+| **gần đúng** | Từ gốc dài ≥ 4 ký tự và từ gõ khác đúng 1 ký tự (edit distance 1). Được highlight nhưng **không tính là đúng**. |
+| **tổng kết nghe chép** | Recap cuối hàng đợi khi mọi câu đều có entry: `Đã chép X/Y`, `Đúng A/B từ`, gần đúng, đã xem, bỏ qua. Chỉ checked tính accuracy; **Làm lại từ đầu** tạo phiên mới. |
 | **repeat-after** | Kỹ thuật mặc định của v1: nghe hết riff → video pause → nói lại → ghi âm. Riff phát **một lượt**; nghe lại bằng nút **Phát lại**. UI gọi là **Nhắc lại**. |
 | **shadowing** | Kỹ thuật nói **đồng thời** với speaker, trễ khoảng 0,5–1 giây, bắt chước rhythm/stress/ngắt. V1 **không** làm; để v1.1 với tên **Nói đuổi**. |
 | **shadow / nói đuổi** | Chế độ nói đồng thời với video. Cần tai nghe; run 20–60 giây; v1.1. |
@@ -69,6 +80,11 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **transcript** | **caption** | Caption là dữ liệu thô từ YouTube; transcript là kết quả parse và gộp thành segment. |
 | **bản dịch** | **transcript** | Transcript là caption tiếng Anh đã parse; bản dịch là text tiếng Việt của riff, không ghi đè transcript. |
 | **loop mark** | **segment** | Segment do thuật toán tạo; loop mark do người dùng đặt thủ công. |
+| **Nghe chép** | **chế độ Luyện** | Nghe chép gõ lại cả câu, không ghi âm/không rating; Luyện nói lại, ghi âm và A/B/A. |
+| **Nghe chép** | **shadowing / nói đuổi** | Nghe chép nghe hết câu rồi gõ; shadowing nói đồng thời với speaker và chưa làm. |
+| **phiên nghe chép** | **session** | Phiên nghe chép là trạng thái từng video trong RAM (LRU 10), mất khi đóng panel; session là buổi luyện 8–10 phút (v1.1), không phải một mode. |
+| **đã xem đáp án** | **đã kiểm tra** | Cả hai đều mở chữ và đều được tính attempted; chỉ đã kiểm tra mới góp accuracy/near, còn đã xem bị loại khỏi accuracy và khoá kiểm tra. |
+| **từ thừa giữa câu** | **từ thừa đầu/cuối** | Giữa câu luôn strict, hiện đỏ/gạch; đầu/cuối có thể được bỏ qua khi toggle bật, hiện muted và không tính điểm. |
 
 ## 3. Liên quan
 
