@@ -7,7 +7,7 @@ document_type: flow
 
 # Riff Drill Flow
 
-Luồng drill end-to-end của v1: từ video YouTube đến một lượt so giọng. V1 dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. Bản dịch EN–VI là tuỳ chọn, mặc định tắt. Nói đuổi để v1.1.
+Luồng drill end-to-end của v1.3: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bản dịch EN–VI là tuỳ chọn, mặc định tắt. Nói đuổi để sau.
 
 ```mermaid
 sequenceDiagram
@@ -87,12 +87,12 @@ Không dùng `playerVars.end`; rAF là cơ chế chính. Tab ẩn → pause cả
 
 ### 1.4. Bản dịch EN–VI (tuỳ chọn)
 
-Toggle **Bản dịch** ở header (mặc định tắt) và select **Nguồn dịch** (`Tự động` / `On-device` / `YouTube`) lưu toàn cục. Khi bật và có active segment, card “Câu đang luyện” nằm ngay dưới `VideoHeader` (ngoài vùng scroll) hiện EN + VI + nguồn/trạng thái.
+Toggle **Bản dịch** ở header (mặc định tắt) và select **Nguồn dịch** (`Tự động` / `On-device` / `YouTube`) lưu toàn cục. Khi bật, thanh dịch mảnh nằm ngay dưới `VideoHeader` (ngoài vùng scroll); danh sách riff là nơi duy nhất hiện EN + VI, không còn card lặp câu.
 
 - **Tự động:** Chrome Translator nếu `availability()` là `available`; ngược lại YouTube. Không tự tải gói.
 - **On-device:** dịch text của riff trong side panel; gói cần tải chỉ tải khi người học chọn/bấm nút, có tiến độ; không gửi text/audio ra ngoài.
 - **YouTube:** fetch track EN đã chọn với `tlang=vi`, ghép cue chồng lấn (fallback cue gần nhất trong 500ms); không ghi đè transcript/cache/drill tiếng Anh.
-- Đổi riff → card đổi theo; đổi video → reset. Lỗi nguồn → hint + Thử lại, không tự đổi nguồn.
+- Đổi riff/video → câu active và hàng đợi đổi theo; cache session giữ kết quả đã dịch. Lỗi nguồn → hint + Thử lại trên thanh dịch, không tự đổi nguồn.
 
 ### 1.5. Ghi âm
 
@@ -111,10 +111,23 @@ Người dùng bấm “Nghe cặp” để chạy **A/B/A**: original → 0,4s 
 Sau khi nghe A/B/A, người dùng chọn **Đạt** hoặc **Chưa**. Take 2 là tùy chọn: có thể chấm ngay sau take 1 đã review, hoặc ghi thêm take 2 rồi mới chấm.
 
 - `good` = chuyển câu; `again` = luyện lại; `new` = chưa đụng.
+- Danh sách chỉ hiện tag trạng thái **Luyện lại** / **Đạt** sau khi câu đã được chấm; **Mới** là mặc định nên không hiện, chỉ còn số thứ tự với màu trạng thái.
 - Progress bar tính theo số riff đã có ít nhất 1 take, không theo `good`.
 - “Chưa” 2 lần → câu khó (v1.1).
 
 Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms, flush khi `pagehide`/`visibilitychange`/click riff.
+
+### 1.7. Chế độ Xem
+
+**Xem** là chế độ mặc định; người dùng chuyển segmented control ở header sang **Luyện** khi muốn drill. Khi ở Xem, panel đã dừng sạch loop/ghi âm/A-B/A, giữ nguyên vị trí video và câu đang chọn.
+
+- Video chạy liên tục bằng control của YouTube; panel poll `GET_VIDEO_STATE` mỗi 500ms.
+- `playingSegmentId(segments, currentTime)` highlight câu đang phát; ở khoảng lặng giữ câu vừa đi qua.
+- Khi câu đang phát đổi và hàng của nó ra khỏi viewport, danh sách tự cuộn mượt để neo hàng ở khoảng 40% chiều cao; hàng còn trong viewport thì không cuộn. Toggle **Tự cuộn** ở footer Xem, mặc định bật, lưu `Settings.autoScroll`; tắt thì danh sách đứng yên.
+- Bấm một câu → chọn câu + lưu progress, gửi `SEEK_TO { timeMs: startMs, play: true }`; content script dừng loop cũ (nếu còn), tua và phát. Không dùng `PLAY_RIFF`.
+- Ẩn transport, Ghi âm, Đạt/Chưa, A/B/A, manual A/B và take review; danh sách + thanh dịch vẫn hiện.
+- Không transcript → notice “Xem cần phụ đề”, gợi ý chuyển Luyện để dùng A/B.
+- Quay lại **Luyện**: video pause tại chỗ, giữ câu đang chọn, không tự phát riff.
 
 ## 2. Đường lui và trạng thái lỗi
 
@@ -122,8 +135,10 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 | --- | --- |
 | Video không có caption | Manual A/B: đặt A/B, nudge ±0,1s, loop, lưu mark; vẫn record/rating |
 | Fetch transcript lỗi/200 rỗng | Như trên; thông báo đúng lý do, không chặn drill |
-| Bản dịch YouTube lỗi/không có | Card vẫn hiện câu EN + hint; `not-translatable` không fallback Android |
+| Bản dịch YouTube lỗi/không có | Danh sách vẫn hiện EN; thanh dịch hiện hint; `not-translatable` không fallback Android |
 | On-device không hỗ trợ | Hint chuyển sang YouTube hoặc tắt bản dịch; không crash |
+| Xem không có transcript | Notice “Xem cần phụ đề”; chuyển Luyện để dùng A/B |
+| Xem bị chặn autoplay | Toast hướng dẫn bấm Play trên YouTube; câu đã chọn vẫn giữ |
 | Ads | Dừng loop, báo “Đang quảng cáo”; sau ad seek lại start |
 | Tab ẩn | Pause video + loop; báo “loop tạm dừng vì tab ẩn” |
 | Video đổi (SPA) | Reset panel, load transcript mới; nếu đang thu thì huỷ take |

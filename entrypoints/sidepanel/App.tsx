@@ -1,13 +1,21 @@
-import { Clapperboard, Radio, Sparkles, TriangleAlert } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  Clapperboard,
+  Eye,
+  Radio,
+  Sparkles,
+  TriangleAlert,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 
 import { DrillControls } from '@/components/DrillControls';
 import { EmptyState } from '@/components/EmptyState';
+import { ModeToggle } from '@/components/ModeToggle';
 import { SegmentList } from '@/components/SegmentList';
 import { TakeReview } from '@/components/TakeReview';
-import { TranslationCard } from '@/components/TranslationCard';
+import { TranslationBar } from '@/components/TranslationBar';
 import { TranslationToggle } from '@/components/TranslationToggle';
 import { VideoHeader } from '@/components/VideoHeader';
 import {
@@ -25,16 +33,24 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster } from '@/components/ui/sonner';
+import { Toggle } from '@/components/ui/toggle';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { cueForText } from '@/lib/cues';
+import {
+  PRACTICE_MODE_CAPABILITIES,
+  playingSegmentId,
+  type PracticeMode,
+} from '@/lib/modes';
 import { recorderErrorMessage } from '@/lib/recorder';
 import { cn } from '@/lib/utils';
 
 import { ManualAbPanel } from './ManualAbPanel';
 import { SavedVideosDialog } from './SavedVideosDialog';
 import { useAbaPlayback } from './hooks/useAbaPlayback';
+import { useAutoScrollPreference } from './hooks/useAutoScrollPreference';
 import { useDrill } from './hooks/useDrill';
+import { usePracticeModePreference } from './hooks/usePracticeModePreference';
 import { useProgressPersistence } from './hooks/useProgressPersistence';
 import { useRecorder } from './hooks/useRecorder';
 import { useRiffTranslation } from './hooks/useRiffTranslation';
@@ -70,7 +86,11 @@ function LoadingRiffs() {
 }
 
 export default function App() {
-  const session = useRiffSession();
+  const modePreference = usePracticeModePreference();
+  const mode = modePreference.mode;
+  const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
+  const autoScrollPreference = useAutoScrollPreference();
+  const session = useRiffSession(mode);
   useProgressPersistence();
   const { theme, resolved, setTheme } = useThemePreference();
   const translationPreference = useTranslationPreference();
@@ -87,6 +107,7 @@ export default function App() {
       routeError: state.routeError,
       currentTimeMs: state.currentTimeMs,
       durationMs: state.durationMs,
+      paused: state.paused,
       isAd: state.isAd,
       isLive: state.isLive,
       transcriptLoading: state.transcriptLoading,
@@ -142,18 +163,42 @@ export default function App() {
     () => selectActiveSegment(view),
     [view.segments, view.activeSegmentId],
   );
+  const watchSegmentId = useMemo(
+    () =>
+      mode === 'watch'
+        ? playingSegmentId(view.segments, view.currentTimeMs)
+        : null,
+    [mode, view.currentTimeMs, view.segments],
+  );
+  const displayActiveId =
+    mode === 'watch'
+      ? (watchSegmentId ?? view.activeSegmentId)
+      : view.activeSegmentId;
+  const displayActiveSegment = useMemo(
+    () =>
+      view.segments && displayActiveId
+        ? (view.segments.find((segment) => segment.id === displayActiveId) ??
+          null)
+        : null,
+    [displayActiveId, view.segments],
+  );
   const translationText =
     translationPreference.enabled &&
-    view.rangeSource === 'segment' &&
-    activeSegment &&
-    activeSegment.text.trim().length > 0
-      ? activeSegment.text
+    displayActiveSegment &&
+    displayActiveSegment.text.trim().length > 0
+      ? displayActiveSegment.text
       : null;
+  const translationRange = displayActiveSegment
+    ? {
+        startMs: displayActiveSegment.startMs,
+        endMs: displayActiveSegment.endMs,
+      }
+    : null;
   const translation = useRiffTranslation({
     enabled: translationPreference.enabled,
     source: translationPreference.source,
     text: translationText,
-    range,
+    range: translationRange,
     videoId: view.videoId,
     tabId: view.tabId,
   });
@@ -168,7 +213,7 @@ export default function App() {
     activeStatus: translation.status,
     videoId: view.videoId,
     segments: view.segments ?? [],
-    activeId: view.activeSegmentId,
+    activeId: displayActiveSegment?.id ?? null,
     visibleIds,
     youtubeCues: translation.cues,
     activeTranslation: translation.translation,
@@ -254,6 +299,28 @@ export default function App() {
     aba.running ||
     !(drill.state.phase === 'reviewing' && drill.state.reviewed);
 
+  const handleModeChange = (next: PracticeMode) => {
+    if (next === mode) {
+      return;
+    }
+    // A mode switch is a context change: drop any armed/recording take, stop
+    // A/B/A audio and reset the drill, but never seek the video.
+    aba.cancel();
+    recorder.reset();
+    drill.cancel();
+    setManualOpen(false);
+    modePreference.setMode(next);
+
+    if (next === 'watch') {
+      void session.stopLoopIfNeeded();
+      // Xem should feel like YouTube, not inherit the riff practice speed.
+      session.setVideoRate(1);
+    } else {
+      // Luyện owns the video while the learner picks a sentence.
+      void session.stopRiff();
+    }
+  };
+
   const handleSelectRiff = (segmentId: string) => {
     if (recorder.active) {
       toast.info('Đang thu — dừng bản ghi trước khi đổi câu.');
@@ -268,6 +335,19 @@ export default function App() {
     }
     drill.startRiff(segmentId);
     void session.selectRiff(segmentId);
+  };
+
+  const handleSegmentSelect = (segmentId: string) => {
+    if (modeCapabilities.drill) {
+      handleSelectRiff(segmentId);
+      return;
+    }
+    if (recorder.active) {
+      toast.info('Đang thu — dừng bản ghi trước khi tua.');
+      return;
+    }
+    aba.cancel();
+    void session.seekToSegment(segmentId);
   };
 
   const handlePlay = () => {
@@ -555,6 +635,20 @@ export default function App() {
       return <LoadingRiffs />;
     }
     if (view.status === 'manual') {
+      if (!modeCapabilities.drill) {
+        return (
+          <Alert className="comic-panel border-2 border-foreground bg-secondary/50">
+            <Eye aria-hidden="true" />
+            <AlertTitle className="text-sm font-black">
+              Xem cần phụ đề
+            </AlertTitle>
+            <AlertDescription className="text-sm">
+              Video này không có transcript để highlight câu. Chuyển sang Luyện
+              để luyện bằng A/B thủ công.
+            </AlertDescription>
+          </Alert>
+        );
+      }
       return (
         <>
           {failureAlert}
@@ -570,9 +664,13 @@ export default function App() {
         {view.segments && view.segments.length > 0 ? (
           <SegmentList
             activeId={view.activeSegmentId}
-            onSelect={handleSelectRiff}
+            autoScroll={
+              modeCapabilities.continuousPlayback && autoScrollPreference.enabled
+            }
+            onSelect={handleSegmentSelect}
             onVisibleChange={handleVisibleChange}
             pending={segmentTranslations.pending}
+            playingId={mode === 'watch' ? watchSegmentId : null}
             progress={view.progress}
             segments={view.segments}
             translations={segmentTranslations.translations}
@@ -580,27 +678,28 @@ export default function App() {
         ) : (
           <LoadingRiffs />
         )}
-        {takeReview}
+        {modeCapabilities.drill ? takeReview : null}
       </>
     );
   })();
 
   return (
     <TooltipProvider delay={250}>
-      <div className="mx-auto flex h-dvh w-full max-w-[400px] flex-col overflow-hidden bg-background">
+      <div className="flex h-dvh w-full flex-col overflow-hidden bg-background">
         <header className="shrink-0 px-3 pt-2.5">
           <div className="mb-2 flex items-end justify-between gap-2">
             <div className="flex items-end gap-2">
               <h1 className="comic-title text-3xl leading-none">RIFF!</h1>
               <span className="comic-shadow-sm mb-0.5 flex items-center gap-1 rounded-full border-2 border-foreground bg-secondary px-2 py-0.5 text-[11px] font-black tracking-[0.12em] uppercase">
-                <Sparkles aria-hidden="true" className="size-3" />
-                Luyện nói
+                {mode === 'watch' ? (
+                  <Eye aria-hidden="true" className="size-3" />
+                ) : (
+                  <Sparkles aria-hidden="true" className="size-3" />
+                )}
+                {mode === 'watch' ? 'Đang xem' : 'Luyện nói'}
               </span>
             </div>
             <div className="flex items-center gap-1 pb-0.5">
-              <span className="text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
-                Nhắc lại
-              </span>
               <SavedVideosDialog />
               <TranslationToggle
                 enabled={translationPreference.enabled}
@@ -616,6 +715,13 @@ export default function App() {
             </div>
           </div>
 
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <ModeToggle mode={mode} onChange={handleModeChange} />
+            <span className="min-w-0 truncate text-right text-[10px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
+              {modeCapabilities.hint}
+            </span>
+          </div>
+
           {showVideoHeader ? (
             <VideoHeader
               badge={badge}
@@ -629,10 +735,9 @@ export default function App() {
             />
           ) : null}
 
-          {translationText !== null && activeSegment ? (
-            <TranslationCard
+          {translationPreference.enabled ? (
+            <TranslationBar
               action={translation.action}
-              english={activeSegment.text}
               hint={translation.hint}
               label={translation.label}
               onDownload={translation.download}
@@ -641,7 +746,6 @@ export default function App() {
               progress={translation.progress}
               source={translationPreference.source}
               status={translation.status}
-              translation={translation.translation}
             />
           ) : null}
         </header>
@@ -653,7 +757,9 @@ export default function App() {
                 <Clapperboard aria-hidden="true" />
                 <AlertTitle className="text-sm font-black">Đang quảng cáo</AlertTitle>
                 <AlertDescription className="text-sm">
-                  Loop tạm dừng. Panel sẽ chạy lại sau quảng cáo.
+                  {modeCapabilities.drill
+                    ? 'Loop tạm dừng. Panel sẽ chạy lại sau quảng cáo.'
+                    : 'Video tiếp tục sau quảng cáo. Panel giữ nguyên câu đang xem.'}
                 </AlertDescription>
               </Alert>
             </div>
@@ -664,61 +770,86 @@ export default function App() {
           </ScrollArea>
         </main>
 
-        <DrillControls
-          canCompare={
-            recorder.takes.length > 0 &&
-            range !== null &&
-            !controlsDisabled &&
-            !recorder.active
-          }
-          canRecord={canRecord}
-          compareRunning={aba.running}
-          disabled={controlsDisabled}
-          disabledReason={disabledReason}
-          drillPhase={drill.state.phase}
-          manualActive={view.rangeSource === 'manual'}
-          manualDisabled={manualDisabled || recorder.active}
-          micBlocked={recorder.micBlocked}
-          onCompare={() => {
-            if (recorder.active || aba.running) {
-              return;
+        {modeCapabilities.drill ? (
+          <DrillControls
+            canCompare={
+              recorder.takes.length > 0 &&
+              range !== null &&
+              !controlsDisabled &&
+              !recorder.active
             }
-            void aba.play();
-          }}
-          onOpenManual={handleOpenManual}
-          onOpenMicSettings={recorder.openSettings}
-          onPlay={handlePlay}
-          onRate={handleRate}
-          onRateChange={session.setRate}
-          onRateCommit={session.commitRate}
-          onRecord={handleRecord}
-          onStop={() => {
-            aba.cancel();
-            void session.stopRiff();
-          }}
-          onStopRecord={recorder.stop}
-          phase={view.loopPhase}
-          range={range}
-          rangeLabel={rangeLabel}
-          rate={view.rate}
-          ratingDisabled={ratingDisabled}
-          ratingValue={drill.state.rating}
-          recordHint={recordHint}
-          recorderStage={recorder.stage}
-        />
+            canRecord={canRecord}
+            compareRunning={aba.running}
+            disabled={controlsDisabled}
+            disabledReason={disabledReason}
+            drillPhase={drill.state.phase}
+            manualActive={view.rangeSource === 'manual'}
+            manualDisabled={manualDisabled || recorder.active}
+            micBlocked={recorder.micBlocked}
+            onCompare={() => {
+              if (recorder.active || aba.running) {
+                return;
+              }
+              void aba.play();
+            }}
+            onOpenManual={handleOpenManual}
+            onOpenMicSettings={recorder.openSettings}
+            onPlay={handlePlay}
+            onRate={handleRate}
+            onRateChange={session.setRate}
+            onRateCommit={session.commitRate}
+            onRecord={handleRecord}
+            onStop={() => {
+              aba.cancel();
+              void session.stopRiff();
+            }}
+            onStopRecord={recorder.stop}
+            phase={view.loopPhase}
+            range={range}
+            rangeLabel={rangeLabel}
+            rate={view.rate}
+            ratingDisabled={ratingDisabled}
+            ratingValue={drill.state.rating}
+            recordHint={recordHint}
+            recorderStage={recorder.stage}
+          />
+        ) : (
+          <div className="flex shrink-0 items-start justify-between gap-2 border-t-2 border-foreground bg-card px-3 py-2">
+            <p className="min-w-0 flex-1 text-[11px] leading-snug font-bold text-muted-foreground">
+              {view.paused
+                ? 'Video đang tạm dừng — bấm Play trên YouTube, hoặc bấm một câu để tua và phát.'
+                : 'Đang phát liên tục như YouTube — bấm một câu để tua tới đó.'}
+            </p>
+            <Toggle
+              aria-label={`Tự cuộn theo câu đang phát: ${
+                autoScrollPreference.enabled ? 'bật' : 'tắt'
+              }. Bấm để ${autoScrollPreference.enabled ? 'tắt' : 'bật'}`}
+              className="h-6 shrink-0 gap-1 rounded-md border-2 border-foreground px-1.5 text-[10px] font-black tracking-[0.08em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+              onPressedChange={autoScrollPreference.setEnabled}
+              pressed={autoScrollPreference.enabled}
+              size="sm"
+              type="button"
+            >
+              <ArrowDownToLine aria-hidden="true" className="size-3" />
+              Tự cuộn
+            </Toggle>
+          </div>
+        )}
 
-        <Dialog onOpenChange={setManualOpen} open={manualOpen}>
-          <DialogContent className="max-h-[85dvh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="comic-title text-2xl">Đặt A/B thủ công</DialogTitle>
-              <DialogDescription className="text-sm">
-                Tua video trên YouTube tới chỗ muốn luyện, rồi đặt A và B. Panel chỉ đọc
-                thời điểm hiện tại của video, không tự tua.
-              </DialogDescription>
-            </DialogHeader>
-            {manualPanel}
-          </DialogContent>
-        </Dialog>
+        {modeCapabilities.drill ? (
+          <Dialog onOpenChange={setManualOpen} open={manualOpen}>
+            <DialogContent className="max-h-[85dvh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle className="comic-title text-2xl">Đặt A/B thủ công</DialogTitle>
+                <DialogDescription className="text-sm">
+                  Tua video trên YouTube tới chỗ muốn luyện, rồi đặt A và B. Panel chỉ đọc
+                  thời điểm hiện tại của video, không tự tua.
+                </DialogDescription>
+              </DialogHeader>
+              {manualPanel}
+            </DialogContent>
+          </Dialog>
+        ) : null}
 
         <Toaster position="top-center" />
       </div>

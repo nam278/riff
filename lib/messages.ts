@@ -89,7 +89,7 @@ export type MicPermissionMessage =
   | { type: 'MIC_PERMISSION_GRANTED' }
   | { type: 'MIC_PERMISSION_DENIED'; reason: MicPermissionFailureReason };
 
-/** Content script acknowledgement for `PLAY_RIFF` / `STOP` / `SET_RATE`. */
+/** Content script acknowledgement for `PLAY_RIFF` / `STOP` / `SET_RATE` / `SEEK_TO`. */
 export type CommandResponse = { ok: true } | { ok: false; error: string };
 
 /** What the background router resolves any side-panel command to. */
@@ -115,6 +115,14 @@ export type Msg =
     }
   | { type: 'STOP'; tabId?: number }
   | { type: 'SET_RATE'; tabId?: number; rate: number }
+  | {
+      /** Xem mode: jump the video clock without starting a riff loop. */
+      type: 'SEEK_TO';
+      tabId?: number;
+      timeMs: number;
+      /** Defaults to true so a click on a sentence resumes playback. */
+      play?: boolean;
+    }
   | {
       type: 'FETCH_TRANSCRIPT';
       tabId?: number;

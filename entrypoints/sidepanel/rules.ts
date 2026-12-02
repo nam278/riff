@@ -513,6 +513,12 @@ export function commandErrorMessage(error: string): string {
       return 'Đoạn riff không hợp lệ — chọn lại.';
     case 'invalid-rate':
       return 'Tốc độ không hợp lệ.';
+    case 'invalid-seek':
+      return 'Không tua được tới câu này.';
+    case 'autoplay-blocked':
+      return 'Trình duyệt chặn tự phát — bấm Play trên YouTube rồi thử lại.';
+    case 'play-failed':
+      return 'Không phát được video — bấm Play trên YouTube rồi thử lại.';
     default:
       return `Không chạy được lệnh (${error}).`;
   }

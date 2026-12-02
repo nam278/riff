@@ -37,11 +37,20 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 ## 2. V1.2 — riff một lượt + bản dịch EN–VI
 
 - Riff phát đúng một lượt, dừng ở cuối; phát lại thủ công; bỏ repeats/gap/badge ×N khỏi flow chính.
-- Toggle **Bản dịch** mặc định tắt; card “Câu đang luyện” EN+VI dưới video header.
+- Toggle **Bản dịch** mặc định tắt; card “Câu đang luyện” EN+VI dưới video header (v1.3 bỏ card, thay bằng thanh dịch mảnh + VI trong danh sách).
 - Nguồn dịch `Tự động` / `On-device` / `YouTube`, lưu toàn cục; YouTube dùng `tlang=vi`, on-device dùng Chrome Translator.
 - Không IPA, không scoring, không persist bản dịch.
 
-## 3. V1.1 — sau khi v1 chạy
+## 3. V1.3 — chế độ Luyện / Xem
+
+- Thêm segmented **Xem / Luyện** ở header (Xem đứng đầu), lưu `Settings.practiceMode`, mặc định Xem.
+- **Xem:** video phát liên tục bằng control YouTube; side panel highlight câu đang phát, tự cuộn theo câu (toggle ở footer, mặc định bật), bấm câu để tua + phát; ẩn ghi âm/rating/A-B/take.
+- Chuyển mode dừng sạch loop/ghi âm/A-B/A, giữ vị trí video và câu đang chọn.
+- Bỏ card “Câu đang luyện” lặp câu; thay bằng thanh dịch mảnh (nguồn + trạng thái + tải/thử lại); danh sách là nơi duy nhất hiện EN+VI.
+- Panel fluid width theo Chrome; thêm license MIT.
+- Registry `lib/modes.ts` để thêm shadowing/dictation sau này.
+
+## 4. Nền tảng sau v1.3
 
 - **Nói đuổi (shadow đồng thời):** run 20–60s, cần tai nghe, không thu hoặc thu có cảnh báo.
 - **Session 8–10 phút:** 2–3 riff ôn + 2–3 riff mới + summary.
@@ -54,7 +63,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **Virtual list** (`@tanstack/react-virtual`) nếu transcript > 200–300 dòng.
 - **Offscreen recording** nếu cần sống sót khi đóng panel.
 
-## 4. Sau v1.1
+## 5. Sau nền tảng
 
 - Drill dictation: nghe riff rồi gõ lại.
 - Drill ngữ điệu: so contour cao độ với bản gốc.
@@ -63,7 +72,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Đồng bộ tiến độ qua tài khoản.
 - Bản web/mobile dùng chung `lib/`.
 
-## 5. Ngoài phạm vi
+## 6. Ngoài phạm vi
 
 - Tải video hoặc tách audio khỏi YouTube.
 - Dịch sang ngôn ngữ đích khác tiếng Việt.

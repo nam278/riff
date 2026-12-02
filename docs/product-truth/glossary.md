@@ -18,7 +18,9 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **caption track** | Một track phụ đề YouTube. Ưu tiên track `en` do người làm (`kind !== "asr"`, `vssId` không bắt đầu `a.`), sau đó track `en` auto. |
 | **transcript** | Tập caption đã capture, parse (srv3/json3) và gộp thành segment. |
 | **loop mark** | Cặp `startMs`/`endMs` do người dùng đặt thủ công khi không có caption hoặc muốn drill một đoạn khác. |
-| **drill** | Một chế độ luyện trên riff. V1 chỉ có **Nhắc lại (repeat-after)**; sau này thêm nói đuổi, dictation, ngữ điệu, cụm từ. |
+| **drill** | Một chế độ luyện trên riff. Hiện có **Nhắc lại (repeat-after)** trong chế độ Luyện; sau này thêm nói đuổi, dictation, ngữ điệu, cụm từ. |
+| **chế độ Xem** | Cách dùng panel để xem video liên tục như YouTube: transcript + bản dịch, highlight câu đang phát, bấm câu để tua + phát. Không ghi âm, không phải drill. Lưu ở `Settings.practiceMode = 'watch'`, mặc định. |
+| **chế độ Luyện** | Cách dùng panel để drill repeat-after: chọn câu, nghe một lượt, ghi âm, A/B/A, Đạt/Chưa. Lưu ở `Settings.practiceMode = 'practice'`. |
 | **repeat-after** | Kỹ thuật mặc định của v1: nghe hết riff → video pause → nói lại → ghi âm. Riff phát **một lượt**; nghe lại bằng nút **Phát lại**. UI gọi là **Nhắc lại**. |
 | **shadowing** | Kỹ thuật nói **đồng thời** với speaker, trễ khoảng 0,5–1 giây, bắt chước rhythm/stress/ngắt. V1 **không** làm; để v1.1 với tên **Nói đuổi**. |
 | **shadow / nói đuổi** | Chế độ nói đồng thời với video. Cần tai nghe; run 20–60 giây; v1.1. |
@@ -34,7 +36,8 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **MAIN world** | Content script chạy trong JavaScript context của trang, đọc được `ytInitialPlayerResponse` và `getAudioTrack()`. |
 | **video state** | `tabId`, `videoId`, `currentTime`, `duration`, `paused`, `hasVideo`, `isLive`, `isAd` mà side panel hỏi content script. |
 | **manual A/B** | Mode đặt điểm start/end thủ công để loop khi không có transcript. Là mode hạng nhất, không phải màn lỗi. |
-| **bản dịch** | Câu tiếng Việt của riff đang luyện, hiện trong card “Câu đang luyện” khi toggle Bản dịch bật. Là tuỳ chọn, mặc định tắt, chỉ lưu trong session. |
+| **bản dịch** | Câu tiếng Việt của riff, hiện ngay dưới EN trong danh sách khi toggle Bản dịch bật. Tuỳ chọn, mặc định tắt, chỉ lưu trong session. |
+| **tự cuộn** | Ở chế độ Xem, danh sách tự đưa câu đang phát vào viewport khi câu đổi và hàng đã ra khỏi màn hình. Bật/tắt ở footer Xem, lưu `Settings.autoScroll`, mặc định bật. |
 | **nguồn dịch** | Cách lấy bản dịch: `Tự động` (on-device nếu sẵn sàng, ngược lại YouTube), `On-device` (Chrome Translator), hoặc `YouTube` (`tlang=vi` trên track EN). Lưu toàn cục. |
 | **on-device translation** | Dịch EN→VI bằng Chrome Translator API ngay trên máy; không gửi text/audio lên server. Gói ngôn ngữ do Chrome quản lý. |
 
@@ -45,6 +48,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **riff** | **segment** | Segment là đơn vị kỹ thuật của transcript; riff là segment được chọn làm đơn vị học. |
 | **repeat-after** | **shadowing** | Repeat-after là nghe hết rồi nói; shadowing là nói đồng thời. V1 dạy repeat-after. |
 | **shadow / nói đuổi** | **repeat-after** | Nói đuổi không có gap; cần tai nghe và run dài hơn. |
+| **repeat-after** | **chế độ Xem** | Repeat-after là drill: nghe rồi nói, có ghi âm. Xem chỉ phát video và đọc transcript, không ghi âm. |
 | **take** | **attempt** | Take là bản ghi cụ thể; attempt là lượt thử được đếm trong stats. |
 | **status good** | **điểm phát âm** | `good` là quyết định chuyển câu, không phải scoring. |
 | **transcript** | **caption** | Caption là dữ liệu thô từ YouTube; transcript là kết quả parse và gộp thành segment. |

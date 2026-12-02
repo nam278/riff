@@ -536,6 +536,76 @@ describe('index migration', () => {
     expect(settings.translationSource).toBe('youtube');
   });
 
+  it('defaults practice mode to watch for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.practiceMode;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.practiceMode).toBe('watch');
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the practice mode and rejects an unknown mode', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ practiceMode: 'practice' });
+    expect((await storage.getIndex()).settings.practiceMode).toBe('practice');
+
+    await expect(
+      storage.updateSettings({
+        practiceMode: 'shadow' as never,
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.practiceMode).toBe('practice');
+  });
+
+  it('defaults watch auto-scroll on for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.autoScroll;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.autoScroll).toBe(true);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists watch auto-scroll and rejects a non-boolean', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ autoScroll: false });
+    expect((await storage.getIndex()).settings.autoScroll).toBe(false);
+
+    await expect(
+      storage.updateSettings({
+        autoScroll: 'yes' as never,
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.autoScroll).toBe(false);
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');
