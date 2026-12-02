@@ -35,7 +35,7 @@ const loads = new Map<string, Promise<void>>();
 /** Invalidates in-flight loads/writes after a clear or video deletion. */
 let cacheGeneration = 0;
 
-/** Current cache generation; callers capture it before an AI request. */
+/** Current cache generation, exposed as a test seam for stale-result cases. */
 export function getAiTranslationCacheGeneration(): number {
   return cacheGeneration;
 }
