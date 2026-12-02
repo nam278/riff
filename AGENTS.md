@@ -24,7 +24,7 @@ For product truth maintenance, use the `maintain-product-truth-skill`.
 **Matt Pocock's skills (`mattpocock/skills`) are this repo's workflow.** Superpowers is not used here.
 
 - **Skills and slash commands:** skill bodies live in `.agents/skills`. OpenCode discovers that path directly; Claude Code reads the `.claude/skills` symlinks. The `/grill-me`, `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `/implement-spec`, `/tdd`, and `/code-review` entry points exist in both harnesses: Claude Code maps the skills to slash commands, OpenCode uses the thin `.opencode/commands/*.md` wrappers, which load the same skill by ID. Never fork a skill body into a wrapper.
-- **Issues, specs and tickets live in GitHub Issues of `nam278/riff`**; code, branches and PRs stay in the same repo. `gh` infers the repo inside the checkout, but pass `--repo nam278/riff` to any command that may run outside it.
+- **Issues, specs and tickets live in GitHub Issues of [`nam278/riff`](https://github.com/nam278/riff)**; code, branches and PRs stay in the same repo. **Use the `gh` CLI for every GitHub operation** — `gh issue`, `gh pr`, `gh api`, `gh auth setup-git` — never paste tokens into the repo or chat. `gh` infers the repo inside the checkout, but pass `--repo nam278/riff` to any command that may run outside it.
 - **Start from the tracker** when the task has an issue: read it before touching code.
 - **New, large work:** settle intent (`/grill-me` or `/grill-with-docs`; product truth → `maintain-product-truth-skill` when available), then `/to-spec` (issue) → `/to-tickets` → spec run. **One ticket:** `/implement`. **Small, clear work without an issue:** do it directly; the controller's brief stands in for the ticket. The review table below says what each of these gets.
 - **Gates:** the **ticket gate** is non-mutating typecheck + the focused tests for the touched area; the **full lane** is typecheck + all tests + production build. Commands below. Run a gate after the ticket, not after every edit.
@@ -41,7 +41,7 @@ For product truth maintenance, use the `maintain-product-truth-skill`.
   | End of a one-ticket branch | full lane | none: its ticket review already saw the same diff |
 
 - **Fixes and re-review:** Critical/Important findings → one fix → rerun the gate that came before that review. Per-ticket fixes get no re-review when a final review follows: they fall inside its range. Any other fix — after a final review, after a one-ticket branch's full lane, on a lone `/implement` ticket, on small work — gets a **scoped re-review** (one seat, range `REVIEWED_TIP..HEAD` from the reviewed tip, plus the earlier findings) only when it fixes a Critical finding, changes logic/contract/schema rather than strings/tests/docs, or is large (about 50+ lines, or files the review did not see); otherwise the gate is enough. The user can always ask for one.
-- **Remote gate:** commits stay local on the working branch; never push, open a PR, or merge without explicit user approval.
+- **Remote gate:** commits stay local on the working branch; never push, open a PR, or merge without explicit user approval. Once approved, use `gh` for the PR/issue/merge work and keep git authenticated with `gh auth setup-git`.
 - **Commit style:** conventional commits (`feat:`, `fix:`, `test:`, `chore:`, `docs:`), small and coherent per ticket.
 
 ## Agent roster
@@ -128,6 +128,9 @@ pnpm test              # Vitest, full lane
 pnpm exec vitest run tests/youtube.test.ts   # focused ticket-gate test
 pnpm run build         # production build → .output/chrome-mv3
 pnpm dlx shadcn@latest add <component>       # add a shadcn (Base UI) component
+gh auth setup-git      # git credential helper for github.com (once)
+gh pr create --repo nam278/riff --base main --head <branch>
+gh pr merge <n> --repo nam278/riff --merge
 ```
 
 Load `.output/chrome-mv3` via `chrome://extensions` → Developer mode → Load unpacked. Requires Chrome/Edge 114+ (side panel API).
