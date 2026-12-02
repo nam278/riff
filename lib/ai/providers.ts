@@ -53,3 +53,27 @@ export function pickDefaultEffort(model: AiModel | null): string {
   }
   return model.efforts[0] ?? '';
 }
+
+/**
+ * A model ID typed by hand when the catalog is unavailable. It uses the
+ * provider's fallback chat URL and sends no effort because capabilities are
+ * unknown.
+ */
+export function manualAiModel(
+  provider: AiProvider,
+  modelId: string,
+): AiModel | null {
+  const id = modelId.trim();
+  if (id.length === 0) {
+    return null;
+  }
+  return {
+    id,
+    name: id,
+    providerId: provider.id,
+    efforts: [],
+    baseUrl: provider.chatBaseUrl,
+    inputPrice: null,
+    outputPrice: null,
+  };
+}

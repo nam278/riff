@@ -572,6 +572,22 @@ describe('index migration', () => {
     expect(settings.translationSource).toBe('youtube');
   });
 
+  it('persists the shared AI provider, model and effort', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({
+      aiProvider: 'opencode-go',
+      aiModel: 'deepseek-v4-pro',
+      aiEffort: 'high',
+    });
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.aiProvider).toBe('opencode-go');
+    expect(settings.aiModel).toBe('deepseek-v4-pro');
+    expect(settings.aiEffort).toBe('high');
+  });
+
   it('defaults the shared AI provider, model and effort for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {

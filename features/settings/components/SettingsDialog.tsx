@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { TranslationBar } from '@/components/TranslationBar';
+import { AiSettingsSection } from '@/features/ai/components/AiSettingsSection';
 import type { LookupPreference } from '@/lib/lookup';
 import {
   isThemeMode,
@@ -196,6 +197,10 @@ export function SettingsDialog({
             label="Tự cuộn transcript"
             onChange={onAutoScrollChange}
           />
+        </Section>
+
+        <Section title="AI">
+          <AiSettingsSection />
         </Section>
 
         <Section title="Bản dịch">

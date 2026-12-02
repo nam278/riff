@@ -9,6 +9,7 @@ import {
   extractAiUsage,
   getUsage,
   listModels,
+  manualAiModel,
   parseAiModels,
   pickDefaultEffort,
   pickDefaultModel,
@@ -150,6 +151,19 @@ describe('model defaults', () => {
     const fallback = model({ id: 'another', efforts: ['high'] });
     expect(pickDefaultModel([fallback])).toEqual(fallback);
     expect(pickDefaultModel([])).toBeNull();
+  });
+
+  it('builds a manual model with the provider fallback URL', () => {
+    expect(manualAiModel(OPENCODE_GO_PROVIDER, '  custom-model  ')).toEqual({
+      id: 'custom-model',
+      name: 'custom-model',
+      providerId: 'opencode-go',
+      efforts: [],
+      baseUrl: OPENCODE_GO_PROVIDER.chatBaseUrl,
+      inputPrice: null,
+      outputPrice: null,
+    });
+    expect(manualAiModel(OPENCODE_GO_PROVIDER, '   ')).toBeNull();
   });
 });
 
