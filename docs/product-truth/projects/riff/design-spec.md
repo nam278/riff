@@ -683,15 +683,15 @@ riff/
 
 ## 16. Cài đặt + tra từ/cụm từ + kiểu giao diện + AI (v1.4–v1.6)
 
-**Cài đặt** là một dialog trong side panel, mở bằng bánh răng ở header; không có trang options riêng. Header còn logo, chip mode, **Xem/Luyện**, video đã lưu và bánh răng. Theme, kiểu giao diện, bật/tắt + nguồn dịch, tự cuộn và trigger tra từ nằm trong dialog; thay đổi áp dụng ngay, lưu `chrome.storage.local`.
+**Cài đặt** là một dialog trong side panel, mở bằng bánh răng ở header; không có trang options riêng. Header còn logo, chip mode, **Xem/Luyện**, video đã lưu và bánh răng. Theme, kiểu giao diện, bật/tắt + nguồn dịch, tự cuộn và trigger tra từ nằm trong dialog; thay đổi áp dụng ngay, lưu `chrome.storage.local`. Dialog chia **năm tab ngang** — Giao diện, Học, AI, Dịch, Tra từ — thanh tab cố định dưới header, nội dung tab cuộn trong dialog; tab đang mở giữ nguyên khi đóng/mở lại dialog trong cùng phiên panel.
 
-| Nhóm | Nội dung |
+| Tab | Nội dung |
 | --- | --- |
 | Giao diện | Kiểu Comic / Gọn; chế độ Sáng / Tối / Hệ thống |
 | Học | Tự cuộn transcript khi Xem (`Settings.autoScroll`) |
-| Bản dịch | Bật/tắt, nguồn Tự động/On-device/YouTube/AI, trạng thái + tải gói/thử lại |
-| AI | Provider, key (masked/lưu/xoá), model + giá, effort, usage, disclosure, xoá cache bản dịch AI |
-| Tra từ & cụm từ | Bật/tắt, trigger bôi đen/click đúp, tự mở kết quả, tra trên mọi trang, disclosure API ngoài |
+| AI | Bật `/btw`, provider, key (masked/lưu/xoá), model + giá, effort, usage, disclosure, xoá cache bản dịch AI |
+| Dịch | Bật/tắt bản dịch, nguồn Tự động/On-device/YouTube/AI, trạng thái + tải gói/thử lại |
+| Tra từ | Bật/tắt, trigger bôi đen/click đúp, tự mở kết quả, tra trên mọi trang, disclosure API ngoài |
 
 - **Kiểu giao diện:** `themeStyle` (`comic` mặc định / `minimal`) độc lập với `theme` sáng-tối. Skin Gọn chỉ override token và một số utility (border mảnh, shadow mềm, bỏ font display, bỏ chấm nền), không fork component. `data-theme-style` trên `<html>` (panel) hoặc wrapper trong Shadow DOM (card trên trang); `theme-init.js` đọc mirror `localStorage` trước paint.
 - **Tra từ trong panel:** bôi đen text tiếng Anh trong danh sách câu. Selection phải bắt đầu trong `[data-lookup-text]`; timestamp, trạng thái và bản dịch VI không phải vùng tra. Click đúp một từ là trigger tuỳ chọn; khi bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở. Row là `div role="button"` có nút **Phát** riêng; click row hoặc nút đều phát/chọn câu, drag chọn chữ không phát.
