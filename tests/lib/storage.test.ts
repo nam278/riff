@@ -1270,6 +1270,50 @@ describe('quota eviction', () => {
     expect(await storage.getVideo(VIDEO_B)).toEqual(video(VIDEO_B));
     expect((await storage.getIndex()).videoIds).toEqual([VIDEO_A, VIDEO_B]);
   });
+
+  it('removes an orphan AI translation cache before evicting indexed videos', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { limits: { maxVideos: MAX_VIDEOS } });
+    await saveWithLastOpened(storage, VIDEO_A, NOW - DAY);
+    area.data.set(aiTranslationKey(VIDEO_C), {
+      version: 1,
+      updatedAt: NOW,
+      entries: {
+        'opencode-go|model|high|1234abcd': {
+          translation: 'bản dịch mồ côi',
+          at: NOW,
+        },
+      },
+    });
+    area.failNextSetWithQuota = true;
+
+    await saveWithLastOpened(storage, VIDEO_B, NOW);
+
+    expect(area.data.has(aiTranslationKey(VIDEO_C))).toBe(false);
+    expect(await storage.getVideo(VIDEO_A)).toEqual(video(VIDEO_A));
+    expect(await storage.getVideo(VIDEO_B)).toEqual(video(VIDEO_B));
+    expect((await storage.getIndex()).videoIds).toEqual([VIDEO_A, VIDEO_B]);
+  });
+
+  it('removes the AI translation cache of an evicted video', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { limits: { maxVideos: 2 } });
+
+    await saveWithLastOpened(storage, VIDEO_A, NOW - 2 * DAY);
+    await saveWithLastOpened(storage, VIDEO_B, NOW - DAY);
+    await storage.putAiTranslations(VIDEO_A, {
+      'opencode-go|model|high|1234abcd': {
+        translation: 'xin chào',
+        at: NOW,
+      },
+    });
+
+    await saveWithLastOpened(storage, VIDEO_C, NOW);
+
+    expect(await storage.getVideo(VIDEO_A)).toBeNull();
+    expect(area.data.has(aiTranslationKey(VIDEO_A))).toBe(false);
+    expect((await storage.getIndex()).videoIds).toEqual([VIDEO_B, VIDEO_C]);
+  });
 });
 
 describe('settings updates', () => {
