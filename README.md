@@ -15,7 +15,9 @@ Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự độ
 
 **Bản dịch AI (tuỳ chọn):** khi chọn nguồn AI, chỉ text của riff đang chọn và các hàng đang thấy được gửi tới OpenCode Go. API key lưu trong `chrome.storage.local` trên máy, không sync và không mã hoá — ai mở được profile Chrome có thể đọc key; key không bị log. Bản dịch AI cache theo video trên máy (TTL 30 ngày, tối đa 50 video/2.000 entry mỗi video) và xoá được trong **Cài đặt → AI**. Nguồn `Tự động` không bao giờ tự chọn AI; lỗi AI không tự fallback sang nguồn khác. OpenCode Go dành cho traffic coding-agent, dịch nhiều có thể chạm giới hạn.
 
-Transcript, bản ghi, tiến độ, bản dịch on-device/YouTube vẫn nằm trên máy — không tài khoản Riff, không backend. AI và tra từ là hai đường text ra ngoài duy nhất, đều opt-in và có disclosure.
+**Hỏi AI bằng `/btw` (tuỳ chọn, mặc định tắt):** bật trong **Cài đặt → AI**, rồi gõ `/btw` hoặc `/btw câu hỏi` trong ô tra từ để mở chat (bottom drawer ở panel hẹp, dialog ở panel rộng). Chọn ngữ cảnh **Không / Câu này / Cả video** một lần cho cả cuộc chat; mặc định chỉ gửi câu hỏi. Hỏi nối tiếp tối đa 12 lượt gần nhất; chat giữ theo từng video trong phiên panel, đóng panel/reload là mất. Câu hỏi và câu trả lời không được lưu vào storage, không dùng cache bản dịch và không nằm trong lịch sử. Dùng đúng key/model/effort AI đang cấu hình; Dừng, Cuộc trò chuyện mới hoặc đổi video sẽ huỷ request, đóng chat thì câu trả lời vẫn chạy tiếp.
+
+Transcript, bản ghi, tiến độ, bản dịch on-device/YouTube vẫn nằm trên máy — không tài khoản Riff, không backend. Ba đường text ra ngoài — tra từ, bản dịch AI và `/btw` — đều opt-in và có disclosure.
 
 Nói đuổi (shadowing đồng thời) và dictation vẫn ở roadmap.
 

@@ -1,5 +1,5 @@
 ---
-title: Riff Design Spec v1.7
+title: Riff Design Spec v1.8
 status: current
 last_updated: 2026-12-02
 document_type: reference
@@ -8,8 +8,8 @@ document_type: reference
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Phiên bản:** 1.7 — tra từ nhập tay + lồng nhau
-**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau
+**Phiên bản:** 1.8 — `/btw` chat nối tiếp theo video (spec chi tiết: issues #41, #42)
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau; v1.8 theo issues #41–#42 (2026-12-02) thêm `/btw`: chat AI nối tiếp theo từng video, chỉ trong phiên panel
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
 > Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. **Luyện** dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc; riff phát **một lượt**, người học tự bấm Phát lại. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bôi đen từ/cụm trong transcript để tra nghĩa (API ngoài, tuỳ chọn). Nói đuổi (shadow đồng thời) để sau.
@@ -36,7 +36,7 @@ Cụ thể:
 
 1. Cài unpacked là dùng được trên video YouTube watch page có caption tiếng Anh.
 2. Vòng drill hoàn chỉnh: chia câu → phát một lượt → ghi âm → nghe A/B/A → đánh dấu Đạt/Chưa → next; nghe lại bằng nút Phát lại.
-3. Không server Riff, không tài khoản, không chi phí vận hành cho các nguồn miễn phí. Transcript, bản ghi và bản dịch on-device/YouTube nằm trên máy. Hai đường text ra ngoài đều opt-in, có disclosure và nêu tên provider: tra từ gửi chữ đã chọn tới API công khai; bản dịch AI gửi text của riff tới provider BYOK (OpenCode Go trước).
+3. Không server Riff, không tài khoản, không chi phí vận hành cho các nguồn miễn phí. Transcript, bản ghi và bản dịch on-device/YouTube nằm trên máy. Ba đường text ra ngoài đều opt-in, có disclosure và nêu tên provider: tra từ gửi chữ đã chọn tới API công khai; bản dịch AI gửi text của riff tới provider BYOK (OpenCode Go trước); `/btw` gửi câu hỏi + ngữ cảnh người học chọn tới cùng provider đó.
 4. Không caption vẫn drill được bằng manual A/B; đây là mode hạng nhất, không phải màn lỗi.
 5. Chế độ **Xem** phát liên tục bằng control YouTube, highlight câu đang phát, bấm câu để tua + phát; không ghi âm.
 6. Mục tiêu trải nghiệm: **time-to-first-loop < 60 giây**; người dùng tự chọn một phiên 5–8 phút (session-lite 8–10 phút ở v1.1); không chấm điểm phát âm.
@@ -111,7 +111,7 @@ Side panel nghe event; không poll 100ms. Fallback poll `GET_VIDEO_STATE` thích
 **AI path (opt-in):**
 
 ```
-[Side panel: translation consumer] --fetch + x-opencode-session--> [opencode.ai chat/completions]
+[Side panel: translation + /btw consumer] --fetch + x-opencode-session--> [opencode.ai chat/completions]
         │
         └── key: chrome.storage.local `ai:key:<providerId>` (không sync, không log)
 ```
@@ -269,21 +269,23 @@ Khi bật, **danh sách riff** hiện VI ngay dưới EN (màu muted, nhỏ hơn
 
 ### 6.7. AI adapter dùng chung + nguồn dịch AI (v1.6, issue #31)
 
-**Adapter dùng chung.** `lib/ai/` là TypeScript thuần: không `chrome.*`, React, hay type của translation/drill. Public shape gồm `AiProvider` (`id`, `label`, `modelsUrl`, `chatBaseUrl`, `usageUrl?`, `sessionHeader?`, `note?`, `requiresKey`), `AiModel` (`id`, `name`, `providerId`, `efforts`, `baseUrl`, `inputPrice`, `outputPrice`), `AiMessage`/`AiCompletion`/`AiUsage` và `AiError`/`AiFailureKind`. Hàm thuần nhận `fetch` inject: `listModels`, `complete`, `getUsage`. Preset đầu tiên `opencode-go` dùng catalog `https://opencode.ai/inference/go/v1/models`, chat fallback `.../openai/v1`, usage `.../v1/usage`, `requiresKey: true`. Catalog lọc `type === 'chat'` và model có output text; `efforts` đọc `capabilities.reasoning.effort`; `baseUrl` ưu tiên `api['chat-completions'].base_url`; giá đọc `cost.text`.
+**Adapter dùng chung.** `lib/ai/` là TypeScript thuần: không `chrome.*`, React, hay type của translation/drill. Public shape gồm `AiProvider` (`id`, `label`, `modelsUrl`, `chatBaseUrl`, `usageUrl?`, `sessionHeader?`, `reasoningOffModels?`, `note?`, `requiresKey`), `AiModel` (`id`, `name`, `providerId`, `efforts`, `baseUrl`, `inputPrice`, `outputPrice`), `AiMessage`/`AiCompletion`/`AiUsage` và `AiError`/`AiFailureKind`. Hàm thuần nhận `fetch` inject: `listModels`, `complete`, `getUsage`. Preset đầu tiên `opencode-go` dùng catalog `https://opencode.ai/inference/go/v1/models`, chat fallback `.../openai/v1`, usage `.../v1/usage`, `requiresKey: true`. Catalog lọc `type === 'chat'` và model có output text; `efforts` đọc `capabilities.reasoning.effort`; `baseUrl` ưu tiên `api['chat-completions'].base_url`; giá đọc `cost.text`. Với model trong `reasoningOffModels` (DeepSeek V4.1 Flash/V4 Pro), adapter thêm `none` vào đầu `efforts` dù catalog chỉ quảng bá `low/high/max`, vì API DeepSeek nhận `reasoning_effort: "none"` để tắt thinking.
 
-**Cấu hình.** `Settings` thêm `aiProvider` (mặc định `opencode-go`), `aiModel`, `aiEffort`; zod default để index cũ vẫn đọc được. API key nằm riêng ở `ai:key:<providerId>`, không nằm trong `Index.settings`, không sync, không log; storage đặt `TRUSTED_CONTEXTS` để content script không đọc key. **Cài đặt → AI** gồm provider, key (masked, lưu/xoá), model kèm giá input/output, effort theo model, usage Go và disclosure. Catalog lỗi/rỗng vẫn cho nhập model ID thủ công (không gửi effort vì không biết capabilities); catalog/usage timeout 15s. Mặc định `deepseek-v4.1-flash`, effort `low` khi model hỗ trợ.
+**Cấu hình.** `Settings` thêm `aiProvider` (mặc định `opencode-go`), `aiModel`, `aiEffort`; zod default để index cũ vẫn đọc được. API key nằm riêng ở `ai:key:<providerId>`, không nằm trong `Index.settings`, không sync, không log; storage đặt `TRUSTED_CONTEXTS` để content script không đọc key. **Cài đặt → AI** gồm provider, key (masked, lưu/xoá), model kèm giá input/output, mức suy luận theo model, usage Go và disclosure. Mức `none` hiện là **Tắt** kèm hint “không thinking, dịch nhanh hơn; chất lượng có thể giảm”. Catalog lỗi/rỗng vẫn cho nhập model ID thủ công (không gửi effort vì không biết capabilities); catalog/usage timeout 15s. Mặc định `deepseek-v4.1-flash`, effort `low` khi model hỗ trợ; người học tự chọn `Tắt` nếu ưu tiên tốc độ. Model không có `low` (ví dụ V4 Pro chỉ có high/max) giữ mức đầu tiên còn thinking; `Tắt` không bao giờ là fallback ngầm.
 
-**Request.** `TranslationSource` thêm `'ai'` (generic), `auto` **không** bao giờ resolve sang AI. Prompt ở translation layer: system dặn dịch EN→VI tự nhiên, chỉ trả bản dịch, giữ tên/số/thuật ngữ; user là text của riff. Không gửi title, transcript xung quanh hay metadata. `complete` gọi chat completions, map effort thành `reasoning_effort` khi model khai báo, gửi `x-opencode-session` là id ngẫu nhiên mỗi panel (không lấy từ video). Active riff request trước; các hàng đang thấy xếp hàng tuần tự sau khi active xong, không chờ nếu active lỗi non-fatal. Đổi provider/model/effort hoặc key làm tăng revision; đổi video/source reset generation và abort request cũ.
+**Request.** `TranslationSource` thêm `'ai'` (generic), `auto` **không** bao giờ resolve sang AI. Prompt ở translation layer: system dặn dịch EN→VI tự nhiên, chỉ trả bản dịch, giữ tên/số/thuật ngữ; user là text của riff. Không gửi title, transcript xung quanh hay metadata. `complete` gọi chat completions, map effort thành `reasoning_effort` khi model khai báo; `none` gửi nguyên giá trị để tắt thinking, còn effort lạ bị bỏ thay vì gửi bừa. Gửi `x-opencode-session` là id ngẫu nhiên mỗi panel (không lấy từ video). Active riff request trước; các hàng đang thấy xếp hàng tuần tự sau khi active xong, không chờ nếu active lỗi non-fatal. Đổi provider/model/effort hoặc key làm tăng revision; đổi video/source reset generation và abort request cũ.
 
 **Lỗi.** Map `not-configured` / `unauthorized` / `forbidden` / `rate-limited` / `no-model` / `server` / `network` / `empty` / `failed`. Copy tiếng Việt + **Thử lại** trên thanh dịch; lỗi fatal dừng hàng đợi để không spam, khi active retry thành công thì hàng đợi chạy lại. Không tự fallback sang YouTube/on-device, không tự đổi nguồn.
 
 **Cache.** Key `provider|model|effort|fnv1a(text chuẩn hoá)`; value chỉ là bản dịch tiếng Việt, không lưu text EN. Cache session dùng chung cho active + rows. Cache bền theo video `ai-translation:<videoId>` shape `{ version: 1, updatedAt, entries }`; TTL 30 ngày, tối đa 2.000 entry/video và 50 video (LRU), ghi debounce 1s, flush khi `pagehide`/`visibilitychange`; xoá khi xoá video hoặc bằng **Xoá cache** trong **Cài đặt → AI**. Đọc một lần mỗi video để seed session; entry hết hạn/bản ghi hỏng bị bỏ. Xoá cache tăng generation để response đang bay không ghi lại; xoá video xoá cache hiện có và session cache. Request bắt đầu **sau** khi video bị xoá vẫn có thể tạo lại document nếu panel còn mở video đó; đóng/reload panel sẽ dừng.
 
-**Privacy.** AI là đường text ra ngoài thứ hai, chỉ chạy khi người học chủ động chọn nguồn AI và đã nhập key. Key lưu `chrome.storage.local` không mã hoá; cảnh báo rõ, không sync. OpenCode Go dành cho traffic coding-agent; dịch nhiều có thể chạm rate limit — nếu cần ổn định lâu dài, thêm preset Console sau.
+**Privacy.** Bản dịch AI là một trong ba đường text ra ngoài, chỉ chạy khi người học chủ động chọn nguồn AI và đã nhập key. `/btw` dùng cùng provider/key nhưng chỉ gửi khi toggle bật và người học bấm Gửi; chat giữ theo video trong phiên panel, câu hỏi/trả lời không lưu storage. Key lưu `chrome.storage.local` không mã hoá; cảnh báo rõ, không sync. OpenCode Go dành cho traffic coding-agent; dịch nhiều có thể chạm rate limit — nếu cần ổn định lâu dài, thêm preset Console sau.
 
 **Thêm provider.** Provider mới là một preset dữ liệu trong `lib/ai/providers.ts` (models URL, chat base URL, usage URL nếu có, session header nếu cần) + option trong selector. Không fork client, không sửa translation; consumer chỉ nhận `AiProvider`/`AiModel`.
 
 **Không làm ở v1.6:** streaming token, dịch cả transcript, provider khác trong UI, sync key/cache, local OpenCode server, retry tự động không báo.
+
+**v1.8 — `/btw`:** dùng lại adapter/provider/key/model/effort này cho chat hỏi đáp nối tiếp theo video từ ô tra từ (spec [#41](https://github.com/nam278/riff/issues/41), [#42](https://github.com/nam278/riff/issues/42)); không đổi shape adapter hay đường dịch. Toggle riêng, mặc định tắt; câu hỏi + ngữ cảnh người học chọn, lịch sử tối đa 12 lượt chỉ trong phiên panel, không lưu.
 
 ## 7. Loop engine
 
@@ -426,6 +428,7 @@ type Index = {
     aiProvider: string;                // 'opencode-go'
     aiModel: string;                   // 'deepseek-v4.1-flash'
     aiEffort: string;                  // 'low' hoặc '' nếu model không có effort
+    aiBtwEnabled: boolean;             // false; /btw chat AI nối tiếp theo video
     practiceMode: 'practice' | 'watch'; // watch
     autoScroll: boolean;               // true; Xem tự cuộn theo câu đang phát
     lookupEnabled: boolean;            // true
@@ -497,7 +500,7 @@ riff/
 │   ├── style.css
 │   └── hooks/usePracticeModePreference.ts
 ├── features/
-│   ├── ai/{components,hooks}    # AiSettingsSection · useAiSettings, useAiConfig
+│   ├── ai/{btw.ts,components,hooks} # /btw parser+prompt, BtwDialog, useBtwChat · useAiSettings, useAiConfig, useBtwPreference
 │   ├── drill/{components,hooks} # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder + hooks/recorder/, useAbaPlayback
 │   ├── lookup/{components,hooks} # LookupCard, LookupStack, PanelLookupInput, PageLookupOverlay · useTextLookup, useLookupPreference
 │   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
@@ -575,7 +578,7 @@ riff/
 | `lib/youtube.ts` | 6 dạng URL; chọn track manual→asr; parse srv3 `<p>` (bỏ `a="1"` rỗng); json3 ASR rolling dedupe; `end = next.t`; `dDurationMs` thiếu; `baseUrl` relative/escaped/đã có `fmt`; 200 body rỗng; client version cutoff; `pot` + `c=WEB`; live/age-restricted; min/max duration; pre-roll/tail; dấu phẩy soft boundary |
 | `lib/loop.ts` | một lượt `gapMs: 0` đi `playing → gap → done`, không chạy lượt hai; engine vẫn đúng với 3 lượt/gap; stop giữa chừng; đổi rate giữa chừng; dynamic safety/`stopAtMs`; end clamp; stop reason; repeat 1 và 9; invalid config |
 | `lib/translation.ts` | resolve Auto/On-device/YouTube/AI theo availability; `translationForRange` overlap/không overlap/ngưỡng 500ms; copy lỗi; cache key + retry predicate |
-| `lib/ai/client.ts` | parse catalog `type: chat` + output text; effort/base URL/giá; build chat request + `reasoning_effort`; extract text/usage; map 401/402/403/404/429/5xx/network/abort |
+| `lib/ai/client.ts` | parse catalog `type: chat` + output text; effort/base URL/giá; thêm `none` cho model tắt được thinking; build chat request + `reasoning_effort` (kể cả `none`); extract text/usage; map 401/402/403/404/429/5xx/network/abort |
 | `features/translation/ai-translation.ts` | prompt EN→VI; chuẩn hoá output; cache key `provider\|model\|effort\|fnv1a(text)`; empty result → `null`; session cache |
 | `features/translation/ai-translation-cache.ts` | một load/video; debounce 1s; flush; clear/delete tăng generation và chặn write cũ; session cache không bị stale; helper request→cache dùng chung cho active + rows |
 | `lib/drill.ts` | select→listen→loop→record→review→rate→next; cancel giữa; video change; take 2; mic denied/granted |
@@ -606,12 +609,13 @@ riff/
 18. Bôi đen một từ và một cụm trong transcript → card đúng vị trí, nghĩa VI; từ đơn có definition/phát âm; click thường hoặc nút Phát vẫn phát câu; click đúp chỉ mở card khi bật trigger; API lỗi có Thử lại.
 19. Bôi đen trên một trang không phải YouTube → card hiện trong Shadow DOM đúng vị trí, không vỡ CSS trang; chọn trong input/contenteditable không kích hoạt; tắt “Tra từ trên mọi trang” thì không còn card.
 20. Đổi kiểu Comic ↔ Gọn ở cả sáng/tối → token, border, shadow và font đổi đúng; reload panel không nháy skin.
-21. Nhập key OpenCode Go trong **Cài đặt → AI** → catalog model tải được, chọn model/effort, usage hiện; key sai → copy `unauthorized` + **Thử lại**, không fallback.
-22. Chọn nguồn **AI**, dịch active riff rồi các hàng đang thấy; đổi model/effort → cache không trộn; đóng/mở panel → bản dịch AI tải từ cache, không gọi API.
+21. Nhập key OpenCode Go trong **Cài đặt → AI** → catalog model tải được, chọn model/mức suy luận, usage hiện; DeepSeek có mức **Tắt** kèm hint tốc độ; key sai → copy `unauthorized` + **Thử lại**, không fallback.
+22. Chọn nguồn **AI**, dịch active riff rồi các hàng đang thấy; đổi model/mức suy luận (kể cả `Tắt`/`low`) → cache không trộn; đóng/mở panel → bản dịch AI tải từ cache, không gọi API.
 23. Xoá cache AI trong Cài đặt → cache biến mất, session cache reset; xoá video → cache của video đó cũng bị xoá.
 24. Tắt mạng hoặc để key trống → lỗi rõ, không gọi API khi chưa có key; chuyển lại YouTube/on-device không dính trạng thái AI.
 25. Panel: ô nhập tay tra ngay không cần selection; sửa query trong card giữ card cha và đóng card con; bôi đen/click đúp trong card mở card con đè lên, card cha vẫn thấy và X đóng đúng nhánh; tắt lookup thì ô nhập biến mất.
 26. Page: card con lệch 12px/lớp, tối đa 3 card, không tràn viewport; quá 3 thì thay card trên cùng; click/selection trong card không đóng; ngoài/scroll/Escape/navigation đóng đúng luật.
+27. `/btw`: panel hẹp mở bottom drawer, panel rộng mở dialog; chat theo video còn khi đóng/mở chat hoặc đổi video; ngữ cảnh khoá sau câu trả lời đầu, New chat reset; đóng chat không huỷ request, Stop/New chat/đổi video huỷ; lỗi có Thử lại; không lưu storage.
 
 ## 13. Rủi ro và cách cô lập
 
@@ -631,6 +635,7 @@ riff/
 | OpenCode Go rate limit/abuse policy | Trung bình | Dùng model/effort rẻ; lỗi `rate-limited` + Thử lại; preset Console khi cần ổn định |
 | API key AI lưu local | Trung bình | Key riêng, masked, không sync/log; cảnh báo storage không mã hoá; `TRUSTED_CONTEXTS` |
 | Text riff gửi tới AI provider | Trung bình | Chỉ source AI opt-in; chỉ text riff; disclosure tên provider; không gửi transcript/metadata |
+| `/btw` gửi câu hỏi + ngữ cảnh | Trung bình | Toggle riêng mặc định tắt; context Không/Câu này/Cả video chọn một lần, transcript cắt 12k ký tự; chat theo video chỉ trong phiên panel, tối đa 12 lượt; không lưu storage |
 | YouTube ToS | Trung bình | Chỉ đọc caption/điều khiển `<video>`; không tải/rehost; cân nhắc trước khi phát hành rộng |
 | Side panel đóng khi đang thu | Chắc chắn | Cảnh báo; v1 không cứu; offscreen v2 |
 
@@ -674,20 +679,20 @@ riff/
   - Không transcript → notice “Xem cần phụ đề”, gợi ý chuyển Luyện để dùng A/B.
 - **Chuyển mode:** `aba.cancel()`, `recorder.reset()` (dừng mic, bỏ take dở, đóng trang quyền nếu còn), `drill.cancel()`. Luyện→Xem dừng loop nếu đang chạy và đặt video rate 1; Xem→Luyện gửi `STOP` để pause tại chỗ. Không seek, không tự phát riff, giữ `activeSegmentId`.
 - **Bản dịch:** bỏ card “Câu đang luyện” (lặp câu); nguồn dịch và nút tải/thử lại nằm trong **Cài đặt → Bản dịch**; ngoài panel chỉ còn thanh trạng thái mảnh khi cần. Danh sách là nơi duy nhất hiện EN+VI. Ở Xem, target dịch là câu đang phát (fallback câu đang chọn trước câu đầu); ở Luyện là câu đang chọn. Cache text dùng chung controller/list.
-- **Không đổi:** loop engine, drill state machine, recorder state machine, `PLAY_RIFF`/`STOP`/`SET_RATE`, storage transcript/progress, privacy của transcript/translation on-device/YouTube (tra từ và AI là hai ngoại lệ opt-in ở §6.7/§16).
+- **Không đổi:** loop engine, drill state machine, recorder state machine, `PLAY_RIFF`/`STOP`/`SET_RATE`, storage transcript/progress, privacy của transcript/translation on-device/YouTube (tra từ, AI và `/btw` là ba ngoại lệ opt-in ở §6.7/§16).
 - **Để sau:** nút play/pause riêng trong panel Xem, auto-scroll thông minh tạm dừng khi người học tự cuộn, shadowing/dictation.
 
 ## 16. Cài đặt + tra từ/cụm từ + kiểu giao diện + AI (v1.4–v1.6)
 
-**Cài đặt** là một dialog trong side panel, mở bằng bánh răng ở header; không có trang options riêng. Header còn logo, chip mode, **Xem/Luyện**, video đã lưu và bánh răng. Theme, kiểu giao diện, bật/tắt + nguồn dịch, tự cuộn và trigger tra từ nằm trong dialog; thay đổi áp dụng ngay, lưu `chrome.storage.local`.
+**Cài đặt** là một dialog trong side panel, mở bằng bánh răng ở header; không có trang options riêng. Header còn logo, chip mode, **Xem/Luyện**, video đã lưu và bánh răng. Theme, kiểu giao diện, bật/tắt + nguồn dịch, tự cuộn và trigger tra từ nằm trong dialog; thay đổi áp dụng ngay, lưu `chrome.storage.local`. Dialog chia **năm tab ngang** — Giao diện, Học, AI, Dịch, Tra từ — thanh tab cố định dưới header, nội dung tab cuộn trong dialog; tab đang mở giữ nguyên khi đóng/mở lại dialog trong cùng phiên panel.
 
-| Nhóm | Nội dung |
+| Tab | Nội dung |
 | --- | --- |
 | Giao diện | Kiểu Comic / Gọn; chế độ Sáng / Tối / Hệ thống |
 | Học | Tự cuộn transcript khi Xem (`Settings.autoScroll`) |
-| Bản dịch | Bật/tắt, nguồn Tự động/On-device/YouTube/AI, trạng thái + tải gói/thử lại |
-| AI | Provider, key (masked/lưu/xoá), model + giá, effort, usage, disclosure, xoá cache bản dịch AI |
-| Tra từ & cụm từ | Bật/tắt, trigger bôi đen/click đúp, tự mở kết quả, tra trên mọi trang, disclosure API ngoài |
+| AI | Bật `/btw`, provider, key (masked/lưu/xoá), model + giá, effort, usage, disclosure, xoá cache bản dịch AI |
+| Dịch | Bật/tắt bản dịch, nguồn Tự động/On-device/YouTube/AI, trạng thái + tải gói/thử lại |
+| Tra từ | Bật/tắt, trigger bôi đen/click đúp, tự mở kết quả, tra trên mọi trang, disclosure API ngoài |
 
 - **Kiểu giao diện:** `themeStyle` (`comic` mặc định / `minimal`) độc lập với `theme` sáng-tối. Skin Gọn chỉ override token và một số utility (border mảnh, shadow mềm, bỏ font display, bỏ chấm nền), không fork component. `data-theme-style` trên `<html>` (panel) hoặc wrapper trong Shadow DOM (card trên trang); `theme-init.js` đọc mirror `localStorage` trước paint.
 - **Tra từ trong panel:** bôi đen text tiếng Anh trong danh sách câu. Selection phải bắt đầu trong `[data-lookup-text]`; timestamp, trạng thái và bản dịch VI không phải vùng tra. Click đúp một từ là trigger tuỳ chọn; khi bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở. Row là `div role="button"` có nút **Phát** riêng; click row hoặc nút đều phát/chọn câu, drag chọn chữ không phát.
@@ -696,14 +701,14 @@ riff/
 - **Card:** neo theo `Range.getBoundingClientRect()`, ưu tiên dưới vùng chọn, đổi lên trên khi thiếu chỗ; tối đa ~340px, cuộn trong card. Từ đơn hiện nghĩa VI, phiên âm, definition + ví dụ (tối đa 3 nghĩa, 2 definition/mỗi nghĩa) và nút nghe phát âm bằng TTS trên máy; cụm từ chỉ hiện nghĩa VI nhưng vẫn nghe được cả cụm. Không dùng audio CDN của dictionary (URL hiện trả 404). Card có ô nhập query tại chỗ; sửa + Enter thay query card đó, cắt card con, giữ card cha. Đóng bằng X (đóng card đó + con), click ra ngoài, scroll ngoài, Escape (đóng card trên cùng; còn card gốc thì đóng cả), đổi video hoặc đổi mode.
 - **Nguồn:** `api.dictionaryapi.dev` cho từ đơn và `api.mymemory.translated.net` cho nghĩa EN–VI/cụm từ; không key, không backend. Panel fetch trực tiếp; card trên trang nhờ background fetch hộ. Cache session 1 giờ theo text đã chuẩn hoá. Dictionary lỗi vẫn giữ nghĩa VI; translation lỗi vẫn giữ definition. Cả hai lỗi → card lỗi + Thử lại.
 - **Chuẩn hoá:** gộp whitespace, bỏ dấu câu bao ngoài, giới hạn 80 ký tự; từ đơn cho phép apostrophe/hyphen. Không tra chuỗi rỗng/quá dài. Card trên trang đóng khi click ngoài, scroll, Escape hoặc navigation (`popstate`/`yt-navigate-finish`).
-- **Riêng tư:** có hai đường text ra ngoài, đều opt-in và có disclosure. Tra từ gửi chữ đã chọn tới `dictionaryapi.dev`/MyMemory, bật/tắt trong Cài đặt; bật tra trên mọi trang nghĩa là chữ bôi đen ở bất kỳ trang nào cũng có thể được gửi khi người học chủ động tra, tắt toggle thì content script không mount UI. Bản dịch AI chỉ gửi text của riff tới provider BYOK khi người học chọn nguồn AI; key lưu local, không sync, không log. Bản dịch on-device/YouTube và phát âm vẫn local.
+- **Riêng tư:** có ba đường text ra ngoài, đều opt-in và có disclosure. Tra từ gửi chữ đã chọn tới `dictionaryapi.dev`/MyMemory, bật/tắt trong Cài đặt; bật tra trên mọi trang nghĩa là chữ bôi đen ở bất kỳ trang nào cũng có thể được gửi khi người học chủ động tra, tắt toggle thì content script không mount UI. Bản dịch AI chỉ gửi text của riff tới provider BYOK khi người học chọn nguồn AI; `/btw` chỉ gửi câu hỏi + ngữ cảnh người học chọn khi toggle bật, chat chỉ giữ trong phiên panel; key lưu local, không sync, không log. Bản dịch on-device/YouTube và phát âm vẫn local.
 - **Không làm trong v1.6:** lưu từ/cụm vào vocab list, Alt+click, options page, từ điển offline, đồng bộ setting giữa nhiều cửa sổ; provider AI khác trong UI, streaming token, sync key/cache.
 
 ## 17. Tra từ nhập tay + lồng nhau (v1.7, issue #39)
 
 Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô nhập tay hoặc selection ngoài card, rồi card con khi người học bôi đen/click đúp trong card trước. Tối đa **3 card** (gốc + 2 con); quá 3 thì query mới thay card trên cùng. Stack chỉ sống trong session panel/card, không lưu storage.
 
-- **Panel:** ô nhập cố định ngay dưới header, trên vùng transcript; chỉ hiện khi `lookupEnabled`; placeholder “Tra từ hoặc cụm…”, Enter hoặc nút search để tra. Submit thay toàn bộ stack bằng card gốc neo vào ô nhập và fetch ngay, kể cả khi `lookupAutoOpen` tắt. Khi mở card con, card cha **vẫn nằm dưới** và card con đè lên (lệch 12px/lớp, z-index tăng dần); không có nút back, X đóng card hiện tại và các card con, card cha lộ ra nguyên kết quả.
+- **Panel:** ô nhập cố định ngay dưới header, trên vùng transcript; hiện khi `lookupEnabled` hoặc `aiBtwEnabled`; placeholder “Tra từ hoặc cụm…” / “Tra từ… hoặc /btw để hỏi AI” / “Gõ /btw để hỏi AI…” theo trạng thái; Enter hoặc nút search để tra. Submit thay toàn bộ stack bằng card gốc neo vào ô nhập và fetch ngay, kể cả khi `lookupAutoOpen` tắt; `/btw` mở chat hỏi AI (drawer/dialog, §18) thay vì tạo card. Khi mở card con, card cha **vẫn nằm dưới** và card con đè lên (lệch 12px/lớp, z-index tăng dần); không có nút back, X đóng card hiện tại và các card con, card cha lộ ra nguyên kết quả.
 - **Page:** không có ô nhập cố định; card con neo vào vùng chọn trong card cha, lệch 12px/lớp, z-index tăng dần, clamp trong viewport; card cha vẫn thấy. Quá 3 card thì thay query card trên cùng thay vì mở thêm.
 - **Sửa query tại card:** input hiển thị query hiện tại; sửa + Enter thay query card đó, đóng toàn bộ card con, giữ card cha, fetch ngay. Query trùng card hiện tại hoặc rỗng bị bỏ qua; giới hạn `MAX_LOOKUP_LENGTH`.
 - **Trigger lồng nhau:** dùng lại `lookupSelection` (bôi đen) và `lookupDoubleClick` (click đúp); không thêm single-click. Card con vẫn theo `lookupAutoOpen`: tắt thì hiện nút preview “Tra …”, bấm mới fetch. Hai trigger đều tắt thì chỉ còn đường sửa query trong card.
@@ -713,3 +718,14 @@ Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô n
 - **Shadow DOM:** card trên trang nằm trong shadow root; `window.getSelection()` trả selection collapsed/range rỗng khi bôi đen trong card. Đọc selection bằng `ShadowRoot.getSelection()` (Chromium) khi pointer down/up cùng một card; nếu thiếu API này thì fallback `window.getSelection()` và selection trong card không mở được. `data-lookup-card-id` + composed path xác định card nguồn, nên click/scroll trong card không đóng stack.
 - **Không đổi:** API, cache session, privacy, quyền, storage, translation/drill; không thêm AI lookup, vocab hay history.
 - **Không làm trong v1.7:** lưu lịch sử tra, ghim card, kéo thả card, tra nhiều nhánh song song.
+
+## 18. `/btw` chat nối tiếp theo video (v1.8, issues #41 + #42)
+
+- **Toggle:** `aiBtwEnabled` trong **Cài đặt → AI**, mặc định tắt; dùng chung provider/key/model/effort với bản dịch AI. Bật mới nhận lệnh `/btw`; tắt thì text đi đường tra từ bình thường. Tắt toggle khi chat đang mở thì đóng chat.
+- **Entry point:** ô nhập panel hiện khi `lookupEnabled || aiBtwEnabled`. `/btw` hoặc `/btw <câu hỏi>` (không phân biệt hoa thường) mở chat — bottom drawer ở panel hẹp (dưới 768px), dialog ở panel rộng; câu hỏi điền sẵn vào ô nhập, `/btw` một mình giữ câu đang gõ nếu có; `/btwfoo` không phải lệnh. Tắt tra từ nhưng bật `/btw` thì submit thường bị bỏ.
+- **Phạm vi:** chat gắn với `videoId`, sống trong bộ nhớ panel (Map LRU tối đa 10 video gần nhất). Đóng chat hoặc chuyển video rồi quay lại vẫn còn tin nhắn và câu đang gõ; đóng panel/reload mất. Không ghi storage, không thành lịch sử vĩnh viễn; mỗi video một cuộc chat, không chạy song song nhiều chat.
+- **Ngữ cảnh:** **Không** (mặc định, chỉ câu hỏi), **Câu này** (title/channel + câu đang học, đóng băng lúc mở chat, kèm mốc thời gian), **Cả video** (title/channel + transcript join, cắt còn 12.000 ký tự kèm ghi chú). Chọn một lần cho cả cuộc chat; khoá sau câu trả lời đầu tiên và hiện badge; **Cuộc trò chuyện mới** mở lại chip và chụp câu hiện tại. Chip disable khi thiếu câu/transcript. Context block dựng một lần ở lượt gửi đầu và gửi kèm mọi request; các lượt sau chỉ gửi lịch sử + câu mới.
+- **Lịch sử:** tối đa 12 lượt (24 message) gần nhất mỗi chat; cắt cặp cũ nhất khi vượt. Context block không bị cắt nên model vẫn giữ ngữ cảnh video.
+- **Request:** `complete` của adapter với system prompt tiếng Việt + text thuần; câu hỏi tối đa 2.000 ký tự. Chưa có key → `not-configured`, không gọi mạng. Request bị abort khi **Dừng**, **Cuộc trò chuyện mới**, đổi video hoặc unmount; đóng chat **không** abort — câu trả lời vẫn vào chat của video đó. Đổi video khi đang chờ: abort, đóng chat, chat cũ giữ câu hỏi trong ô nhập; response cũ bị bỏ.
+- **Trả lời:** bong bóng **Bạn** phải / **AI** trái, vùng chat cuộn được và tự xuống cuối; Enter gửi, Shift+Enter xuống dòng, tôn trọng IME tiếng Việt; đang chờ có “Đang trả lời…” + **Dừng**. Lỗi trả câu hỏi về ô nhập + **Thử lại**, không thêm lượt lỗi vào lịch sử; lỗi map qua `aiFailureCopy` (riêng `not-configured` nhắc Cài đặt → AI).
+- **Không lưu:** không ghi câu hỏi/trả lời vào storage, không cache, không markdown/streaming, không đụng lookup stack/cache bản dịch/drill.

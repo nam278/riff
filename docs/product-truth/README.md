@@ -22,7 +22,7 @@ V1.6 có hai chế độ: **Xem** chỉ đọc–nghe, không ghi âm; **Luyện
 | Người tự học tiếng Anh | Chọn câu, nghe lặp, nói lại, so giọng | Vòng drill ngắn, không thao tác tua thủ công |
 | Người luyện phát âm | So bản ghi với bản gốc từng câu | Ghi âm sạch, nghe lại ngay, đánh dấu câu tốt/chưa tốt |
 
-Không server, không tài khoản Riff, không chi phí vận hành cho các nguồn miễn phí. Transcript, bản ghi, tiến độ, bản dịch on-device/YouTube nằm trên máy. Hai đường text ra ngoài đều opt-in và có disclosure: tra từ gửi chữ đã chọn tới hai API công khai; bản dịch AI gửi text của riff tới provider BYOK (OpenCode Go trước) khi người học chọn nguồn AI. API key AI lưu local, không sync.
+Không server, không tài khoản Riff, không chi phí vận hành cho các nguồn miễn phí. Transcript, bản ghi, tiến độ, bản dịch on-device/YouTube nằm trên máy. Ba đường text ra ngoài đều opt-in và có disclosure: tra từ gửi chữ đã chọn tới hai API công khai; bản dịch AI gửi text của riff tới provider BYOK (OpenCode Go trước) khi người học chọn nguồn AI; `/btw` gửi câu hỏi và ngữ cảnh người học chọn tới cùng provider đó. API key AI lưu local, không sync.
 
 ## 3. Sản phẩm gồm những gì
 
@@ -49,8 +49,9 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 7. Hoạt động xuyên navigation của YouTube SPA; xử lý ads/tab ẩn/video đổi.
 8. Bật/tắt bản dịch EN–VI; chọn nguồn Tự động/On-device/YouTube/AI; danh sách hiện EN+VI và thanh dịch mảnh giữ control. Nguồn AI là BYOK opt-in: cấu hình key/model/effort trong Cài đặt → AI, chỉ gửi text của riff, cache theo video.
 9. Chuyển **Xem / Luyện**: Xem phát liên tục, highlight câu đang phát, tự cuộn theo câu (bật/tắt), bấm câu để tua (mặc định); Luyện giữ drill repeat-after; đổi mode dừng sạch loop/ghi âm và giữ vị trí video.
-10. **Cài đặt** trong panel: kiểu giao diện (Comic/Gọn), sáng/tối, tự cuộn, bản dịch và trigger tra từ; áp dụng ngay, lưu local.
+10. **Cài đặt** trong panel, chia tab Giao diện/Học/AI/Dịch/Tra từ: kiểu giao diện (Comic/Gọn), sáng/tối, tự cuộn, bản dịch, AI và trigger tra từ; áp dụng ngay, lưu local.
 11. **Tra từ/cụm từ**: bôi đen text EN trong transcript hoặc trên bất kỳ trang web (click đúp một từ là tuỳ chọn) → card nghĩa VI; từ đơn có phiên âm/definition/ví dụ từ `dictionaryapi.dev`, nghĩa VI từ MyMemory, phát âm TTS trên máy; cache session, lỗi có Thử lại.
+12. **`/btw` chat hỏi AI**: bật trong Cài đặt → AI; gõ `/btw` trong ô tra từ để mở chat (drawer ở panel hẹp, dialog ở panel rộng), chọn ngữ cảnh Không/Câu này/Cả video một lần, hỏi nối tiếp tối đa 12 lượt theo từng video trong phiên panel; không lưu storage, dùng key/model/effort AI hiện tại.
 
 ## 5. V1 không làm gì
 

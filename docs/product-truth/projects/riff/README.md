@@ -13,7 +13,7 @@ Repo duy nhất của sản phẩm: extension Chrome MV3 xây bằng WXT, React 
 
 - Toàn bộ extension: content script (isolated + MAIN world), background service worker, side panel, mic permission page.
 - Toàn bộ logic drill, transcript, loop, ghi âm và lưu trữ local.
-- Không có backend, không có tài khoản Riff. Hai đường text ra ngoài đều opt-in và có disclosure: tra từ gọi hai API công khai không key khi người học bôi đen; bản dịch AI dùng provider BYOK (OpenCode Go trước) khi người học chọn nguồn AI. API key AI lưu local, không sync.
+- Không có backend, không có tài khoản Riff. Ba đường text ra ngoài đều opt-in và có disclosure: tra từ gọi hai API công khai không key khi người học bôi đen; bản dịch AI dùng provider BYOK (OpenCode Go trước) khi người học chọn nguồn AI; `/btw` gửi câu hỏi + ngữ cảnh người học chọn tới cùng provider đó. API key AI lưu local, không sync.
 
 ## 2. Surface
 
@@ -36,7 +36,7 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 | **modes** | Chế độ Luyện/Xem: capability, chuyển mode sạch, seek/highlight khi Xem | Parse transcript, recorder |
 | **drill** | Repeat-after, recording, A/B/A, rating Đạt/Chưa | Transcript, playback timing |
 | **translation** | Bản dịch EN–VI: source resolution, on-device Translator, YouTube `tlang=vi`, AI consumer, căn cue, danh sách EN+VI + thanh trạng thái, cache per-video cho AI | Loop, drill state |
-| **ai** | Adapter OpenAI-compatible dùng chung: provider preset (OpenCode Go), model catalog/usage, API key/model/effort, failure mapping; translation chỉ là consumer | Prompt dịch, transcript parsing, UI bản dịch |
+| **ai** | Adapter OpenAI-compatible dùng chung: provider preset (OpenCode Go), model catalog/usage, API key/model/effort, failure mapping; translation và `/btw` chỉ là consumer | Prompt dịch, transcript parsing, UI bản dịch |
 | **lookup** | Tra từ/cụm từ: selection trigger (panel + mọi trang), Free Dictionary API + MyMemory, TTS, card, cache/error | Loop, drill, storage transcript |
 | **settings** | Dialog Cài đặt: kiểu Comic/Gọn, sáng/tối, tự cuộn, bản dịch, AI provider/key/model/effort/usage, trigger lookup; persist `Settings` | Loop, drill |
 | **library** | `chrome.storage.local`: video, progress, loop mark, riff status | UI, playback |
@@ -48,13 +48,13 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 - **Content script chỉ phụ thuộc** `#movie_player video` + `getVideoData()`; ad state class là ngoại lệ có tài liệu.
 - **Transcript là best-effort**; luôn có manual A/B. Caption lấy qua MAIN world/runtime pot, fallback ANDROID 20.x.
 - **Bản dịch là tuỳ chọn**: on-device không gửi text ra ngoài; nguồn YouTube chỉ thêm `tlang=vi` vào caption hiện có; nguồn AI là BYOK opt-in, chỉ gửi text của riff, không tự fallback.
-- **Tra từ và bản dịch AI là hai ngoại lệ outbound**: tra từ chỉ gửi chữ đã chọn khi người học chủ động tra, có toggle + disclosure, không lưu kết quả vào storage; AI chỉ gửi text riff khi chọn nguồn AI, key local, cache trên máy và xoá được.
+- **Tra từ, bản dịch AI và `/btw` là ba ngoại lệ outbound**: tra từ chỉ gửi chữ đã chọn khi người học chủ động tra, có toggle + disclosure, không lưu kết quả vào storage; AI chỉ gửi text riff khi chọn nguồn AI, key local, cache trên máy và xoá được; `/btw` chỉ gửi câu hỏi + ngữ cảnh người học chọn khi toggle bật; chat chỉ trong phiên panel, không lưu storage.
 - **Không giữ state trong service worker**; state ở `chrome.storage.local` và side panel.
 - **UI dùng shadcn copy-ins** (Base UI, `base-nova`); state UI bằng zustand, logic thuần vẫn ở `lib/`.
 
 ## 5. Trạng thái
 
-V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Xem / Luyện** (mặc định Xem, Xem đứng đầu picker) với tự cuộn câu đang phát bật/tắt được, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. V1.4 (issue #28) gom theme/tự cuộn/bản dịch/trigger tra từ vào dialog **Cài đặt** và thêm tra từ/cụm từ bằng bôi đen với API công khai không key. V1.5 thêm kiểu **Comic/Gọn**, tra từ trên mọi trang bằng content script Shadow DOM, nút **Phát** riêng trên từng row và phát âm TTS trên máy. V1.6 (spec #31, tickets #32–#37) thêm **AI adapter dùng chung** trong `lib/ai/`, cấu hình OpenCode Go (provider/key/model/effort/usage) trong **Cài đặt → AI**, nguồn dịch **AI** opt-in cho câu active + các hàng đang thấy, cache bản dịch theo video (TTL 30 ngày, cap 50 video/2.000 entry, nút xoá), và disclosure privacy. `auto` vẫn chỉ chọn on-device/YouTube. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
+V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Xem / Luyện** (mặc định Xem, Xem đứng đầu picker) với tự cuộn câu đang phát bật/tắt được, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. V1.4 (issue #28) gom theme/tự cuộn/bản dịch/trigger tra từ vào dialog **Cài đặt** và thêm tra từ/cụm từ bằng bôi đen với API công khai không key. V1.5 thêm kiểu **Comic/Gọn**, tra từ trên mọi trang bằng content script Shadow DOM, nút **Phát** riêng trên từng row và phát âm TTS trên máy. V1.6 (spec #31, tickets #32–#37) thêm **AI adapter dùng chung** trong `lib/ai/`, cấu hình OpenCode Go (provider/key/model/effort/usage) trong **Cài đặt → AI**, nguồn dịch **AI** opt-in cho câu active + các hàng đang thấy, cache bản dịch theo video (TTL 30 ngày, cap 50 video/2.000 entry, nút xoá), và disclosure privacy. `auto` vẫn chỉ chọn on-device/YouTube. V1.7 (issue #39) thêm ô tra từ nhập tay và tra từ lồng nhau trong panel/page. V1.8 (spec #41–#42) thêm `/btw` chat AI nối tiếp theo từng video từ ô tra từ, toggle riêng mặc định tắt, ngữ cảnh Không/Câu này/Cả video chọn một lần, lịch sử tối đa 12 lượt chỉ trong phiên panel, không lưu storage. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
 
 ## 6. Đọc tiếp
 

@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
+import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
+import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
@@ -39,6 +41,7 @@ export function usePanelState() {
   const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
   const autoScrollPreference = useAutoScrollPreference();
   const lookupPreference = useLookupPreference();
+  const btwPreference = useBtwPreference();
   const session = useRiffSession(mode);
   useProgressPersistence();
   useAiTranslationCachePersistence();
@@ -46,7 +49,9 @@ export function usePanelState() {
   const translationPreference = useTranslationPreference();
   const aiConfig = useAiConfig({
     enabled:
-      translationPreference.enabled && translationPreference.source === 'ai',
+      (translationPreference.enabled &&
+        translationPreference.source === 'ai') ||
+      btwPreference.enabled,
   });
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -141,6 +146,20 @@ export function usePanelState() {
         : null,
     [displayActiveId, view.segments],
   );
+  const btwChat = useBtwChat({
+    videoId: view.videoId,
+    ai: aiConfig,
+    title: view.video?.title ?? null,
+    channel: view.video?.channel ?? null,
+    activeSegment: displayActiveSegment,
+    segments: view.segments,
+  });
+  useEffect(() => {
+    if (!btwPreference.enabled) {
+      btwChat.setOpen(false);
+    }
+  }, [btwChat.setOpen, btwPreference.enabled]);
+
   const lookup = useTextLookup({
     enabled: lookupPreference.enabled,
     selection: lookupPreference.selection,
@@ -206,12 +225,18 @@ export function usePanelState() {
     modeCapabilities,
     autoScrollPreference,
     lookupPreference,
+    btw: {
+      enabled: btwPreference.enabled,
+      setEnabled: btwPreference.setEnabled,
+      ...btwChat,
+    },
     session,
     theme,
     themeStyle,
     setTheme,
     setStyle,
     translationPreference,
+    aiConfig,
     manualOpen,
     setManualOpen,
     settingsOpen,

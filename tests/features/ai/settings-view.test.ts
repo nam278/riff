@@ -49,6 +49,20 @@ describe('resolveAiSelection', () => {
     ).toEqual({ modelId: 'deepseek-v4-pro', effort: 'high' });
   });
 
+  it('does not silently choose off when the saved low is gone', () => {
+    const pro = model({
+      id: 'deepseek-v4-pro',
+      efforts: ['none', 'high', 'max'],
+    });
+    expect(
+      resolveAiSelection({
+        models: [pro],
+        modelId: 'deepseek-v4-pro',
+        effort: 'low',
+      }),
+    ).toEqual({ modelId: 'deepseek-v4-pro', effort: 'high' });
+  });
+
   it('clears effort for models without reasoning', () => {
     expect(
       resolveAiSelection({

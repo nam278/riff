@@ -17,6 +17,7 @@ export function usePanelController() {
   const drill = usePanelDrill(state);
 
   const {
+    btw,
     lookup,
     mode,
     modeCapabilities,
@@ -40,6 +41,7 @@ export function usePanelController() {
     recorder.reset();
     drillState.cancel();
     lookup.closeAll();
+    btw.setOpen(false);
     setManualOpen(false);
     modePreference.setMode(next);
 

@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { BtwDialog } from '@/features/ai/components/BtwDialog';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
 
@@ -19,7 +20,9 @@ type PanelDialogsProps = {
 
 export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
   const {
+    aiConfig,
     autoScrollPreference,
+    btw,
     clearAiCache,
     lookup,
     lookupPreference,
@@ -48,6 +51,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
 
       <SettingsDialog
         autoScroll={autoScrollPreference.enabled}
+        btw={btw}
         lookup={lookupPreference}
         onAutoScrollChange={autoScrollPreference.setEnabled}
         onClearAiCache={clearAiCache}
@@ -70,6 +74,20 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           source: translationPreference.source,
           status: translation.status,
         }}
+      />
+
+      <BtwDialog
+        canRiff={btw.canRiff}
+        canVideo={btw.canVideo}
+        conversation={btw.conversation}
+        onContextChange={btw.setContext}
+        onDraftChange={btw.setDraft}
+        onNewChat={btw.newChat}
+        onOpenChange={btw.setOpen}
+        onSend={btw.send}
+        onStop={btw.stop}
+        open={btw.open}
+        providerLabel={aiConfig.providerLabel}
       />
 
       {modeCapabilities.drill ? (

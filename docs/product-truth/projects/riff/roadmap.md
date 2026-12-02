@@ -82,7 +82,18 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Panel giữ card cha dưới card con (đè lên, lệch 12px/lớp); page cũng xếp chuỗi card, tối đa 3 card, quá 3 thì thay card trên cùng.
 - Stack chỉ trong session, tối đa 3; async generation chặn request cũ mở lại card đã đóng; không đổi API/cache/privacy/quyền.
 
-## 8. Nền tảng sau v1.7
+## 8. V1.8 — `/btw` chat nối tiếp theo video
+
+- Toggle **Bật /btw hỏi AI** trong Cài đặt → AI, mặc định tắt; dùng chung key/model/effort với bản dịch AI.
+- Gõ `/btw` hoặc `/btw <câu hỏi>` trong ô tra từ để mở chat (bottom drawer ở panel hẹp, dialog ở panel rộng); `/btw` một mình giữ câu đang gõ, `/btwfoo` không phải lệnh.
+- Chat gắn theo từng video, sống trong phiên panel (Map tối đa 10 video): đóng chat hoặc chuyển video rồi quay lại vẫn còn; đóng panel/reload mất. Không lưu storage.
+- Ngữ cảnh **Không / Câu này / Cả video** chọn một lần, khoá sau câu trả lời đầu; transcript cắt còn 12.000 ký tự kèm ghi chú; **Cuộc trò chuyện mới** để đổi ngữ cảnh.
+- Hỏi nối tiếp tối đa 12 lượt gần nhất; context block gửi kèm mọi request, các lượt sau không lặp transcript.
+- Bong bóng Bạn/AI, Enter gửi, Shift+Enter xuống dòng; đang chờ có Dừng, lỗi có Thử lại. Đóng chat không huỷ request; Dừng, New chat hoặc đổi video thì huỷ.
+- Không lưu câu hỏi/trả lời vào storage, không cache, không markdown/streaming; không đụng tra từ/bản dịch/drill.
+- Ô nhập vẫn hiện khi tra từ tắt nhưng `/btw` bật; submit thường bị bỏ.
+
+## 9. Nền tảng sau v1.8
 
 - **AI lookup:** tra từ/cụm theo ngữ cảnh bằng provider BYOK; vẫn giữ dictionary cho phiên âm/definition, AI thay phần nghĩa VI khi bật.
 - **Nói đuổi (shadow đồng thời):** run 20–60s, cần tai nghe, không thu hoặc thu có cảnh báo.
@@ -96,7 +107,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **Virtual list** (`@tanstack/react-virtual`) nếu transcript > 200–300 dòng.
 - **Offscreen recording** nếu cần sống sót khi đóng panel.
 
-## 8. Sau nền tảng
+## 10. Sau nền tảng
 
 - Drill dictation: nghe riff rồi gõ lại.
 - Drill ngữ điệu: so contour cao độ với bản gốc.
@@ -105,7 +116,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Đồng bộ tiến độ qua tài khoản.
 - Bản web/mobile dùng chung `lib/`.
 
-## 9. Ngoài phạm vi
+## 11. Ngoài phạm vi
 
 - Tải video hoặc tách audio khỏi YouTube.
 - Dịch sang ngôn ngữ đích khác tiếng Việt.

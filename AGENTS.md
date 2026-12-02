@@ -1,6 +1,6 @@
 # Riff — Chrome extension for drilling real speech
 
-> One repo. WXT Manifest V3 extension. No server, no Riff account, no running cost. Two opt-in outbound text paths: word lookup (selected text only) and AI translation (BYOK; riff text only).
+> One repo. WXT Manifest V3 extension. No server, no Riff account, no running cost. Three opt-in outbound text paths: word lookup, AI translation, and per-video `/btw` AI chat (same BYOK provider; video context only when chosen).
 
 ## Project
 
@@ -13,11 +13,11 @@ Riff turns any YouTube video with English captions into a drill: caption → sen
 | Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop/drill state machines, AI adapter, storage types |
 | Storage | `chrome.storage.local` | Videos, progress, riff status, loop marks. No cloud. |
 
-**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02); current is v1.7 per issue #39 (2026-12-02). Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
+**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02); current is v1.8 per issues #41–#42 (2026-12-02), with v1.7 per issue #39. Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
-**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) and v1.5 (tra từ toàn trang + kiểu Comic/Gọn) merged. v1.6 (AI adapter dùng chung + nguồn dịch AI opt-in, spec #31, tickets #32–#37) merged to `main` via PR #38 (2026-12-02); issues #31–#37 closed. v1.7 (ô tra nhập tay + tra từ lồng nhau, spec #39) merged via PR #40 (2026-12-02); issue #39 closed. v1.5 widens content-script access to `<all_urls>`; v1.6 adds `https://opencode.ai/*` host access for BYOK AI. Keep both permission warnings and privacy docs honest.
+**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) and v1.5 (tra từ toàn trang + kiểu Comic/Gọn) merged. v1.6 (AI adapter dùng chung + nguồn dịch AI opt-in, spec #31, tickets #32–#37) merged to `main` via PR #38 (2026-12-02); issues #31–#37 closed. v1.7 (ô tra nhập tay + tra từ lồng nhau, spec #39) merged via PR #40 (2026-12-02); issue #39 closed. v1.8 (`/btw` chat nối tiếp theo video + mức suy luận `Tắt` cho DeepSeek, specs #41–#42) implemented on `feat/btw-ask-ai`, not merged yet. v1.5 widens content-script access to `<all_urls>`; v1.6 adds `https://opencode.ai/*` host access for BYOK AI. Keep both permission warnings and privacy docs honest.
 
 ## Workflow — MANDATORY
 
@@ -80,13 +80,13 @@ Rules:
                                                           fetch timedtext (srv3, same-origin)
 ```
 
-AI path (opt-in): `[Side panel: translation consumer] --fetch + x-opencode-session--> [opencode.ai chat/completions]` under `https://opencode.ai/*`; the API key stays in `chrome.storage.local`, never in the page or logs.
+AI path (opt-in): `[Side panel: translation + /btw consumer] --fetch + x-opencode-session--> [opencode.ai chat/completions]` under `https://opencode.ai/*`; the API key stays in `chrome.storage.local`, never in the page or logs.
 
 - **Content script — isolated** (`entrypoints/content.ts`): finds `#movie_player video`, reads `currentTime`, obeys play/pause/seek/rate, plays one riff pass, reports SPA/ads/visibility changes. No UI, no drill logic.
 - **Content script — MAIN** (`entrypoints/youtube-main.content.ts`): reads `ytInitialPlayerResponse` and `#movie_player.getAudioTrack()`, posts tracks/metadata to the isolated script. No `chrome.*`, no `eval`.
 - **Background** (`entrypoints/background.ts`): message router, resolves active tab, fallback fetch. Holds no durable state — MV3 kills the worker at any time.
 - **Side panel** (`app/sidepanel/` shell + `features/`): shell composition, drill orchestration, recording, `chrome.storage.local`. Feature UI/hooks live under `features/<domain>/`; shared UI stays in `components/`. Never touches the page's `document`.
-- **AI adapter** (`lib/ai/` + `features/ai/`): pure OpenAI-compatible transport, provider presets, model catalog/usage parsing and failure mapping; Settings UI owns key/model/effort/usage. The side panel calls the provider directly under `https://opencode.ai/*`; translation is the first consumer, not the adapter's owner.
+- **AI adapter** (`lib/ai/` + `features/ai/`): pure OpenAI-compatible transport, provider presets, model catalog/usage parsing and failure mapping; Settings UI owns key/model/effort/usage. The side panel calls the provider directly under `https://opencode.ai/*`; translation and per-video `/btw` chat are consumers, not the adapter's owner.
 - **Mic permission page** (`entrypoints/mic-permission/`): grants microphone once from extension origin; side panel cannot reliably prompt.
 
 ### Hard rules
@@ -98,13 +98,14 @@ AI path (opt-in): `[Side panel: translation consumer] --fetch + x-opencode-sessi
 5. **Transcript is best-effort.** Capture via MAIN world/runtime `pot`, fallback ANDROID 20.x; `no-captions`/`blocked` still allows drilling via manual A/B. This fallback is mandatory.
 6. **Default drill mode `repeat-after` pauses the video before recording.** Never capture speaker bleed.
 7. **Side panel is one column and fluid width.** Chrome owns the panel width; the layout stretches when the learner drags it wider. Design mobile-first; no desktop dashboard layout.
-8. **No pronunciation scoring, no Riff account or backend.** Transcript, on-device/YouTube translation and TTS stay local/YouTube. Two outbound text paths are opt-in, disclosed, and provider-named: word lookup (`dictionaryapi.dev` / MyMemory, opt-outable in Settings) and AI translation (BYOK OpenAI-compatible provider, OpenCode Go first). `auto` translation never selects AI, and AI errors never fall back silently. Page-wide lookup runs only while both lookup toggles are on.
+8. **No pronunciation scoring, no Riff account or backend.** Transcript, on-device/YouTube translation and TTS stay local/YouTube. Three outbound text paths are opt-in, disclosed, and provider-named: word lookup (`dictionaryapi.dev` / MyMemory, opt-outable in Settings), AI translation (BYOK OpenAI-compatible provider, OpenCode Go first), and per-video `/btw` chat (same provider; question plus only the chosen context). `auto` translation never selects AI, and AI errors never fall back silently. Page-wide lookup runs only while both lookup toggles are on.
 9. **All UI primitives come from shadcn copy-ins** (Base UI, `base-nova`); no custom design system.
 10. **Microphone permission is granted from `mic-permission.html`**, not directly from the side panel.
 11. **Translation is optional; AI is explicit BYOK.** On-device never sends text/audio off-device; YouTube reuses the caption fetch with `tlang=vi` and never overwrites the English transcript, cache, or drill state. AI leaves only the active riff and visible riff text, keeps the key local/unsynced, never logs it, and caches translations per video (`provider|model|effort|fnv1a(text)`, 30 days, 50 videos/2,000 entries) with a clear-cache action.
 12. **Luyện and Xem are usage modes, not drills.** Capabilities live in `lib/modes.ts`; Xem never starts a loop or records, only polls state, auto-scrolls the playing riff (toggleable in Settings) and sends `SEEK_TO`. New techniques add a mode entry, not layout forks.
 13. **Lookup is opt-outable outbound text.** Only user-selected text goes to `dictionaryapi.dev` / MyMemory; cache results in the session, never in storage; keep transcript translation and pronunciation TTS local. The page-wide lookup lives in its own `<all_urls>` content script + Shadow DOM; the YouTube controller stays UI-free.
-14. **AI is a shared adapter, not a translation client.** `lib/ai/` owns the OpenAI-compatible transport, provider presets, model/usage parsing and failure mapping; `features/ai/` owns settings/usage UI; translation is one consumer. Adding a provider is a preset, not a fork, and the adapter stays free of `chrome.*`/React/translation types.
+14. **AI is a shared adapter, not a translation client.** `lib/ai/` owns the OpenAI-compatible transport, provider presets, model/usage parsing and failure mapping; `features/ai/` owns settings/usage UI; translation and per-video `/btw` chat are consumers. Adding a provider is a preset, not a fork, and the adapter stays free of `chrome.*`/React/translation types.
+15. **`/btw` is a per-video AI chat, not persistent history.** It runs only while its Settings toggle is on and a key exists; sends the question plus only the context the learner selects (current sentence frozen when the chat opens, or full transcript, truncated), reuses one context block per conversation, and keeps at most 12 turns in panel memory keyed by video. Context locks after the first answer; **New chat** resets it. Never persist questions/answers, never touch translation cache or the lookup stack; Stop, New chat, video change, or panel close aborts the request, while closing the chat lets it finish.
 
 ### File layout
 
@@ -136,7 +137,7 @@ riff/
 │   ├── fonts.css, style.css
 │   └── hooks/usePracticeModePreference.ts
 ├── features/
-│   ├── ai/{components,hooks}      # AiSettingsSection · useAiSettings, useAiConfig
+│   ├── ai/{btw.ts,components,hooks} # /btw parser+prompt, BtwDialog, useBtwChat · useAiSettings, useAiConfig, useBtwPreference
 │   ├── drill/{components,hooks}   # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder + hooks/recorder/, useAbaPlayback
 │   ├── lookup/{components,hooks}  # LookupCard, PageLookupOverlay · useTextLookup, useLookupPreference
 │   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
@@ -155,7 +156,7 @@ riff/
 └── tests/
     ├── app/sidepanel/{apply-theme,guards,polling,store}.test.ts
     ├── entrypoints/content/transcript.test.ts
-    ├── features/ai/{copy,settings-view}.test.ts
+    ├── features/ai/{btw,copy,settings-view}.test.ts   # btw: parser, context block, history window
     ├── features/translation/{ai-translation,ai-translation-cache}.test.ts
     ├── lib/ai/client.test.ts
     ├── lib/{youtube,loop,drill,modes,cues,lookup,lookup-settings,recorder,storage,format,background-transcript,background-router,translation,shared-translator,utils}.test.ts

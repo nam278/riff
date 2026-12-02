@@ -18,6 +18,9 @@ export const OPENCODE_GO_PROVIDER: AiProvider = {
   chatBaseUrl: 'https://opencode.ai/inference/go/openai/v1',
   usageUrl: 'https://opencode.ai/inference/go/v1/usage',
   sessionHeader: 'x-opencode-session',
+  // DeepSeek's native API accepts `none` to disable thinking, but the catalog
+  // only advertises low/high/max. Keep the fast off level available in Riff.
+  reasoningOffModels: ['deepseek-v4.1-flash', 'deepseek-v4-pro'],
   note: 'Dịch vụ này dành cho traffic coding-agent; dịch nhiều có thể chạm giới hạn.',
   requiresKey: true,
 };
@@ -44,7 +47,11 @@ export function pickDefaultModel(
   );
 }
 
-/** Prefer `low` for translation; fall back to the model's first level. */
+/**
+ * Prefer `low` for translation; otherwise keep the first level that still
+ * thinks. `none` is an explicit speed choice, never a silent fallback when a
+ * model (e.g. DeepSeek V4 Pro) has no `low`.
+ */
 export function pickDefaultEffort(model: AiModel | null): string {
   if (model === null || model.efforts.length === 0) {
     return '';
@@ -52,7 +59,7 @@ export function pickDefaultEffort(model: AiModel | null): string {
   if (model.efforts.includes(DEFAULT_AI_EFFORT)) {
     return DEFAULT_AI_EFFORT;
   }
-  return model.efforts[0] ?? '';
+  return model.efforts.find((effort) => effort !== 'none') ?? model.efforts[0] ?? '';
 }
 
 /**
