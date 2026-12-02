@@ -24,6 +24,11 @@
 
 import { z } from 'zod';
 
+import {
+  DEFAULT_AI_EFFORT,
+  DEFAULT_AI_MODEL_ID,
+  DEFAULT_AI_PROVIDER_ID,
+} from './ai';
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
 import type { PracticeMode } from './modes';
 import {
@@ -95,6 +100,12 @@ export type Settings = {
   translationEnabled: boolean;
   /** v1.2 translation source; `auto` uses on-device only when ready. */
   translationSource: TranslationSource;
+  /** Shared AI provider id; OpenCode Go is the first preset. */
+  aiProvider: string;
+  /** Selected AI model id for the provider catalog. */
+  aiModel: string;
+  /** Selected reasoning effort; empty when the model has none. */
+  aiEffort: string;
   /** v1.3 usage mode; `practice` keeps the repeat-after drill. */
   practiceMode: PracticeMode;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
@@ -128,6 +139,9 @@ export const DEFAULT_SETTINGS: Settings = {
   themeStyle: 'comic',
   translationEnabled: false,
   translationSource: DEFAULT_TRANSLATION_SOURCE,
+  aiProvider: DEFAULT_AI_PROVIDER_ID,
+  aiModel: DEFAULT_AI_MODEL_ID,
+  aiEffort: DEFAULT_AI_EFFORT,
   practiceMode: 'watch',
   autoScroll: true,
   lookupEnabled: true,
@@ -150,6 +164,7 @@ export const MAX_VIDEO_BYTES = 5 * 1024 * 1024;
 
 const VIDEO_KEY_PREFIX = 'video:';
 const PROGRESS_KEY_PREFIX = 'progress:';
+const AI_KEY_PREFIX = 'ai:key:';
 const YOUTUBE_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
 export function videoKey(videoId: string): string {
@@ -158,6 +173,11 @@ export function videoKey(videoId: string): string {
 
 export function progressKey(videoId: string): string {
   return `${PROGRESS_KEY_PREFIX}${videoId}`;
+}
+
+/** Per-provider API key; kept out of the index and never synced. */
+export function aiKey(providerId: string): string {
+  return `${AI_KEY_PREFIX}${providerId}`;
 }
 
 /** `Segment.id` is derived from the start time, so a re-fetch keeps it. */
@@ -294,7 +314,13 @@ const settingsSchema = z
     themeStyle: z.enum(['comic', 'minimal']).default('comic'),
     // Optional so indexes written before v1.2 default translation off/auto.
     translationEnabled: z.boolean().default(false),
-    translationSource: z.enum(['auto', 'on-device', 'youtube']).default('auto'),
+    translationSource: z
+      .enum(['auto', 'on-device', 'youtube', 'ai'])
+      .default('auto'),
+    // Optional so indexes written before the AI adapter default to Go.
+    aiProvider: z.string().min(1).default(DEFAULT_AI_PROVIDER_ID),
+    aiModel: z.string().default(DEFAULT_AI_MODEL_ID),
+    aiEffort: z.string().default(DEFAULT_AI_EFFORT),
     // Optional so indexes written before v1.3 default to watch mode.
     practiceMode: z.enum(['practice', 'watch']).default('watch'),
     // Optional so indexes written before watch auto-scroll existed keep it on.
@@ -358,6 +384,10 @@ export type RiffStorage = {
   saveIndex(index: Index): Promise<void>;
   /** Read+merge+write inside the serialized chain; safe against `putVideo`. */
   updateSettings(patch: Partial<Settings>): Promise<void>;
+  /** Read a provider API key; null when missing or empty. */
+  getAiKey(providerId: string): Promise<string | null>;
+  /** Save a provider API key; null/empty removes it. */
+  setAiKey(providerId: string, key: string | null): Promise<void>;
   getVideo(videoId: string): Promise<VideoRecord | null>;
   putVideo(video: VideoRecord): Promise<void>;
   removeVideo(videoId: string): Promise<void>;
@@ -739,6 +769,48 @@ export function createRiffStorage(
     });
   }
 
+  async function getAiKey(providerId: string): Promise<string | null> {
+    await ensureConfigured();
+    const key = aiKey(providerId);
+
+    let raw: unknown;
+    try {
+      raw = await readValue(key);
+    } catch {
+      return null;
+    }
+    if (typeof raw !== 'string') {
+      if (raw !== undefined) {
+        await serialize(async () => {
+          try {
+            await area.remove(key);
+          } catch {
+            // Best effort; the next read retries the cleanup.
+          }
+        });
+      }
+      return null;
+    }
+    const value = raw.trim();
+    return value.length > 0 ? value : null;
+  }
+
+  async function setAiKey(
+    providerId: string,
+    key: string | null,
+  ): Promise<void> {
+    await ensureConfigured();
+    await serialize(async () => {
+      const storageKey = aiKey(providerId);
+      const value = key?.trim() ?? '';
+      if (value.length === 0) {
+        await area.remove(storageKey);
+        return;
+      }
+      await area.set({ [storageKey]: value });
+    });
+  }
+
   async function getVideo(videoId: string): Promise<VideoRecord | null> {
     await ensureConfigured();
     const key = videoKey(videoId);
@@ -993,6 +1065,8 @@ export function createRiffStorage(
     getIndex,
     saveIndex,
     updateSettings,
+    getAiKey,
+    setAiKey,
     getVideo,
     putVideo,
     removeVideo,

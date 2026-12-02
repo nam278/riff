@@ -13,7 +13,7 @@ import type { Segment, TranscriptFailureReason } from './messages';
 export const TRANSLATION_SOURCE_LANG = 'en';
 export const TRANSLATION_TARGET_LANG = 'vi';
 
-export type TranslationSource = 'auto' | 'on-device' | 'youtube';
+export type TranslationSource = 'auto' | 'on-device' | 'youtube' | 'ai';
 export const DEFAULT_TRANSLATION_SOURCE: TranslationSource = 'auto';
 export const YOUTUBE_TRANSLATION_LANG = 'vi' as const;
 
@@ -29,7 +29,7 @@ export function shouldRetryYouTubeTranslation(
   return reason === 'empty-track' || reason === 'fetch-failed';
 }
 
-export type ResolvedTranslationSource = 'on-device' | 'youtube';
+export type ResolvedTranslationSource = 'on-device' | 'youtube' | 'ai';
 
 export function translationSourceLabel(source: TranslationSource): string {
   switch (source) {
@@ -39,6 +39,8 @@ export function translationSourceLabel(source: TranslationSource): string {
       return 'On-device';
     case 'youtube':
       return 'YouTube';
+    case 'ai':
+      return 'AI';
   }
 }
 
@@ -56,6 +58,8 @@ export function resolveTranslationSource(
       return 'youtube';
     case 'on-device':
       return 'on-device';
+    case 'ai':
+      return 'ai';
     case 'auto':
       return availability === 'available' ? 'on-device' : 'youtube';
   }

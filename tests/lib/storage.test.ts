@@ -8,6 +8,7 @@ import {
   StorageReadError,
   StorageValidationError,
   TRANSCRIPT_TTL_MS,
+  aiKey,
   createDefaultIndex,
   createRiffStorage,
   getRiffStorage,
@@ -569,6 +570,45 @@ describe('index migration', () => {
     const settings = (await storage.getIndex()).settings;
     expect(settings.translationEnabled).toBe(true);
     expect(settings.translationSource).toBe('youtube');
+  });
+
+  it('defaults the shared AI provider, model and effort for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.aiProvider;
+    delete legacySettings.aiModel;
+    delete legacySettings.aiEffort;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.aiProvider).toBe('opencode-go');
+    expect(index.settings.aiModel).toBe('deepseek-v4.1-flash');
+    expect(index.settings.aiEffort).toBe('low');
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('stores the AI key per provider outside the index', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.setAiKey('opencode-go', '  sk-test  ');
+    await expect(storage.getAiKey('opencode-go')).resolves.toBe('sk-test');
+    await expect(storage.getAiKey('other')).resolves.toBeNull();
+    expect(area.data.get(aiKey('opencode-go'))).toBe('sk-test');
+    expect((await storage.getIndex()).settings).not.toHaveProperty('aiKey');
+
+    await storage.setAiKey('opencode-go', '   ');
+    await expect(storage.getAiKey('opencode-go')).resolves.toBeNull();
+    expect(area.data.has(aiKey('opencode-go'))).toBe(false);
   });
 
   it('defaults practice mode to watch for older indexes', async () => {

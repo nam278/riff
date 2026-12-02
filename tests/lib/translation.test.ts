@@ -108,6 +108,7 @@ describe('translation source rules', () => {
     expect(translationSourceLabel('auto')).toBe('Tự động');
     expect(translationSourceLabel('on-device')).toBe('On-device');
     expect(translationSourceLabel('youtube')).toBe('YouTube');
+    expect(translationSourceLabel('ai')).toBe('AI');
   });
 
   it('lets auto use on-device only when the model is ready', () => {
@@ -123,6 +124,7 @@ describe('translation source rules', () => {
       'on-device',
     );
     expect(resolveTranslationSource('youtube', 'available')).toBe('youtube');
+    expect(resolveTranslationSource('ai', 'unsupported')).toBe('ai');
   });
 });
 
