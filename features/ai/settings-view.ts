@@ -12,6 +12,20 @@ export type AiSelection = {
   effort: string;
 };
 
+/** Keep a supported effort; otherwise use the model's preferred level. */
+export function pickEffortFor(
+  model: AiModel | null,
+  currentEffort: string,
+): string {
+  if (model === null || model.efforts.length === 0) {
+    return '';
+  }
+  if (model.efforts.includes(currentEffort)) {
+    return currentEffort;
+  }
+  return pickDefaultEffort(model);
+}
+
 export function resolveAiSelection(input: {
   models: readonly AiModel[];
   modelId: string;
@@ -22,17 +36,11 @@ export function resolveAiSelection(input: {
     const fallback = pickDefaultModel(input.models);
     return {
       modelId: fallback?.id ?? '',
-      effort: pickDefaultEffort(fallback),
+      effort: pickEffortFor(fallback, input.effort),
     };
   }
 
   const model =
     input.models.find((candidate) => candidate.id === modelId) ?? null;
-  if (model === null || model.efforts.length === 0) {
-    return { modelId, effort: '' };
-  }
-  if (model.efforts.includes(input.effort)) {
-    return { modelId, effort: input.effort };
-  }
-  return { modelId, effort: pickDefaultEffort(model) };
+  return { modelId, effort: pickEffortFor(model, input.effort) };
 }

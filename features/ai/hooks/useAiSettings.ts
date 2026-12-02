@@ -10,7 +10,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  AI_PROVIDERS,
   AiError,
   DEFAULT_AI_EFFORT,
   DEFAULT_AI_MODEL_ID,
@@ -20,7 +19,6 @@ import {
   listModels,
   manualAiModel,
   OPENCODE_GO_PROVIDER,
-  pickDefaultEffort,
   type AiFailureKind,
   type AiModel,
   type AiProvider,
@@ -28,14 +26,16 @@ import {
 } from '@/lib/ai';
 import { getRiffStorage, type Settings } from '@/lib/storage';
 
-import { resolveAiSelection } from '../settings-view';
+import { pickEffortFor, resolveAiSelection } from '../settings-view';
 
 type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+/** Keep a stalled catalog/usage request from freezing the section. */
+const AI_REQUEST_TIMEOUT_MS = 15_000;
 
 export type AiSettingsController = {
   provider: AiProvider;
   providerId: string;
-  providers: typeof AI_PROVIDERS;
   modelId: string;
   effort: string;
   keyConfigured: boolean;
@@ -151,7 +151,12 @@ export function useAiSettings(): AiSettingsController {
 
   useEffect(() => {
     let cancelled = false;
+    let timedOut = false;
     const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, AI_REQUEST_TIMEOUT_MS);
     setModelsStatus('loading');
     setModelsError(null);
 
@@ -168,11 +173,15 @@ export function useAiSettings(): AiSettingsController {
           return;
         }
         setModelsStatus('error');
-        setModelsError(failureKind(error));
+        setModelsError(timedOut ? 'network' : failureKind(error));
+      })
+      .finally(() => {
+        clearTimeout(timeout);
       });
 
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
       controller.abort();
     };
   }, [provider, modelsVersion]);
@@ -198,6 +207,12 @@ export function useAiSettings(): AiSettingsController {
     setUsageError(null);
 
     void (async () => {
+      let timedOut = false;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, AI_REQUEST_TIMEOUT_MS);
       try {
         const key = await getRiffStorage().getAiKey(provider.id);
         if (request !== usageRequestRef.current) {
@@ -210,7 +225,12 @@ export function useAiSettings(): AiSettingsController {
           setUsageError('not-configured');
           return;
         }
-        const snapshot = await getUsage(provider, key);
+        const snapshot = await getUsage(
+          provider,
+          key,
+          fetch,
+          controller.signal,
+        );
         if (request !== usageRequestRef.current) {
           return;
         }
@@ -222,7 +242,9 @@ export function useAiSettings(): AiSettingsController {
         }
         setUsage(null);
         setUsageStatus('error');
-        setUsageError(failureKind(error));
+        setUsageError(timedOut ? 'network' : failureKind(error));
+      } finally {
+        clearTimeout(timeout);
       }
     })();
   }, [provider]);
@@ -265,12 +287,7 @@ export function useAiSettings(): AiSettingsController {
       }
       pickedRef.current = true;
       const known = models.find((model) => model.id === id) ?? null;
-      const nextEffort =
-        known === null
-          ? ''
-          : known.efforts.includes(effort)
-            ? effort
-            : pickDefaultEffort(known);
+      const nextEffort = pickEffortFor(known, effort);
       setModelId(id);
       setEffort(nextEffort);
       persist({ aiModel: id, aiEffort: nextEffort });
@@ -335,7 +352,6 @@ export function useAiSettings(): AiSettingsController {
   return {
     provider,
     providerId,
-    providers: AI_PROVIDERS,
     modelId,
     effort,
     keyConfigured,

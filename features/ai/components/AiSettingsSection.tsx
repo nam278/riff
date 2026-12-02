@@ -82,7 +82,11 @@ export function AiSettingsSection() {
     !ai.models.some((model) => model.id === ai.modelId);
   const showManualInput =
     ai.modelsStatus === 'error' ||
-    (ai.modelsStatus === 'ready' && ai.modelOptions.length === 0);
+    (ai.modelsStatus === 'ready' && ai.models.length === 0);
+  const usageMeters = METERS.flatMap((key) => {
+    const meter = ai.usage?.[key] ?? null;
+    return meter === null ? [] : [{ key, meter }];
+  });
 
   const saveKey = async () => {
     setKeyBusy(true);
@@ -256,7 +260,7 @@ export function AiSettingsSection() {
           </p>
         ) : null}
 
-        {ai.modelsStatus === 'ready' && ai.modelOptions.length > 0 ? (
+        {ai.modelsStatus === 'ready' && ai.models.length > 0 ? (
           <Select
             items={ai.modelOptions.map((model) => ({
               value: model.id,
@@ -298,6 +302,12 @@ export function AiSettingsSection() {
         {ai.modelsStatus === 'error' ? (
           <p className="text-[10px] leading-snug font-bold text-destructive">
             {aiFailureCopy(ai.modelsError ?? 'failed')}
+          </p>
+        ) : null}
+
+        {ai.modelsStatus === 'ready' && ai.models.length === 0 ? (
+          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+            Catalog không trả về model chat. Nhập ID thủ công hoặc thử lại.
           </p>
         ) : null}
 
@@ -410,19 +420,16 @@ export function AiSettingsSection() {
               Thử lại
             </Button>
           </div>
-        ) : ai.usage === null ? (
+        ) : usageMeters.length === 0 ? (
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
             Provider này không trả về số liệu usage. Key vẫn dùng được nếu
             model chạy.
           </p>
         ) : (
           <div className="flex flex-col gap-2">
-            {METERS.map((key) => {
-              const meter = ai.usage?.[key] ?? null;
-              return meter === null ? null : (
-                <UsageMeterRow key={key} meter={meter} meterKey={key} />
-              );
-            })}
+            {usageMeters.map(({ key, meter }) => (
+              <UsageMeterRow key={key} meter={meter} meterKey={key} />
+            ))}
           </div>
         )}
       </div>
