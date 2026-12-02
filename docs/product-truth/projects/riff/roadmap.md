@@ -44,13 +44,21 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 ## 3. V1.3 — chế độ Luyện / Xem
 
 - Thêm segmented **Xem / Luyện** ở header (Xem đứng đầu), lưu `Settings.practiceMode`, mặc định Xem.
-- **Xem:** video phát liên tục bằng control YouTube; side panel highlight câu đang phát, tự cuộn theo câu (toggle ở footer, mặc định bật), bấm câu để tua + phát; ẩn ghi âm/rating/A-B/take.
+- **Xem:** video phát liên tục bằng control YouTube; side panel highlight câu đang phát, tự cuộn theo câu (toggle trong Cài đặt, mặc định bật), bấm câu để tua + phát; ẩn ghi âm/rating/A-B/take.
 - Chuyển mode dừng sạch loop/ghi âm/A-B/A, giữ vị trí video và câu đang chọn.
 - Bỏ card “Câu đang luyện” lặp câu; thay bằng thanh dịch mảnh (nguồn + trạng thái + tải/thử lại); danh sách là nơi duy nhất hiện EN+VI.
 - Panel fluid width theo Chrome; thêm license MIT.
 - Registry `lib/modes.ts` để thêm shadowing/dictation sau này.
 
-## 4. Nền tảng sau v1.3
+## 4. V1.4 — Cài đặt + tra từ/cụm từ
+
+- Gom theme, tự cuộn, bản dịch và trigger tra từ vào **dialog Cài đặt** trong panel; bỏ icon theme/translation khỏi header.
+- Bôi đen từ/cụm tiếng Anh trong transcript → card tra từ; click đúp một từ là trigger tuỳ chọn.
+- Từ đơn: nghĩa VI + phiên âm/audio + definition/ví dụ từ `dictionaryapi.dev`; cụm từ: nghĩa VI từ MyMemory. Không key/backend, cache session.
+- Trigger, tự mở card và bật/tắt tra từ lưu toàn cục; card đóng khi click ngoài/scroll/Escape/đổi video/mode.
+- Ghi rõ privacy: lookup gửi chữ đã chọn ra API ngoài; bản dịch transcript vẫn local/YouTube.
+
+## 5. Nền tảng sau v1.4
 
 - **Nói đuổi (shadow đồng thời):** run 20–60s, cần tai nghe, không thu hoặc thu có cảnh báo.
 - **Session 8–10 phút:** 2–3 riff ôn + 2–3 riff mới + summary.
@@ -63,7 +71,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **Virtual list** (`@tanstack/react-virtual`) nếu transcript > 200–300 dòng.
 - **Offscreen recording** nếu cần sống sót khi đóng panel.
 
-## 5. Sau nền tảng
+## 6. Sau nền tảng
 
 - Drill dictation: nghe riff rồi gõ lại.
 - Drill ngữ điệu: so contour cao độ với bản gốc.
@@ -72,10 +80,10 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Đồng bộ tiến độ qua tài khoản.
 - Bản web/mobile dùng chung `lib/`.
 
-## 6. Ngoài phạm vi
+## 7. Ngoài phạm vi
 
 - Tải video hoặc tách audio khỏi YouTube.
 - Dịch sang ngôn ngữ đích khác tiếng Việt.
 - Chia sẻ giữa người dùng.
-- Bất kỳ backend hoặc API key nào.
+- Bất kỳ backend hoặc API key nào; tra từ chỉ dùng API công khai không key.
 - Live stream.

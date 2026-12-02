@@ -1,6 +1,6 @@
 # Riff — Chrome extension for drilling real speech
 
-> One repo. WXT Manifest V3 extension. No server, no account, no API key, no running cost.
+> One repo. WXT Manifest V3 extension. No server, no account, no API key, no running cost. Lookup sends only the selected text to public dictionary APIs.
 
 ## Project
 
@@ -17,7 +17,7 @@ Riff turns any YouTube video with English captions into a drill: caption → sen
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
-**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed.
+**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) implemented on `feat/lookup-settings`; gate/review/merge pending.
 
 ## Workflow — MANDATORY
 
@@ -95,11 +95,12 @@ Rules:
 5. **Transcript is best-effort.** Capture via MAIN world/runtime `pot`, fallback ANDROID 20.x; `no-captions`/`blocked` still allows drilling via manual A/B. This fallback is mandatory.
 6. **Default drill mode `repeat-after` pauses the video before recording.** Never capture speaker bleed.
 7. **Side panel is one column and fluid width.** Chrome owns the panel width; the layout stretches when the learner drags it wider. Design mobile-first; no desktop dashboard layout.
-8. **No pronunciation scoring, no cloud, no account, no API key in v1.**
+8. **No pronunciation scoring, no account, no API key.** Transcript and translation stay local/YouTube; word lookup is the only outbound text feature, opt-outable in Settings, and must name its providers.
 9. **All UI primitives come from shadcn copy-ins** (Base UI, `base-nova`); no custom design system.
 10. **Microphone permission is granted from `mic-permission.html`**, not directly from the side panel.
 11. **Translation is optional and session-only.** On-device translation never sends text/audio off-device; YouTube translation reuses the caption fetch with `tlang=vi` and never overwrites the English transcript, cache, or drill state.
-12. **Luyện and Xem are usage modes, not drills.** Capabilities live in `lib/modes.ts`; Xem never starts a loop or records, only polls state, auto-scrolls the playing riff (toggleable) and sends `SEEK_TO`. New techniques add a mode entry, not layout forks.
+12. **Luyện and Xem are usage modes, not drills.** Capabilities live in `lib/modes.ts`; Xem never starts a loop or records, only polls state, auto-scrolls the playing riff (toggleable in Settings) and sends `SEEK_TO`. New techniques add a mode entry, not layout forks.
+13. **Lookup is opt-outable outbound text.** Only user-selected English text goes to `dictionaryapi.dev` / MyMemory; cache results in the session, never in storage; keep transcript translation local/YouTube.
 
 ### File layout
 
@@ -113,11 +114,11 @@ riff/
 │   ├── youtube-main.content.ts    # MAIN world: player response + getAudioTrack
 │   ├── mic-permission/{index.html,main.tsx,page.css}
 │   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,rules.ts,guards.ts,progress.ts,messaging.ts,apply-theme.ts,ManualAbPanel.tsx,SavedVideosDialog.tsx,style.css,hooks/}
-├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,modes,cues,translation,recorder,storage,theme,format,utils}.ts
-├── components/{VideoHeader,SegmentList,ModeToggle,LoopBar,DrillControls,TakeReview,Rating,Recorder,ThemeToggle,TranslationBar,EmptyState}.tsx
+├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,modes,cues,lookup,translation,recorder,storage,theme,format,utils}.ts
+├── components/{VideoHeader,SegmentList,ModeToggle,LoopBar,DrillControls,TakeReview,Rating,Recorder,LookupCard,SettingsDialog,TranslationBar,EmptyState}.tsx
 ├── components/ui/                 # shadcn copy-ins (Base UI, base-nova)
 ├── public/theme-init.js           # áp theme trước paint (CSP-safe)
-└── tests/{youtube,loop,drill,modes,cues,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,translation,setup}.test.ts + fixtures/youtube.ts
+└── tests/{youtube,loop,drill,modes,cues,lookup,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,translation,setup}.test.ts + fixtures/youtube.ts
 ```
 
 ## Commands

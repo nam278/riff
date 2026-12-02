@@ -1,8 +1,8 @@
 import {
-  ArrowDownToLine,
   Clapperboard,
   Eye,
   Radio,
+  Settings2,
   Sparkles,
   TriangleAlert,
 } from 'lucide-react';
@@ -12,11 +12,12 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { DrillControls } from '@/components/DrillControls';
 import { EmptyState } from '@/components/EmptyState';
+import { LookupCard } from '@/components/LookupCard';
 import { ModeToggle } from '@/components/ModeToggle';
 import { SegmentList } from '@/components/SegmentList';
+import { SettingsDialog } from '@/components/SettingsDialog';
 import { TakeReview } from '@/components/TakeReview';
 import { TranslationBar } from '@/components/TranslationBar';
-import { TranslationToggle } from '@/components/TranslationToggle';
 import { VideoHeader } from '@/components/VideoHeader';
 import {
   Alert,
@@ -30,11 +31,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster } from '@/components/ui/sonner';
-import { Toggle } from '@/components/ui/toggle';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { cueForText } from '@/lib/cues';
 import {
@@ -50,12 +50,14 @@ import { SavedVideosDialog } from './SavedVideosDialog';
 import { useAbaPlayback } from './hooks/useAbaPlayback';
 import { useAutoScrollPreference } from './hooks/useAutoScrollPreference';
 import { useDrill } from './hooks/useDrill';
+import { useLookupPreference } from './hooks/useLookupPreference';
 import { usePracticeModePreference } from './hooks/usePracticeModePreference';
 import { useProgressPersistence } from './hooks/useProgressPersistence';
 import { useRecorder } from './hooks/useRecorder';
 import { useRiffTranslation } from './hooks/useRiffTranslation';
 import { useSegmentTranslations } from './hooks/useSegmentTranslations';
 import { useRiffSession } from './hooks/useRiffSession';
+import { useTextLookup } from './hooks/useTextLookup';
 import { useThemePreference } from './hooks/useThemePreference';
 import { useTranslationPreference } from './hooks/useTranslationPreference';
 import {
@@ -90,11 +92,13 @@ export default function App() {
   const mode = modePreference.mode;
   const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
   const autoScrollPreference = useAutoScrollPreference();
+  const lookupPreference = useLookupPreference();
   const session = useRiffSession(mode);
   useProgressPersistence();
-  const { theme, resolved, setTheme } = useThemePreference();
+  const { theme, setTheme } = useThemePreference();
   const translationPreference = useTranslationPreference();
   const [manualOpen, setManualOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const view = useRiffStore(
     useShallow((state) => ({
@@ -182,6 +186,13 @@ export default function App() {
         : null,
     [displayActiveId, view.segments],
   );
+  const lookup = useTextLookup({
+    enabled: lookupPreference.enabled,
+    selection: lookupPreference.selection,
+    doubleClick: lookupPreference.doubleClick,
+    autoOpen: lookupPreference.autoOpen,
+    videoId: view.videoId,
+  });
   const translationText =
     translationPreference.enabled &&
     displayActiveSegment &&
@@ -308,6 +319,7 @@ export default function App() {
     aba.cancel();
     recorder.reset();
     drill.cancel();
+    lookup.close();
     setManualOpen(false);
     modePreference.setMode(next);
 
@@ -551,6 +563,11 @@ export default function App() {
     (view.videoId ? `https://i.ytimg.com/vi/${view.videoId}/mqdefault.jpg` : null);
 
   const failureCopy = view.failure ? transcriptFailureCopy(view.failure) : null;
+  const showTranslationStatus =
+    translationPreference.enabled &&
+    (translation.action !== null ||
+      translation.hint !== null ||
+      (translation.label.length > 0 && translation.status !== 'ready'));
 
   const handleOpenManual = () => {
     if (view.status === 'manual') {
@@ -665,7 +682,12 @@ export default function App() {
           <SegmentList
             activeId={view.activeSegmentId}
             autoScroll={
-              modeCapabilities.continuousPlayback && autoScrollPreference.enabled
+              modeCapabilities.continuousPlayback &&
+              autoScrollPreference.enabled &&
+              lookup.state.status === 'idle'
+            }
+            deferRowClick={
+              lookupPreference.enabled && lookupPreference.doubleClick
             }
             onSelect={handleSegmentSelect}
             onVisibleChange={handleVisibleChange}
@@ -701,17 +723,15 @@ export default function App() {
             </div>
             <div className="flex items-center gap-1 pb-0.5">
               <SavedVideosDialog />
-              <TranslationToggle
-                enabled={translationPreference.enabled}
-                onToggle={() =>
-                  translationPreference.setEnabled(!translationPreference.enabled)
-                }
-              />
-              <ThemeToggle
-                onChange={setTheme}
-                resolved={resolved}
-                theme={theme}
-              />
+              <Button
+                aria-label="Cài đặt"
+                onClick={() => setSettingsOpen(true)}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <Settings2 aria-hidden="true" />
+              </Button>
             </div>
           </div>
 
@@ -735,16 +755,14 @@ export default function App() {
             />
           ) : null}
 
-          {translationPreference.enabled ? (
+          {showTranslationStatus ? (
             <TranslationBar
               action={translation.action}
               hint={translation.hint}
               label={translation.label}
               onDownload={translation.download}
               onRetry={translation.retry}
-              onSourceChange={translationPreference.setSource}
               progress={translation.progress}
-              source={translationPreference.source}
               status={translation.status}
             />
           ) : null}
@@ -814,27 +832,44 @@ export default function App() {
             recorderStage={recorder.stage}
           />
         ) : (
-          <div className="flex shrink-0 items-start justify-between gap-2 border-t-2 border-foreground bg-card px-3 py-2">
-            <p className="min-w-0 flex-1 text-[11px] leading-snug font-bold text-muted-foreground">
+          <div className="shrink-0 border-t-2 border-foreground bg-card px-3 py-2">
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
               {view.paused
                 ? 'Video đang tạm dừng — bấm Play trên YouTube, hoặc bấm một câu để tua và phát.'
                 : 'Đang phát liên tục như YouTube — bấm một câu để tua tới đó.'}
             </p>
-            <Toggle
-              aria-label={`Tự cuộn theo câu đang phát: ${
-                autoScrollPreference.enabled ? 'bật' : 'tắt'
-              }. Bấm để ${autoScrollPreference.enabled ? 'tắt' : 'bật'}`}
-              className="h-6 shrink-0 gap-1 rounded-md border-2 border-foreground px-1.5 text-[10px] font-black tracking-[0.08em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              onPressedChange={autoScrollPreference.setEnabled}
-              pressed={autoScrollPreference.enabled}
-              size="sm"
-              type="button"
-            >
-              <ArrowDownToLine aria-hidden="true" className="size-3" />
-              Tự cuộn
-            </Toggle>
           </div>
         )}
+
+        <LookupCard
+          onClose={lookup.close}
+          onOpen={lookup.open}
+          onRetry={lookup.retry}
+          state={lookup.state}
+        />
+
+        <SettingsDialog
+          autoScroll={autoScrollPreference.enabled}
+          lookup={lookupPreference}
+          onAutoScrollChange={autoScrollPreference.setEnabled}
+          onOpenChange={setSettingsOpen}
+          onThemeChange={setTheme}
+          open={settingsOpen}
+          theme={theme}
+          translation={{
+            action: translation.action,
+            download: translation.download,
+            enabled: translationPreference.enabled,
+            hint: translation.hint,
+            label: translation.label,
+            progress: translation.progress,
+            retry: translation.retry,
+            setEnabled: translationPreference.setEnabled,
+            setSource: translationPreference.setSource,
+            source: translationPreference.source,
+            status: translation.status,
+          }}
+        />
 
         {modeCapabilities.drill ? (
           <Dialog onOpenChange={setManualOpen} open={manualOpen}>

@@ -13,7 +13,7 @@ Repo duy nhất của sản phẩm: extension Chrome MV3 xây bằng WXT, React 
 
 - Toàn bộ extension: content script (isolated + MAIN world), background service worker, side panel, mic permission page.
 - Toàn bộ logic drill, transcript, loop, ghi âm và lưu trữ local.
-- Không có backend, không có tài khoản, không có API key.
+- Không có backend, không có tài khoản, không có API key. Tra từ gọi hai API công khai không key khi người học bôi đen; có thể tắt trong Cài đặt.
 
 ## 2. Surface
 
@@ -35,7 +35,9 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 | **playback** | Đồng bộ video state, phát một riff một lượt, phát lại thủ công, tốc độ phát, ads/visibility/SPA | Nội dung câu, lưu trữ |
 | **modes** | Chế độ Luyện/Xem: capability, chuyển mode sạch, seek/highlight khi Xem | Parse transcript, recorder |
 | **drill** | Repeat-after, recording, A/B/A, rating Đạt/Chưa | Transcript, playback timing |
-| **translation** | Bản dịch EN–VI: source resolution, on-device Translator, YouTube `tlang=vi`, căn cue, danh sách EN+VI + thanh dịch | Loop, drill state |
+| **translation** | Bản dịch EN–VI: source resolution, on-device Translator, YouTube `tlang=vi`, căn cue, danh sách EN+VI + thanh trạng thái | Loop, drill state |
+| **lookup** | Tra từ/cụm từ: selection trigger, Free Dictionary API + MyMemory, card, cache/error | Loop, drill, storage transcript |
+| **settings** | Dialog Cài đặt: theme, tự cuộn, bản dịch, trigger lookup; persist `Settings` | Loop, drill |
 | **library** | `chrome.storage.local`: video, progress, loop mark, riff status | UI, playback |
 
 ## 4. Nguyên tắc
@@ -45,12 +47,13 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 - **Content script chỉ phụ thuộc** `#movie_player video` + `getVideoData()`; ad state class là ngoại lệ có tài liệu.
 - **Transcript là best-effort**; luôn có manual A/B. Caption lấy qua MAIN world/runtime pot, fallback ANDROID 20.x.
 - **Bản dịch là tuỳ chọn**: on-device không gửi text ra ngoài; nguồn YouTube chỉ thêm `tlang=vi` vào caption hiện có.
+- **Tra từ là ngoại lệ outbound duy nhất**: chỉ gửi chữ đã chọn khi người học chủ động tra, có toggle + disclosure; không lưu kết quả vào storage.
 - **Không giữ state trong service worker**; state ở `chrome.storage.local` và side panel.
 - **UI dùng shadcn copy-ins** (Base UI, `base-nova`); state UI bằng zustand, logic thuần vẫn ở `lib/`.
 
 ## 5. Trạng thái
 
-V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Xem / Luyện** (mặc định Xem, Xem đứng đầu picker) với tự cuộn câu đang phát bật/tắt được, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
+V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Xem / Luyện** (mặc định Xem, Xem đứng đầu picker) với tự cuộn câu đang phát bật/tắt được, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. V1.4 (issue #28) gom theme/tự cuộn/bản dịch/trigger tra từ vào dialog **Cài đặt** và thêm tra từ/cụm từ bằng bôi đen với API công khai không key. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
 
 ## 6. Đọc tiếp
 
