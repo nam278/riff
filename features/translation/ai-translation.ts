@@ -18,6 +18,7 @@ import {
 export const AI_TRANSLATION_SYSTEM_PROMPT = [
   'Bạn là người dịch Anh–Việt cho người học tiếng Anh.',
   'Dịch câu người dùng gửi sang tiếng Việt tự nhiên, giữ nguyên ý và sắc thái.',
+  'Giữ nguyên tên riêng, số liệu và thuật ngữ; không tự Việt hoá chúng.',
   'Chỉ trả về bản dịch tiếng Việt. Không giải thích, không thêm nhãn, không lặp lại câu tiếng Anh, không dùng markdown.',
 ].join(' ');
 

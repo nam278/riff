@@ -22,6 +22,9 @@ describe('AI translation prompt', () => {
     });
     expect(messages[0]?.content).toContain('Anh–Việt');
     expect(messages[0]?.content).toContain('Chỉ trả về bản dịch');
+    expect(messages[0]?.content).toContain('Giữ nguyên tên riêng');
+    expect(messages[0]?.content).toContain('số liệu');
+    expect(messages[0]?.content).toContain('thuật ngữ');
     expect(messages[1]).toEqual({
       role: 'user',
       content: 'the quick brown fox',
