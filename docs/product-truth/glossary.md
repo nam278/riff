@@ -1,7 +1,7 @@
 ---
 title: Riff Glossary
 status: current
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 document_type: glossary
 ---
 
@@ -19,10 +19,10 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **transcript** | Tập caption đã capture, parse (srv3/json3) và gộp thành segment. |
 | **loop mark** | Cặp `startMs`/`endMs` do người dùng đặt thủ công khi không có caption hoặc muốn drill một đoạn khác. |
 | **drill** | Một chế độ luyện trên riff. V1 chỉ có **Nhắc lại (repeat-after)**; sau này thêm nói đuổi, dictation, ngữ điệu, cụm từ. |
-| **repeat-after** | Kỹ thuật mặc định của v1: nghe hết riff → video pause → nói lại → ghi âm. UI gọi là **Nhắc lại**. |
+| **repeat-after** | Kỹ thuật mặc định của v1: nghe hết riff → video pause → nói lại → ghi âm. Riff phát **một lượt**; nghe lại bằng nút **Phát lại**. UI gọi là **Nhắc lại**. |
 | **shadowing** | Kỹ thuật nói **đồng thời** với speaker, trễ khoảng 0,5–1 giây, bắt chước rhythm/stress/ngắt. V1 **không** làm; để v1.1 với tên **Nói đuổi**. |
 | **shadow / nói đuổi** | Chế độ nói đồng thời với video. Cần tai nghe; run 20–60 giây; v1.1. |
-| **gap** | Khoảng lặng sau mỗi lượt loop để người học nói. Mặc định `max(1000ms, 0.55 × độ dài riff)`. |
+| **gap** | Khoảng lặng sau một lượt phát để người học nói. Engine `lib/loop.ts` vẫn hỗ trợ; v1.2 luôn gửi `gapMs: 0` và để người học tự bấm Phát lại. |
 | **take** | Một bản ghi giọng người học. V1 giữ tối đa 2 take trong session, không persist. |
 | **A/B/A** | Chuỗi nghe bản gốc → bản ghi → bản gốc, bằng một nút “Nghe cặp”. |
 | **attempt** | Một lượt ghi âm/thử trên một riff; UI gọi là take. `attempts` trong stats đếm số lần. |
@@ -34,6 +34,9 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **MAIN world** | Content script chạy trong JavaScript context của trang, đọc được `ytInitialPlayerResponse` và `getAudioTrack()`. |
 | **video state** | `tabId`, `videoId`, `currentTime`, `duration`, `paused`, `hasVideo`, `isLive`, `isAd` mà side panel hỏi content script. |
 | **manual A/B** | Mode đặt điểm start/end thủ công để loop khi không có transcript. Là mode hạng nhất, không phải màn lỗi. |
+| **bản dịch** | Câu tiếng Việt của riff đang luyện, hiện trong card “Câu đang luyện” khi toggle Bản dịch bật. Là tuỳ chọn, mặc định tắt, chỉ lưu trong session. |
+| **nguồn dịch** | Cách lấy bản dịch: `Tự động` (on-device nếu sẵn sàng, ngược lại YouTube), `On-device` (Chrome Translator), hoặc `YouTube` (`tlang=vi` trên track EN). Lưu toàn cục. |
+| **on-device translation** | Dịch EN→VI bằng Chrome Translator API ngay trên máy; không gửi text/audio lên server. Gói ngôn ngữ do Chrome quản lý. |
 
 ## 2. Không được nhầm với
 
@@ -45,6 +48,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **take** | **attempt** | Take là bản ghi cụ thể; attempt là lượt thử được đếm trong stats. |
 | **status good** | **điểm phát âm** | `good` là quyết định chuyển câu, không phải scoring. |
 | **transcript** | **caption** | Caption là dữ liệu thô từ YouTube; transcript là kết quả parse và gộp thành segment. |
+| **bản dịch** | **transcript** | Transcript là caption tiếng Anh đã parse; bản dịch là text tiếng Việt của riff, không ghi đè transcript. |
 | **loop mark** | **segment** | Segment do thuật toán tạo; loop mark do người dùng đặt thủ công. |
 
 ## 3. Liên quan

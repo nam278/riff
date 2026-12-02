@@ -1,7 +1,7 @@
 ---
 title: Riff Product Overview
 status: current
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 document_type: product-overview
 ---
 
@@ -11,7 +11,7 @@ document_type: product-overview
 
 Riff là Chrome extension (Manifest V3) để luyện tiếng Anh bằng cách **lặp lại những đoạn lời nói thật, ngắn** lấy từ video YouTube.
 
-Một **riff** là một đoạn **4–12 giây** (target 4–8 giây). Người dùng mở một video bất kỳ, side panel lấy caption và chia thành từng câu, chọn một câu, nghe nó lặp đúng số lần với gap để nói theo, ghi âm giọng mình, rồi nghe lại và so với bản gốc.
+Một **riff** là một đoạn **4–12 giây** (target 4–8 giây). Người dùng mở một video bất kỳ, side panel lấy caption và chia thành từng câu, chọn một câu, nghe nó phát một lượt, bấm phát lại khi cần, ghi âm giọng mình, rồi nghe lại và so với bản gốc. Bản dịch EN–VI là tuỳ chọn, mặc định tắt.
 
 V1 chỉ drill bằng **Nhắc lại (repeat-after)** — nghe hết riff rồi nói. **Nói đuổi (shadow đồng thời)** để v1.1. Hạ tầng được thiết kế quanh riff — segment, loop, ghi âm, lưu trữ — để các kỹ thuật sau (dictation, ngữ điệu, cụm từ) chỉ là thêm một chế độ drill.
 
@@ -30,7 +30,7 @@ Riff là **một project duy nhất**, một repo, một extension. Các context
 
 | Context | Trách nhiệm |
 | --- | --- |
-| Content script trên `youtube.com` | Tìm `#movie_player video`, đọc `currentTime`, play/pause/seek/rate, chạy loop có gap, phát hiện đổi video/ads/tab ẩn |
+| Content script trên `youtube.com` | Tìm `#movie_player video`, đọc `currentTime`, play/pause/seek/rate, phát một lượt riff, phát hiện đổi video/ads/tab ẩn |
 | Content script MAIN world | Đọc `ytInitialPlayerResponse` + `getAudioTrack` để lấy caption track và metadata |
 | Background service worker | Message router, resolve tab, fallback fetch transcript |
 | Side panel (React) | Toàn bộ UI: danh sách câu, loop, ghi âm, review, lưu trữ |
@@ -42,11 +42,12 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 
 1. Cài unpacked là dùng được trên video YouTube watch page có caption tiếng Anh.
 2. Tự chia caption thành riff 4–12 giây (target 4–8); không có caption vẫn drill được bằng manual A/B.
-3. Loop đúng một riff, đúng số lần, có gap để nói theo, dừng đúng chỗ.
+3. Phát đúng một riff một lượt, dừng đúng chỗ; nghe lại bằng nút Phát lại; không tự lặp hay chèn gap.
 4. Ghi âm 2 take trong session, nghe A/B/A, hiện duration delta.
 5. Đánh dấu **Đạt/Chưa** và lưu trạng thái từng riff.
 6. Lưu video, segment, loop mark, progress trong `chrome.storage.local`.
 7. Hoạt động xuyên navigation của YouTube SPA; xử lý ads/tab ẩn/video đổi.
+8. Bật/tắt bản dịch EN–VI; chọn nguồn Tự động/On-device/YouTube; card EN+VI dưới video header.
 
 ## 5. V1 không làm gì
 
@@ -54,7 +55,7 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 - Nói đuổi (shadow đồng thời) — v1.1.
 - Session 8–10 phút — v1.1.
 - Persist bản ghi — v1 chỉ 2 take trong session.
-- Dịch câu sang tiếng Việt.
+- Dịch sang ngôn ngữ khác tiếng Việt; IPA/phiên âm; chấm điểm phát âm.
 - Đồng bộ đám mây, tài khoản, chia sẻ.
 - Mobile / Safari.
 - Tải video hoặc tách audio khỏi YouTube.

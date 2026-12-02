@@ -4,7 +4,7 @@
 
 ## Project
 
-Riff turns any YouTube video with English captions into a drill: caption → sentence segments → loop one riff (4–12s, target 4–8) with a gap to speak → record yourself → compare with the original. V1 drills **Nhắc lại (repeat-after)**; nói đuổi (shadow đồng thời) is v1.1.
+Riff turns any YouTube video with English captions into a drill: caption → sentence segments → play one riff (4–12s, target 4–8) once → replay by button → record yourself → compare with the original. An optional EN–VI translation card can be toggled on. V1 drills **Nhắc lại (repeat-after)**; nói đuổi (shadow đồng thời) is v1.1.
 
 | Layer | Stack | Role |
 |---|---|---|
@@ -13,11 +13,11 @@ Riff turns any YouTube video with English captions into a drill: caption → sen
 | Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop/drill state machines, storage types |
 | Storage | `chrome.storage.local` | Videos, progress, riff status, loop marks. No cloud. |
 
-**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01). Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
+**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02). Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
-**Status:** spec v1.1 patched; infrastructure + spike done. Product code starts with the caption spike, then `lib/`.
+**Status:** v1.2 implemented on `spec/v1.2` (one-shot riff + EN–VI translation); full lane green, reviews passed, pending merge.
 
 ## Workflow — MANDATORY
 
@@ -80,7 +80,7 @@ Rules:
                                                           fetch timedtext (srv3, same-origin)
 ```
 
-- **Content script — isolated** (`entrypoints/content.ts`): finds `#movie_player video`, reads `currentTime`, obeys play/pause/seek/rate, runs the loop with gap, reports SPA/ads/visibility changes. No UI, no drill logic.
+- **Content script — isolated** (`entrypoints/content.ts`): finds `#movie_player video`, reads `currentTime`, obeys play/pause/seek/rate, plays one riff pass, reports SPA/ads/visibility changes. No UI, no drill logic.
 - **Content script — MAIN** (`entrypoints/youtube-main.content.ts`): reads `ytInitialPlayerResponse` and `#movie_player.getAudioTrack()`, posts tracks/metadata to the isolated script. No `chrome.*`, no `eval`.
 - **Background** (`entrypoints/background.ts`): message router, resolves active tab, fallback fetch. Holds no durable state — MV3 kills the worker at any time.
 - **Side panel** (`entrypoints/sidepanel/`): all UI, drill orchestration, recording, `chrome.storage.local`. Never touches the page's `document`.
@@ -90,7 +90,7 @@ Rules:
 
 1. **`lib/` never imports `chrome.*`** except `lib/storage.ts`; `lib/utils.ts` is the only UI helper (`cn`) allowed there. Pure TS otherwise, Vitest without Chrome. Playback portability depends on this.
 2. **Depend only on `#movie_player video` + `getVideoData()`** on YouTube. Never bind to layout class names. `ad-showing`/`ad-interrupting` are the only documented state-class exception.
-3. **Loop with `requestAnimationFrame`**, pause at `end - safety` (dynamic by frame/rate), wait for `seeked` before replay, and add a `gap` for the learner to speak. Never use `playerVars.end` or `timeupdate`. Pause on `visibilitychange`.
+3. **Loop with `requestAnimationFrame`**, pause at `end - safety` (dynamic by frame/rate), wait for `seeked` before leaving the riff. The product sends one pass (`repeats: 1`, `gapMs: 0`) and leaves replay to the learner; the engine keeps repeat/gap support. Never use `playerVars.end` or `timeupdate`. Pause on `visibilitychange`.
 4. **No long-lived state in the service worker.** State lives in `chrome.storage.local` and the side panel; zustand store is UI glue.
 5. **Transcript is best-effort.** Capture via MAIN world/runtime `pot`, fallback ANDROID 20.x; `no-captions`/`blocked` still allows drilling via manual A/B. This fallback is mandatory.
 6. **Default drill mode `repeat-after` pauses the video before recording.** Never capture speaker bleed.
@@ -98,6 +98,7 @@ Rules:
 8. **No pronunciation scoring, no cloud, no account, no API key in v1.**
 9. **All UI primitives come from shadcn copy-ins** (Base UI, `base-nova`); no custom design system.
 10. **Microphone permission is granted from `mic-permission.html`**, not directly from the side panel.
+11. **Translation is optional and session-only.** On-device translation never sends text/audio off-device; YouTube translation reuses the caption fetch with `tlang=vi` and never overwrites the English transcript, cache, or drill state.
 
 ### File layout
 
@@ -111,11 +112,11 @@ riff/
 │   ├── youtube-main.content.ts    # MAIN world: player response + getAudioTrack
 │   ├── mic-permission/{index.html,main.tsx,page.css}
 │   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,rules.ts,guards.ts,progress.ts,messaging.ts,apply-theme.ts,ManualAbPanel.tsx,SavedVideosDialog.tsx,style.css,hooks/}
-├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,cues,recorder,storage,theme,format,utils}.ts
-├── components/{VideoHeader,SegmentList,LoopBar,DrillControls,TakeReview,Rating,Recorder,ThemeToggle,EmptyState}.tsx
+├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,cues,translation,recorder,storage,theme,format,utils}.ts
+├── components/{VideoHeader,SegmentList,LoopBar,DrillControls,TakeReview,Rating,Recorder,ThemeToggle,TranslationCard,EmptyState}.tsx
 ├── components/ui/                 # shadcn copy-ins (Base UI, base-nova)
 ├── public/theme-init.js           # áp theme trước paint (CSP-safe)
-└── tests/{youtube,loop,drill,cues,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,setup}.test.ts + fixtures/youtube.ts
+└── tests/{youtube,loop,drill,cues,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,translation,setup}.test.ts + fixtures/youtube.ts
 ```
 
 ## Commands
