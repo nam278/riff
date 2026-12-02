@@ -1,2 +1,23 @@
 /* The in-page card reuses the panel's tokens and shadcn utilities. */
 @import "../app/sidepanel/style.css";
+
+/*
+ * `rem` resolves against the host page's <html> even inside a Shadow DOM.
+ * YouTube uses a 10px root, which shrinks every rem-based card token. Pin the
+ * design tokens to the panel's 16px baseline so the card looks the same on
+ * every site without touching the host page.
+ */
+.riff-page-lookup {
+  --spacing: 4px;
+  --radius: 8px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+}
+
+/* Keep the 16px-equivalent minimal-skin radius instead of pinning comic 8px. */
+.riff-page-lookup[data-theme-style="minimal"] {
+  --radius: 10px;
+}

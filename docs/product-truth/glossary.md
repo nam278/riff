@@ -36,14 +36,19 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **MAIN world** | Content script chạy trong JavaScript context của trang, đọc được `ytInitialPlayerResponse` và `getAudioTrack()`. |
 | **video state** | `tabId`, `videoId`, `currentTime`, `duration`, `paused`, `hasVideo`, `isLive`, `isAd`, `tabVisible` mà side panel hỏi content script. |
 | **manual A/B** | Mode đặt điểm start/end thủ công để loop khi không có transcript. Là mode hạng nhất, không phải màn lỗi. |
-| **bản dịch** | Câu tiếng Việt của riff, hiện ngay dưới EN trong danh sách khi bật Bản dịch trong Cài đặt. Tuỳ chọn, mặc định tắt, chỉ lưu trong session. |
+| **bản dịch** | Câu tiếng Việt của riff, hiện ngay dưới EN trong danh sách khi bật Bản dịch trong Cài đặt. Tuỳ chọn, mặc định tắt. On-device/YouTube chỉ lưu trong session; bản dịch AI lưu cache theo video. |
+| **nguồn dịch** | Cách lấy bản dịch: `Tự động` (on-device nếu sẵn sàng, ngược lại YouTube), `On-device` (Chrome Translator), `YouTube` (`tlang=vi` trên track EN), hoặc `AI` (provider BYOK). Lưu toàn cục; `Tự động` không bao giờ chọn AI. |
+| **AI adapter** | Lớp TypeScript thuần trong `lib/ai/` nói OpenAI-compatible chat completions: provider preset, model catalog/usage, request/response, failure mapping. Không biết translation/drill; feature nào cần AI cũng dùng chung adapter. |
+| **AI provider** | Đích gọi AI, khai báo bằng preset dữ liệu (`id`, label, models URL, chat base URL, usage URL, session header). Preset đầu tiên là **OpenCode Go**; thêm provider mới là thêm preset, không fork client. |
+| **effort** | Mức suy luận của model (ví dụ `low`/`high`) do catalog khai báo trong `capabilities.reasoning.effort`. Chỉ gửi khi model hỗ trợ; mặc định `low` cho dịch. |
+| **bản dịch AI** | Bản dịch EN–VI do AI provider tạo khi người học chọn nguồn `AI`. Chỉ text của riff được gửi, key lưu local, cache theo `provider\|model\|effort\|fnv1a(text)`; lỗi không tự fallback. |
+| **cache bản dịch AI** | Cache theo video ở `ai-translation:<videoId>`, chỉ chứa bản dịch tiếng Việt. TTL 30 ngày, tối đa 2.000 entry/video và 50 video (LRU); xoá được trong **Cài đặt → AI**. |
 | **tự cuộn** | Ở chế độ Xem, danh sách tự cuộn mượt để giữ câu đang phát ở giữa viewport khi câu đổi. Bật/tắt trong **Cài đặt → Học**, lưu `Settings.autoScroll`, mặc định bật. |
-| **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header; gom giao diện, tự cuộn, bản dịch và trigger tra từ. Không phải trang options riêng. |
+| **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header; gom giao diện, tự cuộn, bản dịch, AI provider và trigger tra từ. Không phải trang options riêng. |
 | **kiểu giao diện** | Skin thị giác độc lập sáng/tối: **Comic** (mặc định, viền mực/shadow cứng/font Bangers) hoặc **Gọn** (neutral, border mảnh, shadow mềm). Lưu `Settings.themeStyle`. |
 | **tra từ** | Bôi đen từ/cụm tiếng Anh trong transcript hoặc trên bất kỳ trang web (hoặc click đúp nếu bật) để mở card nghĩa. Dùng API ngoài, cache session; không lưu vào vocab. |
 | **page lookup** | Content script riêng chạy trên mọi trang, dựng card trong Shadow DOM khi bôi đen; tắt bằng `Settings.lookupPage`. |
 | **lookup card** | Card nổi neo gần vùng chọn, hiện nghĩa VI và (với từ đơn) phiên âm/definition/ví dụ; nút loa đọc bằng TTS trên máy. Đóng khi click ra ngoài, scroll, Escape, đổi video/mode/navigation. |
-| **nguồn dịch** | Cách lấy bản dịch: `Tự động` (on-device nếu sẵn sàng, ngược lại YouTube), `On-device` (Chrome Translator), hoặc `YouTube` (`tlang=vi` trên track EN). Lưu toàn cục. |
 | **on-device translation** | Dịch EN→VI bằng Chrome Translator API ngay trên máy; không gửi text/audio lên server. Gói ngôn ngữ do Chrome quản lý. |
 | **lookup API** | Hai dịch vụ công khai cho tra từ: `dictionaryapi.dev` (definition/phát âm) và MyMemory (EN–VI). Không key; chỉ nhận chữ đã chọn khi người học chủ động tra. |
 

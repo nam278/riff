@@ -9,9 +9,13 @@ Extension Chrome: mở video → side panel lấy caption và chia câu → nghe
 - **Xem** — video phát liên tục bằng control của YouTube; side panel hiện transcript + bản dịch, highlight câu đang phát, tự cuộn theo câu (bật/tắt trong Cài đặt), bấm một câu để tua tới đó và phát tiếp. Không ghi âm, không tự lặp. Đây là chế độ mặc định.
 - **Luyện** — repeat-after: nghe một riff đúng một lượt, video dừng, rồi ghi âm nhắc lại; nghe A/B/A, đánh dấu Đạt/Chưa. Không caption vẫn luyện được bằng A/B thủ công.
 
-Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube**. Kiểu giao diện **Comic / Gọn**, chế độ **Sáng / Tối / Hệ thống**, tự cuộn, bản dịch và trigger tra từ nằm trong **Cài đặt** (bánh răng ở header).
+Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube / AI**. Nguồn AI là BYOK: nhập API key OpenCode Go trong **Cài đặt → AI**, chọn model và effort; chỉ câu đang chọn và các câu đang thấy được gửi tới OpenCode. Kiểu giao diện **Comic / Gọn**, chế độ **Sáng / Tối / Hệ thống**, tự cuộn, bản dịch và trigger tra từ nằm trong **Cài đặt** (bánh răng ở header).
 
-**Tra từ:** bôi đen text tiếng Anh trong transcript hoặc trên bất kỳ trang web nào (hoặc bật click đúp một từ trong Cài đặt). Từ đơn có phiên âm, definition, ví dụ, nghĩa VI và phát âm bằng TTS trên máy; cụm từ có nghĩa VI. Kết quả cache trong phiên. Đây là tính năng duy nhất gửi chữ đã chọn ra ngoài, tới `dictionaryapi.dev` và MyMemory; có thể tắt trong Cài đặt. Tra trên mọi trang cần quyền đọc trang khi cài; tắt toggle thì card không dựng và không có yêu cầu tra nào từ trang. Transcript, bản ghi, tiến độ và bản dịch transcript vẫn nằm trên máy — không tài khoản, không API key, không backend.
+**Tra từ:** bôi đen text tiếng Anh trong transcript hoặc trên bất kỳ trang web nào (hoặc bật click đúp một từ trong Cài đặt). Từ đơn có phiên âm, definition, ví dụ, nghĩa VI và phát âm bằng TTS trên máy; cụm từ có nghĩa VI. Kết quả cache trong phiên. Chữ đã chọn được gửi tới `dictionaryapi.dev` và MyMemory; có thể tắt trong Cài đặt. Tra trên mọi trang cần quyền đọc trang khi cài; tắt toggle thì card không dựng và không có yêu cầu tra nào từ trang.
+
+**Bản dịch AI (tuỳ chọn):** khi chọn nguồn AI, chỉ text của riff đang chọn và các hàng đang thấy được gửi tới OpenCode Go. API key lưu trong `chrome.storage.local` trên máy, không sync và không mã hoá — ai mở được profile Chrome có thể đọc key; key không bị log. Bản dịch AI cache theo video trên máy (TTL 30 ngày, tối đa 50 video/2.000 entry mỗi video) và xoá được trong **Cài đặt → AI**. Nguồn `Tự động` không bao giờ tự chọn AI; lỗi AI không tự fallback sang nguồn khác. OpenCode Go dành cho traffic coding-agent, dịch nhiều có thể chạm giới hạn.
+
+Transcript, bản ghi, tiến độ, bản dịch on-device/YouTube vẫn nằm trên máy — không tài khoản Riff, không backend. AI và tra từ là hai đường text ra ngoài duy nhất, đều opt-in và có disclosure.
 
 Nói đuổi (shadowing đồng thời) và dictation vẫn ở roadmap.
 

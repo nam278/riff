@@ -66,8 +66,17 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Row transcript có nút **Phát** riêng; click row/nút đều phát, drag chọn chữ không phát.
 - Cập nhật privacy: chữ bôi đen trên bất kỳ trang nào có thể rời máy khi người học chủ động tra.
 
-## 6. Nền tảng sau v1.5
+## 6. V1.6 — AI adapter dùng chung + nguồn dịch AI
 
+- `lib/ai/` là adapter OpenAI-compatible dùng chung: provider preset, model catalog/usage, request/response, failure mapping; không `chrome.*`/React/type translation.
+- Preset đầu tiên **OpenCode Go**; **Cài đặt → AI** nhập key (masked, lưu/xoá), chọn model + giá, effort, xem usage và disclosure.
+- Nguồn dịch **AI** opt-in cho riff active + các hàng đang thấy; `Tự động` vẫn chỉ on-device/YouTube, lỗi AI không fallback.
+- Cache bản dịch AI theo video (`ai-translation:<videoId>`, TTL 30 ngày, 50 video/2.000 entry), nút xoá trong Cài đặt; xoá video xoá cache.
+- Privacy: chỉ text của riff rời máy khi chọn AI; key lưu local, không sync/log; OpenCode Go dành cho coding-agent traffic, có thể chạm rate limit.
+
+## 7. Nền tảng sau v1.6
+
+- **AI lookup:** tra từ/cụm theo ngữ cảnh bằng provider BYOK; vẫn giữ dictionary cho phiên âm/definition, AI thay phần nghĩa VI khi bật.
 - **Nói đuổi (shadow đồng thời):** run 20–60s, cần tai nghe, không thu hoặc thu có cảnh báo.
 - **Session 8–10 phút:** 2–3 riff ôn + 2–3 riff mới + summary.
 - **Persist 1 take mốc/riff** (IndexedDB, ≤60s, xoá sau 30 ngày) + weekly recap.
@@ -79,7 +88,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **Virtual list** (`@tanstack/react-virtual`) nếu transcript > 200–300 dòng.
 - **Offscreen recording** nếu cần sống sót khi đóng panel.
 
-## 7. Sau nền tảng
+## 8. Sau nền tảng
 
 - Drill dictation: nghe riff rồi gõ lại.
 - Drill ngữ điệu: so contour cao độ với bản gốc.
@@ -88,10 +97,10 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Đồng bộ tiến độ qua tài khoản.
 - Bản web/mobile dùng chung `lib/`.
 
-## 8. Ngoài phạm vi
+## 9. Ngoài phạm vi
 
 - Tải video hoặc tách audio khỏi YouTube.
 - Dịch sang ngôn ngữ đích khác tiếng Việt.
 - Chia sẻ giữa người dùng.
-- Bất kỳ backend hoặc API key nào; tra từ chỉ dùng API công khai không key.
+- Backend Riff hoặc tài khoản; API key chỉ dành cho provider AI BYOK opt-in, không có key cho nguồn miễn phí.
 - Live stream.

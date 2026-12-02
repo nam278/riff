@@ -16,6 +16,8 @@ export default defineConfig({
       'https://www.youtube.com/*',
       'https://api.dictionaryapi.dev/*',
       'https://api.mymemory.translated.net/*',
+      // AI adapter: model catalog, usage and OpenAI-compatible chat.
+      'https://opencode.ai/*',
     ],
     action: {
       default_title: 'Open Riff',

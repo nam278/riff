@@ -24,6 +24,11 @@
 
 import { z } from 'zod';
 
+import {
+  DEFAULT_AI_EFFORT,
+  DEFAULT_AI_MODEL_ID,
+  DEFAULT_AI_PROVIDER_ID,
+} from './ai';
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
 import type { PracticeMode } from './modes';
 import {
@@ -74,6 +79,20 @@ export type VideoRecord = {
   transcript: TranscriptRecord;
 };
 
+/** One cached AI translation; the cache key is the record key. */
+export type AiTranslationEntry = {
+  translation: string;
+  /** Epoch ms when the translation was produced. */
+  at: number;
+};
+
+export type AiTranslationCache = {
+  version: 1;
+  /** Epoch ms of the last write, used for per-video LRU eviction. */
+  updatedAt: number;
+  entries: Record<string, AiTranslationEntry>;
+};
+
 export type GapMode = 'short' | 'normal' | 'long';
 export type UiLang = 'vi' | 'en';
 
@@ -95,6 +114,12 @@ export type Settings = {
   translationEnabled: boolean;
   /** v1.2 translation source; `auto` uses on-device only when ready. */
   translationSource: TranslationSource;
+  /** Shared AI provider id; OpenCode Go is the first preset. */
+  aiProvider: string;
+  /** Selected AI model id for the provider catalog. */
+  aiModel: string;
+  /** Selected reasoning effort; empty when the model has none. */
+  aiEffort: string;
   /** v1.3 usage mode; `practice` keeps the repeat-after drill. */
   practiceMode: PracticeMode;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
@@ -128,6 +153,9 @@ export const DEFAULT_SETTINGS: Settings = {
   themeStyle: 'comic',
   translationEnabled: false,
   translationSource: DEFAULT_TRANSLATION_SOURCE,
+  aiProvider: DEFAULT_AI_PROVIDER_ID,
+  aiModel: DEFAULT_AI_MODEL_ID,
+  aiEffort: DEFAULT_AI_EFFORT,
   practiceMode: 'watch',
   autoScroll: true,
   lookupEnabled: true,
@@ -140,6 +168,13 @@ export const DEFAULT_SETTINGS: Settings = {
 export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Cap on the number of `video:*` records; progress, index and settings are outside it. */
 export const MAX_VIDEOS = 50;
+export const AI_TRANSLATION_VERSION = 1;
+/** Cached translations are dropped after 30 days. */
+export const AI_TRANSLATION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Per-video LRU cap across `ai-translation:*` documents. */
+export const MAX_AI_TRANSLATION_VIDEOS = 50;
+/** Per-video entry cap; oldest entries are evicted first. */
+export const MAX_AI_TRANSLATION_ENTRIES = 2000;
 /**
  * Byte cap for the `video:*` records only. `chrome.storage.local` also has a
  * whole-area budget (`QUOTA_BYTES`, ~10 MB by default); when the area exposes
@@ -150,6 +185,8 @@ export const MAX_VIDEO_BYTES = 5 * 1024 * 1024;
 
 const VIDEO_KEY_PREFIX = 'video:';
 const PROGRESS_KEY_PREFIX = 'progress:';
+const AI_KEY_PREFIX = 'ai:key:';
+const AI_TRANSLATION_KEY_PREFIX = 'ai-translation:';
 const YOUTUBE_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
 export function videoKey(videoId: string): string {
@@ -158,6 +195,16 @@ export function videoKey(videoId: string): string {
 
 export function progressKey(videoId: string): string {
   return `${PROGRESS_KEY_PREFIX}${videoId}`;
+}
+
+/** Per-provider API key; kept out of the index and never synced. */
+export function aiKey(providerId: string): string {
+  return `${AI_KEY_PREFIX}${providerId}`;
+}
+
+/** Per-video AI translation cache document. */
+export function aiTranslationKey(videoId: string): string {
+  return `${AI_TRANSLATION_KEY_PREFIX}${videoId}`;
 }
 
 /** `Segment.id` is derived from the start time, so a re-fetch keeps it. */
@@ -283,6 +330,21 @@ const progressSchema = z
   })
   .strict();
 
+const aiTranslationEntrySchema = z
+  .object({
+    translation: z.string().min(1),
+    at: epochMs,
+  })
+  .strict();
+
+const aiTranslationCacheSchema = z
+  .object({
+    version: z.literal(AI_TRANSLATION_VERSION),
+    updatedAt: epochMs,
+    entries: z.record(z.string().min(1), aiTranslationEntrySchema),
+  })
+  .strict();
+
 const settingsSchema = z
   .object({
     defaultRepeats: z.number().int().min(1),
@@ -294,7 +356,13 @@ const settingsSchema = z
     themeStyle: z.enum(['comic', 'minimal']).default('comic'),
     // Optional so indexes written before v1.2 default translation off/auto.
     translationEnabled: z.boolean().default(false),
-    translationSource: z.enum(['auto', 'on-device', 'youtube']).default('auto'),
+    translationSource: z
+      .enum(['auto', 'on-device', 'youtube', 'ai'])
+      .default('auto'),
+    // Optional so indexes written before the AI adapter default to Go.
+    aiProvider: z.string().min(1).default(DEFAULT_AI_PROVIDER_ID),
+    aiModel: z.string().default(DEFAULT_AI_MODEL_ID),
+    aiEffort: z.string().default(DEFAULT_AI_EFFORT),
     // Optional so indexes written before v1.3 default to watch mode.
     practiceMode: z.enum(['practice', 'watch']).default('watch'),
     // Optional so indexes written before watch auto-scroll existed keep it on.
@@ -358,6 +426,23 @@ export type RiffStorage = {
   saveIndex(index: Index): Promise<void>;
   /** Read+merge+write inside the serialized chain; safe against `putVideo`. */
   updateSettings(patch: Partial<Settings>): Promise<void>;
+  /** Read a provider API key; null when missing or empty. */
+  getAiKey(providerId: string): Promise<string | null>;
+  /** Save a provider API key; null/empty removes it. */
+  setAiKey(providerId: string, key: string | null): Promise<void>;
+  /** Read a video's AI translation cache; expired/invalid data is dropped. */
+  getAiTranslations(videoId: string): Promise<AiTranslationCache | null>;
+  /**
+   * Merge entries into a video's cache. Expired entries are pruned, the
+   * per-video entry cap evicts the oldest, and the document cap evicts the
+   * least recently written video cache.
+   */
+  putAiTranslations(
+    videoId: string,
+    entries: Record<string, AiTranslationEntry>,
+  ): Promise<void>;
+  /** Remove every `ai-translation:*` document; API keys and videos stay. */
+  clearAiTranslations(): Promise<void>;
   getVideo(videoId: string): Promise<VideoRecord | null>;
   putVideo(video: VideoRecord): Promise<void>;
   removeVideo(videoId: string): Promise<void>;
@@ -398,6 +483,18 @@ export function isTranscriptFresh(
   return now - fetchedAt < TRANSCRIPT_TTL_MS;
 }
 
+/** Drop entries that are future-dated or older than the AI cache TTL. */
+function freshAiEntries(
+  entries: Record<string, AiTranslationEntry>,
+  at: number,
+): Record<string, AiTranslationEntry> {
+  return Object.fromEntries(
+    Object.entries(entries).filter(
+      ([, entry]) => entry.at <= at && at - entry.at < AI_TRANSLATION_TTL_MS,
+    ),
+  );
+}
+
 const utf8 = new TextEncoder();
 
 /**
@@ -428,13 +525,15 @@ export function createRiffStorage(
   area: StorageAreaLike,
   options: RiffStorageOptions = {},
 ): RiffStorage {
-  const now = options.now ?? Date.now;
+  const nowMs = options.now ?? Date.now;
   const maxVideos = options.limits?.maxVideos ?? MAX_VIDEOS;
   const maxVideoBytes = options.limits?.maxVideoBytes ?? MAX_VIDEO_BYTES;
 
   let configured: Promise<void> | null = null;
   let writeChain: Promise<void> = Promise.resolve();
   const queued = new Map<string, unknown>();
+  /** Cache storage key -> updatedAt, loaded once per storage instance. */
+  let aiCacheIndex: Map<string, number> | null = null;
 
   function ensureConfigured(): Promise<void> {
     if (configured === null) {
@@ -473,6 +572,38 @@ export function createRiffStorage(
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Enumerate cache documents once, dropping corrupt siblings. Later writes
+   * update this map instead of reading the whole storage area every second.
+   */
+  async function loadAiCacheIndex(): Promise<Map<string, number> | null> {
+    if (aiCacheIndex !== null) {
+      return aiCacheIndex;
+    }
+    const all = await readAll();
+    if (all === null) {
+      return null;
+    }
+    const index = new Map<string, number>();
+    for (const [storageKey, value] of Object.entries(all)) {
+      if (!storageKey.startsWith(AI_TRANSLATION_KEY_PREFIX)) {
+        continue;
+      }
+      const parsed = aiTranslationCacheSchema.safeParse(value);
+      if (!parsed.success) {
+        try {
+          await area.remove(storageKey);
+        } catch {
+          // Best effort; the write below still decides the outcome.
+        }
+        continue;
+      }
+      index.set(storageKey, parsed.data.updatedAt);
+    }
+    aiCacheIndex = index;
+    return index;
   }
 
   async function readLastOpened(videoIds: string[]): Promise<Map<string, number>> {
@@ -558,10 +689,10 @@ export function createRiffStorage(
   }
 
   /**
-   * Delete `video:*` keys the index does not reference. They cannot be opened
-   * from the panel and their bytes make a quota error impossible to recover
-   * from, so reclaiming them is always correct. Returns true when a retry is
-   * worth attempting.
+   * Delete `video:*` and `ai-translation:*` keys the index does not
+   * reference. They cannot be opened from the panel and their bytes make a
+   * quota error impossible to recover from, so reclaiming them is always
+   * correct. Returns true when a retry is worth attempting.
    */
   async function sweepOrphanVideos(knownVideoIds: string[]): Promise<boolean> {
     const all = await readAll();
@@ -570,17 +701,24 @@ export function createRiffStorage(
     }
 
     const known = new Set(knownVideoIds);
-    const orphans = Object.keys(all).filter(
-      (key) =>
-        key.startsWith(VIDEO_KEY_PREFIX) &&
-        !known.has(key.slice(VIDEO_KEY_PREFIX.length)),
-    );
+    const orphans = Object.keys(all).filter((key) => {
+      if (key.startsWith(VIDEO_KEY_PREFIX)) {
+        return !known.has(key.slice(VIDEO_KEY_PREFIX.length));
+      }
+      if (key.startsWith(AI_TRANSLATION_KEY_PREFIX)) {
+        return !known.has(key.slice(AI_TRANSLATION_KEY_PREFIX.length));
+      }
+      return false;
+    });
     if (orphans.length === 0) {
       return false;
     }
 
     try {
       await area.remove(orphans);
+      for (const orphan of orphans) {
+        aiCacheIndex?.delete(orphan);
+      }
       return true;
     } catch {
       return false;
@@ -739,6 +877,234 @@ export function createRiffStorage(
     });
   }
 
+  async function getAiKey(providerId: string): Promise<string | null> {
+    await ensureConfigured();
+    const key = aiKey(providerId);
+
+    // Read, validate and clean up inside one serialized task so a concurrent
+    // `setAiKey` cannot be deleted by a stale cleanup.
+    return serialize(async () => {
+      let raw: unknown;
+      try {
+        raw = await readValue(key);
+      } catch (error) {
+        throw new StorageReadError(key, error);
+      }
+      if (typeof raw !== 'string') {
+        if (raw !== undefined) {
+          try {
+            await area.remove(key);
+          } catch {
+            // Best effort; the next read retries the cleanup.
+          }
+        }
+        return null;
+      }
+      const value = raw.trim();
+      return value.length > 0 ? value : null;
+    });
+  }
+
+  async function setAiKey(
+    providerId: string,
+    key: string | null,
+  ): Promise<void> {
+    await ensureConfigured();
+    await serialize(async () => {
+      const storageKey = aiKey(providerId);
+      const value = key?.trim() ?? '';
+      if (value.length === 0) {
+        await area.remove(storageKey);
+        return;
+      }
+      await area.set({ [storageKey]: value });
+    });
+  }
+
+  async function getAiTranslations(
+    videoId: string,
+  ): Promise<AiTranslationCache | null> {
+    await ensureConfigured();
+    if (!videoIdSchema.safeParse(videoId).success) {
+      throw new StorageValidationError(`invalid video id: ${videoId}`);
+    }
+    const key = aiTranslationKey(videoId);
+
+    return serialize(async () => {
+      let raw: unknown;
+      try {
+        raw = await readValue(key);
+      } catch (error) {
+        throw new StorageReadError(key, error);
+      }
+
+      const parsed = aiTranslationCacheSchema.safeParse(raw);
+      if (!parsed.success) {
+        if (raw !== undefined) {
+          try {
+            await area.remove(key);
+            aiCacheIndex?.delete(key);
+          } catch {
+            // Best effort; the next read retries the cleanup.
+          }
+        }
+        return null;
+      }
+
+      const entries = freshAiEntries(parsed.data.entries, nowMs());
+      if (Object.keys(entries).length === 0) {
+        try {
+          await area.remove(key);
+          aiCacheIndex?.delete(key);
+        } catch {
+          // Best effort; the next read retries the cleanup.
+        }
+        return null;
+      }
+      return { ...parsed.data, entries };
+    });
+  }
+
+  async function putAiTranslations(
+    videoId: string,
+    entries: Record<string, AiTranslationEntry>,
+  ): Promise<void> {
+    await ensureConfigured();
+    if (!videoIdSchema.safeParse(videoId).success) {
+      throw new StorageValidationError(`invalid video id: ${videoId}`);
+    }
+
+    const at = nowMs();
+    const incoming = new Map<string, AiTranslationEntry>();
+    for (const [cacheKey, entry] of Object.entries(entries)) {
+      if (cacheKey.trim().length === 0) {
+        throw new StorageValidationError('invalid AI translation cache key');
+      }
+      const parsed = aiTranslationEntrySchema.safeParse(entry);
+      if (!parsed.success) {
+        throw new StorageValidationError('invalid AI translation entry');
+      }
+      // Clamp future timestamps and skip entries that are already expired.
+      const stamped = Math.min(parsed.data.at, at);
+      if (at - stamped >= AI_TRANSLATION_TTL_MS) {
+        continue;
+      }
+      incoming.set(cacheKey, {
+        translation: parsed.data.translation,
+        at: stamped,
+      });
+    }
+    if (incoming.size === 0) {
+      return;
+    }
+
+    await serialize(async () => {
+      const key = aiTranslationKey(videoId);
+      let raw: unknown;
+      try {
+        raw = await readValue(key);
+      } catch (error) {
+        throw new StorageReadError(key, error);
+      }
+
+      const current = aiTranslationCacheSchema.safeParse(raw);
+      const merged = new Map<string, AiTranslationEntry>();
+      if (current.success) {
+        for (const [cacheKey, entry] of Object.entries(
+          freshAiEntries(current.data.entries, at),
+        )) {
+          merged.set(cacheKey, entry);
+        }
+      }
+      for (const [cacheKey, entry] of incoming) {
+        merged.set(cacheKey, entry);
+      }
+
+      const capped = [...merged.entries()]
+        .sort(([, left], [, right]) => right.at - left.at)
+        .slice(0, MAX_AI_TRANSLATION_ENTRIES);
+
+      const cache: AiTranslationCache = {
+        version: AI_TRANSLATION_VERSION,
+        updatedAt: at,
+        entries: Object.fromEntries(capped),
+      };
+      const parsedCache = aiTranslationCacheSchema.safeParse(cache);
+      if (!parsedCache.success) {
+        throw new StorageValidationError('invalid AI translation cache');
+      }
+
+      // List sibling cache documents for the per-video cap. The in-memory
+      // index is loaded once; eviction order doubles as the quota fallback.
+      const cacheIndex = await loadAiCacheIndex();
+      const victims: string[] = [];
+      if (cacheIndex !== null) {
+        const siblings = [...cacheIndex.entries()]
+          .filter(([storageKey]) => storageKey !== key)
+          .sort(([, left], [, right]) => left - right);
+        victims.push(...siblings.map(([storageKey]) => storageKey));
+
+        const projected =
+          cacheIndex.size + (cacheIndex.has(key) ? 0 : 1);
+        const excess = projected - MAX_AI_TRANSLATION_VIDEOS;
+        for (let index = 0; index < excess; index += 1) {
+          const victim = victims.shift();
+          if (victim === undefined) {
+            break;
+          }
+          try {
+            await area.remove(victim);
+            cacheIndex.delete(victim);
+          } catch {
+            // Keep it in the index; the document still occupies storage.
+          }
+        }
+      }
+
+      for (;;) {
+        try {
+          await area.set({ [key]: parsedCache.data });
+          aiCacheIndex?.set(key, at);
+          return;
+        } catch (error) {
+          if (!isQuotaError(error)) {
+            throw error;
+          }
+          // Cache bytes are expendable: evict the oldest sibling and retry
+          // before reporting a quota failure to the caller.
+          const victim = victims.shift();
+          if (victim === undefined) {
+            throw new StorageQuotaError('chrome.storage.local quota exceeded');
+          }
+          try {
+            await area.remove(victim);
+            cacheIndex?.delete(victim);
+          } catch {
+            // Retry the write; if removal keeps failing, the next quota error
+            // consumes the next victim or reports the failure.
+          }
+        }
+      }
+    });
+  }
+
+  async function clearAiTranslations(): Promise<void> {
+    await ensureConfigured();
+    await serialize(async () => {
+      const all = await readAll();
+      if (all === null) {
+        throw new StorageReadError(`${AI_TRANSLATION_KEY_PREFIX}*`);
+      }
+      const keys = Object.keys(all).filter((key) =>
+        key.startsWith(AI_TRANSLATION_KEY_PREFIX),
+      );
+      if (keys.length > 0) {
+        await area.remove(keys);
+      }
+      aiCacheIndex = new Map();
+    });
+  }
+
   async function getVideo(videoId: string): Promise<VideoRecord | null> {
     await ensureConfigured();
     const key = videoKey(videoId);
@@ -810,7 +1176,12 @@ export function createRiffStorage(
         if (victim === undefined) {
           break;
         }
-        await area.remove([videoKey(victim), progressKey(victim)]);
+        await area.remove([
+          videoKey(victim),
+          progressKey(victim),
+          aiTranslationKey(victim),
+        ]);
+        aiCacheIndex?.delete(aiTranslationKey(victim));
         videoIds = videoIds.filter((id) => id !== victim);
         projectedCount -= 1;
         otherBytes = await measureKeysBytes(
@@ -879,7 +1250,8 @@ export function createRiffStorage(
           if (victim === undefined) {
             throw new StorageQuotaError('chrome.storage.local quota exceeded');
           }
-          await area.remove([videoKey(victim), progressKey(victim)]);
+          await area.remove([videoKey(victim), progressKey(victim), aiTranslationKey(victim)]);
+          aiCacheIndex?.delete(aiTranslationKey(victim));
           nextIndex = {
             ...nextIndex,
             videoIds: nextIndex.videoIds.filter((id) => id !== victim),
@@ -893,7 +1265,8 @@ export function createRiffStorage(
     await ensureConfigured();
 
     await serialize(async () => {
-      await area.remove([videoKey(videoId), progressKey(videoId)]);
+      await area.remove([videoKey(videoId), progressKey(videoId), aiTranslationKey(videoId)]);
+      aiCacheIndex?.delete(aiTranslationKey(videoId));
       const index = await loadIndex();
       if (!index.videoIds.includes(videoId)) {
         return;
@@ -986,13 +1359,18 @@ export function createRiffStorage(
   }
 
   function isFresh(video: Pick<VideoRecord, 'transcript'>, parserVersion: number): boolean {
-    return isTranscriptFresh(video, now(), parserVersion);
+    return isTranscriptFresh(video, nowMs(), parserVersion);
   }
 
   return {
     getIndex,
     saveIndex,
     updateSettings,
+    getAiKey,
+    setAiKey,
+    getAiTranslations,
+    putAiTranslations,
+    clearAiTranslations,
     getVideo,
     putVideo,
     removeVideo,

@@ -85,7 +85,7 @@ export function PageLookupOverlay({
 
   return (
     <div
-      className={cn('font-sans', resolved === 'dark' && 'dark')}
+      className={cn('riff-page-lookup font-sans', resolved === 'dark' && 'dark')}
       data-theme-style={settings.themeStyle}
       style={{ colorScheme: resolved }}
     >

@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
+  isTranslationSource,
   translationSourceLabel,
   type RiffTranslationStatus,
   type TranslationSource,
@@ -34,11 +35,8 @@ const SOURCE_OPTIONS: Array<{ value: TranslationSource; label: string }> = [
   { value: 'auto', label: translationSourceLabel('auto') },
   { value: 'on-device', label: translationSourceLabel('on-device') },
   { value: 'youtube', label: translationSourceLabel('youtube') },
+  { value: 'ai', label: translationSourceLabel('ai') },
 ];
-
-function isTranslationSource(value: unknown): value is TranslationSource {
-  return value === 'auto' || value === 'on-device' || value === 'youtube';
-}
 
 /**
  * Slim translation controls under the video header (issue #25). The riff list

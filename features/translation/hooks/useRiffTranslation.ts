@@ -8,8 +8,10 @@
  * late reply can never overwrite a newer riff/video/source.
  */
 
-import { translationStatusCopy } from '@/lib/translation';
+import { isAiFailureKind } from '@/lib/ai';
+import { activeSourceFor, translationStatusCopy } from '@/lib/translation';
 
+import { aiTranslationFailureCopy } from '../ai-translation';
 import {
   makeTranslationKey,
   type RiffTranslation,
@@ -22,7 +24,7 @@ export type { RiffTranslation } from './translation-view';
 export function useRiffTranslation(
   input: UseRiffTranslationInput,
 ): RiffTranslation {
-  const { range, source, text, videoId } = input;
+  const { range, source, text, videoId, ai: aiConfig } = input;
   const rangeStart = range?.startMs ?? null;
   const rangeEnd = range?.endMs ?? null;
   const { view, translatedKeyRef, youtubeCues, retry, download } =
@@ -41,22 +43,20 @@ export function useRiffTranslation(
     translatedKeyRef.current !== null &&
     translatedKeyRef.current !== currentKey;
   const status = stale ? 'checking' : view.status;
-  const activeSource = stale
-    ? source === 'youtube'
-      ? 'youtube'
-      : source === 'on-device'
-        ? 'on-device'
-        : null
-    : view.activeSource;
+  const activeSource = stale ? activeSourceFor(source) : view.activeSource;
   const translation = stale ? null : view.translation;
   const progress = stale ? null : view.progress;
   const failureReason = stale ? null : view.failureReason;
-  const copy = translationStatusCopy(
-    status,
-    activeSource,
+  const aiHint =
+    activeSource === 'ai' && isAiFailureKind(failureReason)
+      ? aiTranslationFailureCopy(failureReason, aiConfig.providerLabel)
+      : null;
+  const copy = translationStatusCopy(status, activeSource, {
     progress,
     failureReason,
-  );
+    aiHint,
+    aiLabel: aiConfig.providerLabel,
+  });
 
   return {
     status,

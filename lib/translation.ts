@@ -8,14 +8,31 @@
  * create/translate. No text leaves the device.
  */
 
+import type { AiFailureKind } from './ai';
 import type { Segment, TranscriptFailureReason } from './messages';
 
 export const TRANSLATION_SOURCE_LANG = 'en';
 export const TRANSLATION_TARGET_LANG = 'vi';
 
-export type TranslationSource = 'auto' | 'on-device' | 'youtube';
+export const TRANSLATION_SOURCES = [
+  'auto',
+  'on-device',
+  'youtube',
+  'ai',
+] as const;
+
+export type TranslationSource = (typeof TRANSLATION_SOURCES)[number];
 export const DEFAULT_TRANSLATION_SOURCE: TranslationSource = 'auto';
 export const YOUTUBE_TRANSLATION_LANG = 'vi' as const;
+
+export function isTranslationSource(
+  value: unknown,
+): value is TranslationSource {
+  return (
+    typeof value === 'string' &&
+    (TRANSLATION_SOURCES as readonly string[]).includes(value)
+  );
+}
 
 /** Session cache key for YouTube translated captions (video + target lang). */
 export function youtubeTranslationCacheKey(videoId: string): string {
@@ -29,7 +46,7 @@ export function shouldRetryYouTubeTranslation(
   return reason === 'empty-track' || reason === 'fetch-failed';
 }
 
-export type ResolvedTranslationSource = 'on-device' | 'youtube';
+export type ResolvedTranslationSource = 'on-device' | 'youtube' | 'ai';
 
 export function translationSourceLabel(source: TranslationSource): string {
   switch (source) {
@@ -39,6 +56,8 @@ export function translationSourceLabel(source: TranslationSource): string {
       return 'On-device';
     case 'youtube':
       return 'YouTube';
+    case 'ai':
+      return 'AI';
   }
 }
 
@@ -56,9 +75,28 @@ export function resolveTranslationSource(
       return 'youtube';
     case 'on-device':
       return 'on-device';
+    case 'ai':
+      return 'ai';
     case 'auto':
       return availability === 'available' ? 'on-device' : 'youtube';
   }
+}
+
+const PENDING_SOURCE: Record<
+  TranslationSource,
+  ResolvedTranslationSource | null
+> = {
+  auto: null,
+  'on-device': 'on-device',
+  youtube: 'youtube',
+  ai: 'ai',
+};
+
+/** The source shown while a request is pending; auto resolves later. */
+export function activeSourceFor(
+  source: TranslationSource,
+): ResolvedTranslationSource | null {
+  return PENDING_SOURCE[source];
 }
 
 /** How far outside the riff a translated cue may still be a match. */
@@ -179,6 +217,32 @@ export type YouTubeTranslationFailure =
   | 'missing'
   | 'route-failed';
 
+/** YouTube alignment/transport failures plus shared AI adapter failures. */
+export type TranslationFailure = YouTubeTranslationFailure | AiFailureKind;
+
+const YOUTUBE_FAILURES: Record<YouTubeTranslationFailure, true> = {
+  'no-captions': true,
+  'no-video': true,
+  blocked: true,
+  'login-required': true,
+  'live-unsupported': true,
+  'empty-track': true,
+  'parse-failed': true,
+  'fetch-failed': true,
+  'not-translatable': true,
+  missing: true,
+  'route-failed': true,
+};
+
+export function isYouTubeTranslationFailure(
+  value: TranslationFailure | null,
+): value is YouTubeTranslationFailure {
+  return (
+    value !== null &&
+    (YOUTUBE_FAILURES as Record<string, true | undefined>)[value] === true
+  );
+}
+
 export type RiffTranslationStatus =
   | OnDeviceTranslationStatus
   | 'not-translatable'
@@ -188,12 +252,46 @@ export type RiffTranslationStatus =
  * Badge label, hint and action for the card. On-device statuses keep the
  * ticket #16 copy; YouTube failures use the reason-specific hint.
  */
+export type TranslationStatusInput = {
+  progress?: number | null;
+  failureReason?: TranslationFailure | null;
+  aiHint?: string | null;
+  aiLabel?: string | null;
+};
+
 export function translationStatusCopy(
   status: RiffTranslationStatus,
   activeSource: ResolvedTranslationSource | null,
-  progress: number | null = null,
-  failureReason: YouTubeTranslationFailure | null = null,
+  {
+    progress = null,
+    failureReason = null,
+    aiHint = null,
+    aiLabel = null,
+  }: TranslationStatusInput = {},
 ): TranslationStatusCopy {
+  if (activeSource === 'ai') {
+    switch (status) {
+      case 'off':
+        return { label: '', hint: null, action: null };
+      case 'ready':
+        return { label: 'AI', hint: null, action: null };
+      case 'checking':
+        return {
+          label: 'AI',
+          hint: `Đang dịch bằng ${aiLabel ?? 'AI'}…`,
+          action: null,
+        };
+      case 'error':
+        return {
+          label: 'Lỗi dịch',
+          hint: aiHint ?? 'Không dịch được bằng AI. Thử lại.',
+          action: 'retry',
+        };
+      default:
+        return { label: 'AI', hint: aiHint, action: null };
+    }
+  }
+
   switch (status) {
     case 'ready':
       return {
@@ -240,7 +338,11 @@ export function translationStatusCopy(
       if (activeSource === 'youtube') {
         return {
           label: 'Lỗi dịch',
-          hint: youtubeTranslationHint(failureReason ?? 'fetch-failed'),
+          hint: youtubeTranslationHint(
+            isYouTubeTranslationFailure(failureReason)
+              ? failureReason
+              : 'fetch-failed',
+          ),
           action: 'retry',
         };
       }

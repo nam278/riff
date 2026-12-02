@@ -6,12 +6,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
 import { useRiffSession } from '@/features/session/hooks/useRiffSession';
 import { useThemePreference } from '@/features/settings/hooks/useThemePreference';
 import { useAutoScrollPreference } from '@/features/transcript/hooks/useAutoScrollPreference';
+import {
+  clearPersistentAiTranslationCache,
+  forgetAiTranslationVideo as forgetAiTranslationVideoCache,
+} from '@/features/translation/ai-translation-cache';
+import { useAiTranslationCachePersistence } from '@/features/translation/hooks/useAiTranslationCachePersistence';
 import { useRiffTranslation } from '@/features/translation/hooks/useRiffTranslation';
 import { useSegmentTranslations } from '@/features/translation/hooks/useSegmentTranslations';
 import { useTranslationPreference } from '@/features/translation/hooks/useTranslationPreference';
@@ -35,8 +41,13 @@ export function usePanelState() {
   const lookupPreference = useLookupPreference();
   const session = useRiffSession(mode);
   useProgressPersistence();
+  useAiTranslationCachePersistence();
   const { theme, style: themeStyle, setTheme, setStyle } = useThemePreference();
   const translationPreference = useTranslationPreference();
+  const aiConfig = useAiConfig({
+    enabled:
+      translationPreference.enabled && translationPreference.source === 'ai',
+  });
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -156,22 +167,31 @@ export function usePanelState() {
     range: translationRange,
     videoId: view.videoId,
     tabId: view.tabId,
+    ai: aiConfig,
   });
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
   const handleVisibleChange = useCallback((ids: string[]) => {
     setVisibleIds(ids);
+  }, []);
+  const clearAiCache = useCallback(async () => {
+    await clearPersistentAiTranslationCache();
+  }, []);
+  const forgetVideo = useCallback(async (videoId: string) => {
+    await forgetAiTranslationVideoCache(videoId);
   }, []);
   const segmentTranslations = useSegmentTranslations({
     enabled: translationPreference.enabled,
     source: translationPreference.source,
     resolvedSource: translation.activeSource,
     activeStatus: translation.status,
+    activeFailure: translation.failureReason,
     videoId: view.videoId,
     segments: view.segments ?? [],
     activeId: displayActiveSegment?.id ?? null,
     visibleIds,
     youtubeCues: translation.cues,
     activeTranslation: translation.translation,
+    ai: aiConfig,
   });
   const riffDurationMs = range ? range.endMs - range.startMs : 0;
   const cue = useMemo(
@@ -211,6 +231,8 @@ export function usePanelState() {
     cue,
     nextRiffId,
     handleVisibleChange,
+    clearAiCache,
+    forgetVideo,
   };
 }
 

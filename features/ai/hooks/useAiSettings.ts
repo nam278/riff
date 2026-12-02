@@ -1,0 +1,375 @@
+/**
+ * Shared AI configuration used by the settings section (ticket #33).
+ *
+ * Loads the provider/model/effort from `Index.settings`, keeps the API key out
+ * of React state (read from storage only when checking usage), and treats the
+ * model catalog as best-effort: a catalog failure still lets the learner type
+ * a model ID by hand.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import {
+  aiFailureKind,
+  DEFAULT_AI_EFFORT,
+  DEFAULT_AI_MODEL_ID,
+  DEFAULT_AI_PROVIDER_ID,
+  getAiProvider,
+  getUsage,
+  listModels,
+  manualAiModel,
+  OPENCODE_GO_PROVIDER,
+  type AiFailureKind,
+  type AiModel,
+  type AiProvider,
+  type AiUsageSnapshot,
+} from '@/lib/ai';
+import { getRiffStorage, type Settings } from '@/lib/storage';
+
+import { AI_REQUEST_TIMEOUT_MS } from '../constants';
+import { pickEffortFor, resolveAiSelection } from '../settings-view';
+
+type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+export type AiSettingsController = {
+  provider: AiProvider;
+  providerId: string;
+  /** Provider label for status copy; matches `provider.label`. */
+  providerLabel: string;
+  /** Optional provider disclosure/policy line. */
+  providerNote: string | null;
+  modelId: string;
+  effort: string;
+  keyConfigured: boolean;
+  keyReadFailed: boolean;
+  models: AiModel[];
+  modelOptions: AiModel[];
+  selectedModel: AiModel | null;
+  modelsStatus: LoadStatus;
+  modelsError: AiFailureKind | null;
+  usage: AiUsageSnapshot | null;
+  usageStatus: LoadStatus;
+  usageError: AiFailureKind | null;
+  selectProvider: (providerId: string) => void;
+  chooseModel: (modelId: string) => void;
+  chooseEffort: (effort: string) => void;
+  refreshModels: () => void;
+  saveKey: (key: string) => Promise<void>;
+  deleteKey: () => Promise<void>;
+  refreshUsage: () => void;
+};
+
+function persist(patch: Partial<Settings>): void {
+  void (async () => {
+    try {
+      await getRiffStorage().updateSettings(patch);
+    } catch {
+      // The in-memory settings still work for this panel session.
+    }
+  })();
+}
+
+export function useAiSettings(): AiSettingsController {
+  const [providerId, setProviderId] = useState(DEFAULT_AI_PROVIDER_ID);
+  const [modelId, setModelId] = useState(DEFAULT_AI_MODEL_ID);
+  const [effort, setEffort] = useState(DEFAULT_AI_EFFORT);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [keyConfigured, setKeyConfigured] = useState(false);
+  const [keyReadFailed, setKeyReadFailed] = useState(false);
+  const [models, setModels] = useState<AiModel[]>([]);
+  const [modelsStatus, setModelsStatus] = useState<LoadStatus>('idle');
+  const [modelsError, setModelsError] = useState<AiFailureKind | null>(null);
+  const [modelsVersion, setModelsVersion] = useState(0);
+  const [usage, setUsage] = useState<AiUsageSnapshot | null>(null);
+  const [usageStatus, setUsageStatus] = useState<LoadStatus>('idle');
+  const [usageError, setUsageError] = useState<AiFailureKind | null>(null);
+  const pickedRef = useRef(false);
+  const usageRequestRef = useRef(0);
+
+  const provider = getAiProvider(providerId) ?? OPENCODE_GO_PROVIDER;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const index = await getRiffStorage().getIndex();
+        if (cancelled) {
+          return;
+        }
+        if (!pickedRef.current) {
+          setProviderId(
+            getAiProvider(index.settings.aiProvider) === null
+              ? DEFAULT_AI_PROVIDER_ID
+              : index.settings.aiProvider,
+          );
+          setModelId(index.settings.aiModel);
+          setEffort(index.settings.aiEffort);
+        }
+      } catch {
+        // Storage unavailable: keep the provider defaults.
+      }
+      if (!cancelled) {
+        setSettingsLoaded(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Load the per-provider key outside React state; only its presence is kept.
+  useEffect(() => {
+    if (!settingsLoaded) {
+      return;
+    }
+    let cancelled = false;
+    setKeyReadFailed(false);
+
+    void (async () => {
+      let key: string | null = null;
+      let failed = false;
+      try {
+        key = await getRiffStorage().getAiKey(provider.id);
+      } catch {
+        failed = true;
+      }
+      if (cancelled) {
+        return;
+      }
+      setKeyConfigured(key !== null);
+      setKeyReadFailed(failed);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [provider.id, settingsLoaded]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timedOut = false;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, AI_REQUEST_TIMEOUT_MS);
+    setModelsStatus('loading');
+    setModelsError(null);
+
+    void listModels(provider, fetch, controller.signal)
+      .then((next) => {
+        if (cancelled) {
+          return;
+        }
+        setModels(next);
+        setModelsStatus('ready');
+      })
+      .catch((error: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        setModelsStatus('error');
+        setModelsError(timedOut ? 'network' : aiFailureKind(error));
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+      });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [provider, modelsVersion]);
+
+  useEffect(() => {
+    if (!settingsLoaded || modelsStatus !== 'ready') {
+      return;
+    }
+    const next = resolveAiSelection({ models, modelId, effort });
+    if (next.modelId !== modelId) {
+      setModelId(next.modelId);
+      persist({ aiModel: next.modelId });
+    }
+    if (next.effort !== effort) {
+      setEffort(next.effort);
+      persist({ aiEffort: next.effort });
+    }
+  }, [effort, modelId, models, modelsStatus, settingsLoaded]);
+
+  const refreshUsage = useCallback(() => {
+    const request = ++usageRequestRef.current;
+    setUsageStatus('loading');
+    setUsageError(null);
+
+    void (async () => {
+      let timedOut = false;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, AI_REQUEST_TIMEOUT_MS);
+      try {
+        const key = await getRiffStorage().getAiKey(provider.id);
+        if (request !== usageRequestRef.current) {
+          return;
+        }
+        if (key === null) {
+          setKeyConfigured(false);
+          setUsage(null);
+          setUsageStatus('ready');
+          setUsageError('not-configured');
+          return;
+        }
+        const snapshot = await getUsage(
+          provider,
+          key,
+          fetch,
+          controller.signal,
+        );
+        if (request !== usageRequestRef.current) {
+          return;
+        }
+        setUsage(snapshot);
+        setUsageStatus('ready');
+      } catch (error) {
+        if (request !== usageRequestRef.current) {
+          return;
+        }
+        setUsage(null);
+        setUsageStatus('error');
+        setUsageError(timedOut ? 'network' : aiFailureKind(error));
+      } finally {
+        clearTimeout(timeout);
+      }
+    })();
+  }, [provider]);
+
+  useEffect(() => {
+    if (!settingsLoaded || !keyConfigured || usageStatus !== 'idle') {
+      return;
+    }
+    refreshUsage();
+  }, [keyConfigured, refreshUsage, settingsLoaded, usageStatus]);
+
+  const selectProvider = useCallback((nextProviderId: string) => {
+    if (getAiProvider(nextProviderId) === null) {
+      return;
+    }
+    pickedRef.current = true;
+    setProviderId(nextProviderId);
+    setModelId('');
+    setEffort('');
+    setModels([]);
+    setModelsStatus('idle');
+    setModelsError(null);
+    setKeyConfigured(false);
+    setKeyReadFailed(false);
+    setUsage(null);
+    setUsageStatus('idle');
+    setUsageError(null);
+    persist({
+      aiProvider: nextProviderId,
+      aiModel: '',
+      aiEffort: '',
+    });
+  }, []);
+
+  const chooseModel = useCallback(
+    (nextModelId: string) => {
+      const id = nextModelId.trim();
+      if (id.length === 0) {
+        return;
+      }
+      pickedRef.current = true;
+      const known = models.find((model) => model.id === id) ?? null;
+      const nextEffort = pickEffortFor(known, effort);
+      setModelId(id);
+      setEffort(nextEffort);
+      persist({ aiModel: id, aiEffort: nextEffort });
+    },
+    [effort, models],
+  );
+
+  const chooseEffort = useCallback((nextEffort: string) => {
+    setEffort(nextEffort);
+    persist({ aiEffort: nextEffort });
+  }, []);
+
+  const refreshModels = useCallback(() => {
+    setModelsVersion((version) => version + 1);
+  }, []);
+
+  const saveKey = useCallback(
+    async (key: string) => {
+      const value = key.trim();
+      if (value.length === 0) {
+        return;
+      }
+      await getRiffStorage().setAiKey(provider.id, value);
+      setKeyConfigured(true);
+      setKeyReadFailed(false);
+      setUsage(null);
+      setUsageStatus('idle');
+      setUsageError(null);
+    },
+    [provider.id],
+  );
+
+  const deleteKey = useCallback(async () => {
+    await getRiffStorage().setAiKey(provider.id, null);
+    setKeyConfigured(false);
+    setKeyReadFailed(false);
+    setUsage(null);
+    setUsageStatus('idle');
+    setUsageError(null);
+  }, [provider.id]);
+
+  const selectedModel = useMemo(() => {
+    if (modelId.trim().length === 0) {
+      return null;
+    }
+    return (
+      models.find((model) => model.id === modelId) ??
+      manualAiModel(provider, modelId)
+    );
+  }, [modelId, models, provider]);
+
+  const modelOptions = useMemo(() => {
+    if (
+      selectedModel === null ||
+      models.some((model) => model.id === selectedModel.id)
+    ) {
+      return models;
+    }
+    return [...models, selectedModel];
+  }, [models, selectedModel]);
+
+  return {
+    provider,
+    providerId,
+    providerLabel: provider.label,
+    providerNote: provider.note ?? null,
+    modelId,
+    effort,
+    keyConfigured,
+    keyReadFailed,
+    models,
+    modelOptions,
+    selectedModel,
+    modelsStatus,
+    modelsError,
+    usage,
+    usageStatus,
+    usageError,
+    selectProvider,
+    chooseModel,
+    chooseEffort,
+    refreshModels,
+    saveKey,
+    deleteKey,
+    refreshUsage,
+  };
+}

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { TranslationBar } from '@/components/TranslationBar';
+import { AiSettingsSection } from '@/features/ai/components/AiSettingsSection';
 import type { LookupPreference } from '@/lib/lookup';
 import {
   isThemeMode,
@@ -51,6 +52,7 @@ type SettingsDialogProps = {
   onAutoScrollChange: (enabled: boolean) => void;
   translation: TranslationSettings;
   lookup: LookupPreference;
+  onClearAiCache: () => Promise<void>;
 };
 
 function Section({
@@ -123,6 +125,7 @@ export function SettingsDialog({
   onAutoScrollChange,
   translation,
   lookup,
+  onClearAiCache,
 }: SettingsDialogProps) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -198,10 +201,14 @@ export function SettingsDialog({
           />
         </Section>
 
+        <Section title="AI">
+          <AiSettingsSection onClearCache={onClearAiCache} />
+        </Section>
+
         <Section title="Bản dịch">
           <PreferenceToggle
             checked={translation.enabled}
-            hint="Bản dịch transcript chạy local hoặc qua YouTube, không gửi text ra ngoài."
+            hint="On-device và YouTube không gửi text ra ngoài. Nguồn AI gửi câu đang chọn và các câu đang thấy tới nhà cung cấp AI đã chọn."
             label="Bật bản dịch EN–VI"
             onChange={translation.setEnabled}
           />

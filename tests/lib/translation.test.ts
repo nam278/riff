@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_TRANSLATION_SOURCE,
   TRANSLATION_SOURCE_LANG,
+  activeSourceFor,
+  isTranslationSource,
   TRANSLATION_TARGET_LANG,
   YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
@@ -103,11 +105,24 @@ describe('onDeviceStatusCopy', () => {
 });
 
 describe('translation source rules', () => {
+  it('recognises every source and derives the pending source', () => {
+    expect(isTranslationSource('auto')).toBe(true);
+    expect(isTranslationSource('on-device')).toBe(true);
+    expect(isTranslationSource('youtube')).toBe(true);
+    expect(isTranslationSource('ai')).toBe(true);
+    expect(isTranslationSource('other')).toBe(false);
+    expect(activeSourceFor('auto')).toBeNull();
+    expect(activeSourceFor('on-device')).toBe('on-device');
+    expect(activeSourceFor('youtube')).toBe('youtube');
+    expect(activeSourceFor('ai')).toBe('ai');
+  });
+
   it('defaults to auto and labels every choice', () => {
     expect(DEFAULT_TRANSLATION_SOURCE).toBe('auto');
     expect(translationSourceLabel('auto')).toBe('Tự động');
     expect(translationSourceLabel('on-device')).toBe('On-device');
     expect(translationSourceLabel('youtube')).toBe('YouTube');
+    expect(translationSourceLabel('ai')).toBe('AI');
   });
 
   it('lets auto use on-device only when the model is ready', () => {
@@ -123,6 +138,7 @@ describe('translation source rules', () => {
       'on-device',
     );
     expect(resolveTranslationSource('youtube', 'available')).toBe('youtube');
+    expect(resolveTranslationSource('ai', 'unsupported')).toBe('ai');
   });
 });
 
@@ -248,10 +264,12 @@ describe('translationStatusCopy', () => {
       'YouTube',
     );
     expect(
-      translationStatusCopy('not-translatable', 'youtube', null),
+      translationStatusCopy('not-translatable', 'youtube'),
     ).toMatchObject({ label: 'Không có bản dịch', action: 'retry' });
     expect(
-      translationStatusCopy('error', 'youtube', null, 'fetch-failed').hint,
+      translationStatusCopy('error', 'youtube', {
+        failureReason: 'fetch-failed',
+      }).hint,
     ).toContain('Không tải được');
     expect(translationStatusCopy('missing', 'youtube').action).toBeNull();
   });
@@ -261,8 +279,39 @@ describe('translationStatusCopy', () => {
       action: 'download',
     });
     expect(
-      translationStatusCopy('downloading', 'on-device', 0.5).label,
+      translationStatusCopy('downloading', 'on-device', { progress: 0.5 })
+        .label,
     ).toBe('Đang tải 50%');
+  });
+
+  it('shows the AI translating state without starting a fallback', () => {
+    expect(translationStatusCopy('checking', 'ai')).toEqual({
+      label: 'AI',
+      hint: 'Đang dịch bằng AI…',
+      action: null,
+    });
+    expect(
+      translationStatusCopy('checking', 'ai', { aiLabel: 'Provider X' }).hint,
+    ).toBe('Đang dịch bằng Provider X…');
+    expect(translationStatusCopy('ready', 'ai')).toEqual({
+      label: 'AI',
+      hint: null,
+      action: null,
+    });
+  });
+
+  it('keeps AI errors specific and retryable', () => {
+    expect(
+      translationStatusCopy('error', 'ai', {
+        failureReason: 'unauthorized',
+        aiHint: 'API key không hợp lệ hoặc đã bị thu hồi.',
+      }),
+    ).toEqual({
+      label: 'Lỗi dịch',
+      hint: 'API key không hợp lệ hoặc đã bị thu hồi.',
+      action: 'retry',
+    });
+    expect(translationStatusCopy('error', 'ai').hint).toContain('AI');
   });
 });
 

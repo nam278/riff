@@ -1,23 +1,23 @@
 # Riff — Chrome extension for drilling real speech
 
-> One repo. WXT Manifest V3 extension. No server, no account, no API key, no running cost. Lookup sends only the selected text (transcript or any page) to public dictionary APIs.
+> One repo. WXT Manifest V3 extension. No server, no Riff account, no running cost. Two opt-in outbound text paths: word lookup (selected text only) and AI translation (BYOK; riff text only).
 
 ## Project
 
-Riff turns any YouTube video with English captions into a drill: caption → sentence segments → play one riff (4–12s, target 4–8) once → replay by button → record yourself → compare with the original. **Luyện** drills **Nhắc lại (repeat-after)**; **Xem** plays the video continuously with transcript highlight + click-to-seek. Optional EN–VI translation appears under each riff (session-only). True simultaneous Shadowing comes later.
+Riff turns any YouTube video with English captions into a drill: caption → sentence segments → play one riff (4–12s, target 4–8) once → replay by button → record yourself → compare with the original. **Luyện** drills **Nhắc lại (repeat-after)**; **Xem** plays the video continuously with transcript highlight + click-to-seek. Optional EN–VI translation appears under each riff (on-device/YouTube are session-only; AI is BYOK with a per-video cache). True simultaneous Shadowing comes later.
 
 | Layer | Stack | Role |
 |---|---|---|
 | Extension shell | WXT 0.21 · Manifest V3 · TypeScript | Side panel, content script, background service worker, manifest generation |
 | UI | React 18 · Tailwind CSS v4 · shadcn/ui (Base UI, copy-in) · zustand · zod · sonner | Side panel only, single column, fluid width |
-| Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop/drill state machines, storage types |
+| Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop/drill state machines, AI adapter, storage types |
 | Storage | `chrome.storage.local` | Videos, progress, riff status, loop marks. No cloud. |
 
-**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02). Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
+**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02); current is v1.6 per issue #31 (2026-12-02). Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
-**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) and v1.5 (tra từ toàn trang + kiểu Comic/Gọn) implemented on `feat/lookup-settings`; gate/review/merge pending. v1.5 widens content-script access to `<all_urls>`; keep the permission warning and privacy docs honest.
+**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) and v1.5 (tra từ toàn trang + kiểu Comic/Gọn) merged. v1.6 (AI adapter dùng chung + nguồn dịch AI opt-in, spec #31, tickets #32–#37) is implemented on `feat/ai-adapter-translation`; gate/review/merge pending. v1.5 widens content-script access to `<all_urls>`; v1.6 adds `https://opencode.ai/*` host access for BYOK AI. Keep both permission warnings and privacy docs honest.
 
 ## Workflow — MANDATORY
 
@@ -80,10 +80,13 @@ Rules:
                                                           fetch timedtext (srv3, same-origin)
 ```
 
+AI path (opt-in): `[Side panel: translation consumer] --fetch + x-opencode-session--> [opencode.ai chat/completions]` under `https://opencode.ai/*`; the API key stays in `chrome.storage.local`, never in the page or logs.
+
 - **Content script — isolated** (`entrypoints/content.ts`): finds `#movie_player video`, reads `currentTime`, obeys play/pause/seek/rate, plays one riff pass, reports SPA/ads/visibility changes. No UI, no drill logic.
 - **Content script — MAIN** (`entrypoints/youtube-main.content.ts`): reads `ytInitialPlayerResponse` and `#movie_player.getAudioTrack()`, posts tracks/metadata to the isolated script. No `chrome.*`, no `eval`.
 - **Background** (`entrypoints/background.ts`): message router, resolves active tab, fallback fetch. Holds no durable state — MV3 kills the worker at any time.
 - **Side panel** (`app/sidepanel/` shell + `features/`): shell composition, drill orchestration, recording, `chrome.storage.local`. Feature UI/hooks live under `features/<domain>/`; shared UI stays in `components/`. Never touches the page's `document`.
+- **AI adapter** (`lib/ai/` + `features/ai/`): pure OpenAI-compatible transport, provider presets, model catalog/usage parsing and failure mapping; Settings UI owns key/model/effort/usage. The side panel calls the provider directly under `https://opencode.ai/*`; translation is the first consumer, not the adapter's owner.
 - **Mic permission page** (`entrypoints/mic-permission/`): grants microphone once from extension origin; side panel cannot reliably prompt.
 
 ### Hard rules
@@ -95,12 +98,13 @@ Rules:
 5. **Transcript is best-effort.** Capture via MAIN world/runtime `pot`, fallback ANDROID 20.x; `no-captions`/`blocked` still allows drilling via manual A/B. This fallback is mandatory.
 6. **Default drill mode `repeat-after` pauses the video before recording.** Never capture speaker bleed.
 7. **Side panel is one column and fluid width.** Chrome owns the panel width; the layout stretches when the learner drags it wider. Design mobile-first; no desktop dashboard layout.
-8. **No pronunciation scoring, no account, no API key.** Transcript, translation and TTS stay local/YouTube; word lookup is the only outbound text feature, opt-outable in Settings, and must name its providers. Page-wide lookup runs only while both lookup toggles are on.
+8. **No pronunciation scoring, no Riff account or backend.** Transcript, on-device/YouTube translation and TTS stay local/YouTube. Two outbound text paths are opt-in, disclosed, and provider-named: word lookup (`dictionaryapi.dev` / MyMemory, opt-outable in Settings) and AI translation (BYOK OpenAI-compatible provider, OpenCode Go first). `auto` translation never selects AI, and AI errors never fall back silently. Page-wide lookup runs only while both lookup toggles are on.
 9. **All UI primitives come from shadcn copy-ins** (Base UI, `base-nova`); no custom design system.
 10. **Microphone permission is granted from `mic-permission.html`**, not directly from the side panel.
-11. **Translation is optional and session-only.** On-device translation never sends text/audio off-device; YouTube translation reuses the caption fetch with `tlang=vi` and never overwrites the English transcript, cache, or drill state.
+11. **Translation is optional; AI is explicit BYOK.** On-device never sends text/audio off-device; YouTube reuses the caption fetch with `tlang=vi` and never overwrites the English transcript, cache, or drill state. AI leaves only the active riff and visible riff text, keeps the key local/unsynced, never logs it, and caches translations per video (`provider|model|effort|fnv1a(text)`, 30 days, 50 videos/2,000 entries) with a clear-cache action.
 12. **Luyện and Xem are usage modes, not drills.** Capabilities live in `lib/modes.ts`; Xem never starts a loop or records, only polls state, auto-scrolls the playing riff (toggleable in Settings) and sends `SEEK_TO`. New techniques add a mode entry, not layout forks.
 13. **Lookup is opt-outable outbound text.** Only user-selected text goes to `dictionaryapi.dev` / MyMemory; cache results in the session, never in storage; keep transcript translation and pronunciation TTS local. The page-wide lookup lives in its own `<all_urls>` content script + Shadow DOM; the YouTube controller stays UI-free.
+14. **AI is a shared adapter, not a translation client.** `lib/ai/` owns the OpenAI-compatible transport, provider presets, model/usage parsing and failure mapping; `features/ai/` owns settings/usage UI; translation is one consumer. Adding a provider is a preset, not a fork, and the adapter stays free of `chrome.*`/React/translation types.
 
 ### File layout
 
@@ -132,23 +136,28 @@ riff/
 │   ├── fonts.css, style.css
 │   └── hooks/usePracticeModePreference.ts
 ├── features/
+│   ├── ai/{components,hooks}      # AiSettingsSection · useAiSettings, useAiConfig
 │   ├── drill/{components,hooks}   # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder + hooks/recorder/, useAbaPlayback
 │   ├── lookup/{components,hooks}  # LookupCard, PageLookupOverlay · useTextLookup, useLookupPreference
 │   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
 │   ├── settings/{components,hooks}# SettingsDialog · useThemePreference
 │   ├── transcript/{components,hooks} # SegmentList · useAutoScrollPreference
-│   └── translation/hooks/         # useRiffTranslation + translation-view, use-translation-request, youtube-translation · useSegmentTranslations, useTranslationPreference
+│   └── translation/{ai-translation.ts,ai-translation-cache.ts,hooks/} # active/visible request lifecycle, prompt/cache key, per-video persistence
 ├── components/
 │   ├── ui/                        # shadcn copy-ins (Base UI, base-nova)
 │   ├── EmptyState.tsx
 │   ├── ModeToggle.tsx
 │   └── TranslationBar.tsx         # shared by panel + SettingsDialog
+├── lib/ai/{client,providers,types}.ts # OpenAI-compatible adapter (no chrome/React/translation types)
 ├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,modes,cues,lookup,translation,recorder,storage,theme,format,utils}.ts
 ├── public/theme-init.js           # áp theme + skin trước paint (CSP-safe)
 ├── styles/page-lookup.css         # token/utility dùng chung cho card trên trang
 └── tests/
-    ├── app/sidepanel/{apply-theme,guards,store}.test.ts
+    ├── app/sidepanel/{apply-theme,guards,polling,store}.test.ts
     ├── entrypoints/content/transcript.test.ts
+    ├── features/ai/{copy,settings-view}.test.ts
+    ├── features/translation/{ai-translation,ai-translation-cache}.test.ts
+    ├── lib/ai/client.test.ts
     ├── lib/{youtube,loop,drill,modes,cues,lookup,lookup-settings,recorder,storage,format,background-transcript,background-router,translation,shared-translator,utils}.test.ts
     └── fixtures/youtube.ts
 ```

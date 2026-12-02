@@ -44,7 +44,7 @@ export function PanelHeader({ panel }: PanelHeaderProps) {
           </span>
         </div>
         <div className="flex items-center gap-1 pb-0.5">
-          <SavedVideosDialog />
+          <SavedVideosDialog onBeforeRemove={panel.forgetVideo} />
           <Button
             aria-label="Cài đặt"
             onClick={() => setSettingsOpen(true)}

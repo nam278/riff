@@ -36,7 +36,11 @@ function toSavedVideo(record: VideoRecord): SavedVideo {
  * pressure, but the learner also needs an explicit delete control; this lists
  * the video cache and removes a chosen video plus its progress.
  */
-export function SavedVideosDialog() {
+export function SavedVideosDialog({
+  onBeforeRemove,
+}: {
+  onBeforeRemove?: (videoId: string) => Promise<void> | void;
+} = {}) {
   const [open, setOpen] = useState(false);
   const [videos, setVideos] = useState<SavedVideo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +74,7 @@ export function SavedVideosDialog() {
   const remove = async (video: SavedVideo) => {
     setBusyId(video.videoId);
     try {
+      await onBeforeRemove?.(video.videoId);
       await getRiffStorage().removeVideo(video.videoId);
       setVideos((current) =>
         current ? current.filter((item) => item.videoId !== video.videoId) : current,
@@ -101,9 +106,9 @@ export function SavedVideosDialog() {
         <DialogHeader className="min-w-0">
           <DialogTitle className="comic-title text-2xl">Video đã lưu</DialogTitle>
           <DialogDescription className="pr-8 text-sm">
-            Xoá video để giải phóng bộ nhớ. Tiến độ đã lưu của video đó cũng bị
-            xoá; video đang mở có thể được lưu lại khi bạn tiếp tục luyện. Video
-            cũ tự động bị đẩy ra khi bộ nhớ đầy.
+            Xoá video để giải phóng bộ nhớ. Tiến độ đã lưu và bản dịch AI đã
+            cache của video đó cũng bị xoá; video đang mở có thể được lưu lại
+            khi bạn tiếp tục luyện. Video cũ tự động bị đẩy ra khi bộ nhớ đầy.
           </DialogDescription>
         </DialogHeader>
 

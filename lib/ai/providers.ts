@@ -1,0 +1,80 @@
+/**
+ * Provider presets for the shared AI adapter (issue #32).
+ *
+ * Adding a provider is data, not a new client: fill in its catalog, chat base
+ * URL and optional usage endpoint. OpenCode Go is the first preset; Console,
+ * Codex, OpenAI or a local server can follow without touching consumers.
+ */
+
+import type { AiModel, AiProvider } from './types';
+
+export const DEFAULT_AI_MODEL_ID = 'deepseek-v4.1-flash';
+export const DEFAULT_AI_EFFORT = 'low';
+
+export const OPENCODE_GO_PROVIDER: AiProvider = {
+  id: 'opencode-go',
+  label: 'OpenCode Go',
+  modelsUrl: 'https://opencode.ai/inference/go/v1/models',
+  chatBaseUrl: 'https://opencode.ai/inference/go/openai/v1',
+  usageUrl: 'https://opencode.ai/inference/go/v1/usage',
+  sessionHeader: 'x-opencode-session',
+  note: 'Dịch vụ này dành cho traffic coding-agent; dịch nhiều có thể chạm giới hạn.',
+  requiresKey: true,
+};
+
+export const AI_PROVIDERS: readonly AiProvider[] = [OPENCODE_GO_PROVIDER];
+
+export const DEFAULT_AI_PROVIDER_ID = OPENCODE_GO_PROVIDER.id;
+
+export function getAiProvider(providerId: string): AiProvider | null {
+  return AI_PROVIDERS.find((provider) => provider.id === providerId) ?? null;
+}
+
+/**
+ * Prefer the known cheap/fast default when the catalog still has it; otherwise
+ * keep the provider's first chat model so the UI always has a usable value.
+ */
+export function pickDefaultModel(
+  models: readonly AiModel[],
+): AiModel | null {
+  return (
+    models.find((model) => model.id === DEFAULT_AI_MODEL_ID) ??
+    models[0] ??
+    null
+  );
+}
+
+/** Prefer `low` for translation; fall back to the model's first level. */
+export function pickDefaultEffort(model: AiModel | null): string {
+  if (model === null || model.efforts.length === 0) {
+    return '';
+  }
+  if (model.efforts.includes(DEFAULT_AI_EFFORT)) {
+    return DEFAULT_AI_EFFORT;
+  }
+  return model.efforts[0] ?? '';
+}
+
+/**
+ * A model ID typed by hand when the catalog is unavailable. It uses the
+ * provider's fallback chat URL and sends no effort because capabilities are
+ * unknown.
+ */
+export function manualAiModel(
+  provider: AiProvider,
+  modelId: string,
+): AiModel | null {
+  const id = modelId.trim();
+  if (id.length === 0) {
+    return null;
+  }
+  return {
+    id,
+    name: id,
+    providerId: provider.id,
+    efforts: [],
+    baseUrl: provider.chatBaseUrl,
+    inputPrice: null,
+    outputPrice: null,
+  };
+}
