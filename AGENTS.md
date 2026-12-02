@@ -4,7 +4,7 @@
 
 ## Project
 
-Riff turns any YouTube video with English captions into a drill: caption → sentence segments → play one riff (4–12s, target 4–8) once → replay by button → record yourself → compare with the original. **Luyện** drills **Nhắc lại (repeat-after)**; **Xem** plays the video continuously with transcript highlight + click-to-seek; **Nghe chép** plays one sentence at a time and checks a typed transcription with a word-level diff (per-video queue/session in panel memory only). Optional EN–VI translation appears under each riff (on-device/YouTube are session-only; AI is BYOK with a per-video cache). True simultaneous Shadowing comes later.
+Riff turns any YouTube video with English captions into a drill: caption → sentence segments → play one riff (4–12s, target 4–8) once → replay by button → record yourself → compare with the original. **Luyện** drills **Nhắc lại (repeat-after)**; **Xem** plays the video continuously with transcript highlight + click-to-seek; **Nghe chép** plays one sentence at a time and checks a typed transcription with a word-level diff (per-video queue/session in panel memory only). Optional EN–VI translation appears under each riff (on-device/YouTube are session-only; AI is BYOK with a per-video cache). A read-only page subtitle strip sits under the YouTube player while the panel is open, showing the current sentence (EN, plus VI when translation is ready). True simultaneous Shadowing comes later.
 
 | Layer | Stack | Role |
 |---|---|---|
@@ -13,11 +13,11 @@ Riff turns any YouTube video with English captions into a drill: caption → sen
 | Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop/drill state machines, AI adapter, storage types |
 | Storage | `chrome.storage.local` | Videos, progress, riff status, loop marks, settings. No cloud. Dictation sessions stay in panel memory only. |
 
-**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02); current is v1.10 per issues #46–#52 (2026-12-02), with v1.9 per issue #44, v1.8 per issues #41–#42 and v1.7 per issue #39. Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
+**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02); v1.11 per the page-subtitle brief (2026-12-03), with v1.10 per issues #46–#52, v1.9 per issue #44, v1.8 per issues #41–#42 and v1.7 per issue #39. Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
-**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) and v1.5 (tra từ toàn trang + kiểu Comic/Gọn) merged. v1.6 (AI adapter dùng chung + nguồn dịch AI opt-in, spec #31, tickets #32–#37) merged to `main` via PR #38 (2026-12-02); issues #31–#37 closed. v1.7 (ô tra nhập tay + tra từ lồng nhau, spec #39) merged via PR #40 (2026-12-02); issue #39 closed. v1.8 (`/btw` chat nối tiếp theo video + mức suy luận `Tắt` cho DeepSeek + Cài đặt chia tab + drawer/dialog theo bề rộng, specs #41–#42, #41 superseded) merged to `main` via PR #43 (2026-12-02); issues #41–#42 closed. v1.9 (system prompt tuỳ chỉnh cho `/btw`, issue #44) merged to `main` via PR #45 (2026-12-02); issue #44 closed. v1.10 (Nghe chép dictation mode + từ thừa đầu/cuối, spec #46, tickets #47–#52) merged to `main` via PR #53 (2026-12-02); issues #46–#52 closed. Dictation sessions are panel-memory only; only `practiceMode` is persisted. v1.5 widens content-script access to `<all_urls>`; v1.6 adds `https://opencode.ai/*` host access for BYOK AI. Keep both permission warnings and privacy docs honest.
+**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed. v1.4 (Cài đặt + tra từ/cụm từ) and v1.5 (tra từ toàn trang + kiểu Comic/Gọn) merged. v1.6 (AI adapter dùng chung + nguồn dịch AI opt-in, spec #31, tickets #32–#37) merged to `main` via PR #38 (2026-12-02); issues #31–#37 closed. v1.7 (ô tra nhập tay + tra từ lồng nhau, spec #39) merged via PR #40 (2026-12-02); issue #39 closed. v1.8 (`/btw` chat nối tiếp theo video + mức suy luận `Tắt` cho DeepSeek + Cài đặt chia tab + drawer/dialog theo bề rộng, specs #41–#42, #41 superseded) merged to `main` via PR #43 (2026-12-02); issues #41–#42 closed. v1.9 (system prompt tuỳ chỉnh cho `/btw`, issue #44) merged to `main` via PR #45 (2026-12-02); issue #44 closed. v1.10 (Nghe chép dictation mode + từ thừa đầu/cuối, spec #46, tickets #47–#52) merged to `main` via PR #53 (2026-12-02); issues #46–#52 closed. v1.11 (thanh phụ đề đọc-only dưới player, port từ panel, toggle trong Cài đặt → Học) is local on `feat/page-subtitle` (2026-12-03), not merged. Dictation sessions are panel-memory only; only `practiceMode` and `pageSubtitle` are persisted preferences. v1.5 widens content-script access to `<all_urls>`; v1.6 adds `https://opencode.ai/*` host access for BYOK AI. Keep both permission warnings and privacy docs honest.
 
 ## Workflow — MANDATORY
 
@@ -82,7 +82,10 @@ Rules:
 
 AI path (opt-in): `[Side panel: translation + /btw consumer] --fetch + x-opencode-session--> [opencode.ai chat/completions]` under `https://opencode.ai/*`; the API key stays in `chrome.storage.local`, never in the page or logs.
 
+Page subtitle path (read-only): `[Side panel: displayActiveSegment + translation] --port riff-page-subtitle--> [page-subtitle content script] --Shadow DOM--> [#below row under the player]`. Closing the panel disconnects the port and removes the row.
+
 - **Content script — isolated** (`entrypoints/content.ts`): finds `#movie_player video`, reads `currentTime`, obeys play/pause/seek/rate, plays one riff pass, reports SPA/ads/visibility changes. No UI, no drill logic.
+- **Content script — page subtitle** (`entrypoints/page-subtitle.content.tsx`): renders the read-only strip in its own Shadow DOM at the top of `#below`; receives the current sentence and translation over the panel port. Never fetches captions, reads storage, or drives the player.
 - **Content script — MAIN** (`entrypoints/youtube-main.content.ts`): reads `ytInitialPlayerResponse` and `#movie_player.getAudioTrack()`, posts tracks/metadata to the isolated script. No `chrome.*`, no `eval`.
 - **Background** (`entrypoints/background.ts`): message router, resolves active tab, fallback fetch. Holds no durable state — MV3 kills the worker at any time.
 - **Side panel** (`app/sidepanel/` shell + `features/`): shell composition, drill orchestration, recording, `chrome.storage.local`. Feature UI/hooks live under `features/<domain>/`; shared UI stays in `components/`. Never touches the page's `document`.
@@ -106,6 +109,7 @@ AI path (opt-in): `[Side panel: translation + /btw consumer] --fetch + x-opencod
 13. **Lookup is opt-outable outbound text.** Only user-selected text goes to `dictionaryapi.dev` / MyMemory; cache results in the session, never in storage; keep transcript translation and pronunciation TTS local. The page-wide lookup lives in its own `<all_urls>` content script + Shadow DOM; the YouTube controller stays UI-free.
 14. **AI is a shared adapter, not a translation client.** `lib/ai/` owns the OpenAI-compatible transport, provider presets, model/usage parsing and failure mapping; `features/ai/` owns settings/usage UI; translation and per-video `/btw` chat are consumers. Adding a provider is a preset, not a fork, and the adapter stays free of `chrome.*`/React/translation types.
 15. **`/btw` is a per-video AI chat, not persistent history.** It runs only while its Settings toggle is on and a key exists; sends the question plus only the context the learner selects (current sentence frozen when the chat opens, or full transcript, truncated), reuses one context block per conversation, and keeps at most 12 turns in panel memory keyed by video. Context locks after the first answer; **New chat** resets it. Never persist questions/answers, never touch translation cache or the lookup stack; Stop, New chat, video change, or panel close aborts the request, while closing the chat lets it finish. The optional custom system prompt is stored locally, sent with each request, and frozen at the first turn; **New chat** picks up changes, and the translation prompt stays fixed.
+16. **The page subtitle strip is read-only.** It is the only Riff UI on the YouTube page: a Shadow DOM row at the top of `#below`, fed by a panel-owned port, following YouTube's theme. It never fetches captions, reads storage, drives the player, seeks, or offers lookup; it hides in Nghe chép/ads/no sentence and disappears when the panel closes. Toggle `Settings.pageSubtitle` (default on) lives in Settings → Học.
 
 ### File layout
 
@@ -119,6 +123,7 @@ riff/
 │   ├── content/transcript.ts      # runtime caption fetch + srv3 parse
 │   ├── youtube-main.content.ts    # MAIN world: player response + getAudioTrack
 │   ├── lookup.content.tsx         # page-wide lookup Shadow DOM (all sites)
+│   ├── page-subtitle.content.tsx  # read-only subtitle strip under the player (watch page)
 │   ├── mic-permission/{index.html,main.tsx,page.css}
 │   └── sidepanel/{index.html,main.tsx}
 ├── app/sidepanel/
@@ -141,6 +146,7 @@ riff/
 │   ├── drill/{components,hooks}   # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder + hooks/recorder/, useAbaPlayback
 │   ├── dictation/{components,hooks} # DictationCard, DictationSummary, DictationEmptyState · useDictation
 │   ├── lookup/{components,hooks}  # LookupCard, PageLookupOverlay · useTextLookup, useLookupPreference
+│   ├── page-subtitle/{components,hooks} # PageSubtitleBar · usePageSubtitle, usePageSubtitlePreference
 │   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
 │   ├── settings/{components,hooks}# SettingsDialog · useThemePreference
 │   ├── transcript/{components,hooks} # SegmentList · useAutoScrollPreference
@@ -152,16 +158,17 @@ riff/
 │   ├── ModeToggle.tsx
 │   └── TranslationBar.tsx         # shared by panel + SettingsDialog
 ├── lib/ai/{client,providers,types}.ts # OpenAI-compatible adapter (no chrome/React/translation types)
-├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,dictation,modes,cues,lru,lookup,translation,recorder,storage,theme,format,utils}.ts
+├── lib/{messages,page-subtitle,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,dictation,modes,cues,lru,lookup,translation,recorder,storage,theme,format,utils}.ts
 ├── public/theme-init.js           # áp theme + skin trước paint (CSP-safe)
 ├── styles/page-lookup.css         # token/utility dùng chung cho card trên trang
+├── styles/page-subtitle.css       # page subtitle strip tokens (follows YouTube theme)
 └── tests/
     ├── app/sidepanel/{apply-theme,guards,polling,store}.test.ts
     ├── entrypoints/content/transcript.test.ts
     ├── features/ai/{btw,copy,settings-view}.test.ts   # btw: parser, context block, history window
     ├── features/translation/{ai-translation,ai-translation-cache}.test.ts
     ├── lib/ai/client.test.ts
-    ├── lib/{youtube,loop,drill,dictation,modes,cues,lru,lookup,lookup-settings,recorder,storage,format,background-transcript,background-router,translation,shared-translator,utils}.test.ts
+    ├── lib/{youtube,loop,drill,dictation,modes,cues,lru,lookup,lookup-settings,recorder,storage,format,background-transcript,background-router,translation,shared-translator,utils,page-subtitle}.test.ts
     └── fixtures/youtube.ts
 ```
 

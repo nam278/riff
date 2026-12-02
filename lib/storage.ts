@@ -128,6 +128,8 @@ export type Settings = {
   practiceMode: PracticeMode;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
   autoScroll: boolean;
+  /** v1.11 read-only subtitle strip under the YouTube player. */
+  pageSubtitle: boolean;
   /** v1.4 external word/phrase lookup. */
   lookupEnabled: boolean;
   /** Lookup triggers; both can be on at once. */
@@ -164,6 +166,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiBtwSystemPrompt: '',
   practiceMode: 'watch',
   autoScroll: true,
+  pageSubtitle: true,
   lookupEnabled: true,
   lookupSelection: true,
   lookupDoubleClick: false,
@@ -377,6 +380,8 @@ const settingsSchema = z
     practiceMode: z.enum(PRACTICE_MODES).default('watch'),
     // Optional so indexes written before watch auto-scroll existed keep it on.
     autoScroll: z.boolean().default(true),
+    // Optional so indexes written before v1.11 default the page bar on.
+    pageSubtitle: z.boolean().default(true),
     // Optional so indexes written before v1.4 default lookup on with drag select.
     lookupEnabled: z.boolean().default(true),
     lookupSelection: z.boolean().default(true),

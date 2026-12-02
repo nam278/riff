@@ -1,13 +1,13 @@
 ---
 title: Riff Drill Flow
 status: current
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 document_type: flow
 ---
 
 # Riff Drill Flow
 
-Luồng drill end-to-end của v1.6: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
+Luồng drill end-to-end của v1.6: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.11) hiện câu đang phát dưới player khi panel mở; chỉ đọc, không điều khiển. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
 
 ```mermaid
 sequenceDiagram
@@ -167,6 +167,15 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 - Click thường hoặc nút **Phát** trên row vẫn phát/chọn câu; drag chọn chữ không phát. Khi click đúp bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở.
 - Card đóng khi click ra ngoài, scroll, Escape, đổi video/mode/navigation; auto-scroll tạm dừng khi card mở. Phát âm dùng TTS trên máy, không gọi audio CDN.
 - API lỗi → card có lỗi + Thử lại; dictionary lỗi vẫn giữ nghĩa VI, translation lỗi vẫn giữ definition.
+
+### 1.9. Thanh phụ đề trên trang
+
+Khi panel mở và `Settings.pageSubtitle` bật, side panel mở port `riff-page-subtitle` tới tab YouTube và đẩy câu đang hiển thị sang content script `page-subtitle.content.tsx`. Content script dựng một row trong Shadow DOM ở đầu `#below` — ngay dưới player, trên tiêu đề — với EN và (nếu bản dịch đã sẵn sàng) VI.
+
+- Xem: câu đang phát. Luyện: câu đang chọn. Nghe chép: không có bar vì mode ẩn đáp án. Manual A/B/không transcript: không có câu nên bar ẩn.
+- Bar bám theme YouTube (`--yt-spec-*` + `<html dark>`), không dùng theme/skin extension; fullscreen ẩn vì host nằm ngoài player.
+- Tắt **Phụ đề trên trang** trong **Cài đặt → Học**, đóng panel, hoặc chuyển sang Nghe chép → port disconnect/không mở, bar biến mất. Ad → gửi `null`, bar ẩn nhưng port giữ.
+- Đổi video SPA → content script clear ngay; panel gửi câu mới sau khi transcript load. Không click-to-seek, không lookup, không điều khiển player.
 
 ## 2. Đường lui và trạng thái lỗi
 

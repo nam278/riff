@@ -1,7 +1,7 @@
 ---
 title: Riff Project
 status: current
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 document_type: project-readme
 ---
 
@@ -21,6 +21,7 @@ Repo duy nhất của sản phẩm: extension Chrome MV3 xây bằng WXT, React 
 | --- | --- | --- |
 | Side panel | `app/sidepanel/` + `features/` | UI shell, recording, drill orchestration, storage |
 | Content script — isolated | `entrypoints/content.ts` | Điều khiển `#movie_player video`, phát một lượt riff, báo video state/events |
+| Page subtitle | `entrypoints/page-subtitle.content.tsx` | Thanh phụ đề đọc-only dưới player trong Shadow DOM, nhận câu + VI qua port |
 | Content script — MAIN world | `entrypoints/youtube-main.content.ts` | Đọc player response + `getAudioTrack`, gửi caption track/metadata |
 | Background | `entrypoints/background.ts` | Message router, resolve tab, fallback fetch transcript |
 | Mic permission | `entrypoints/mic-permission/` | Xin quyền micro một lần, disclosure |
@@ -36,15 +37,16 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 | **modes** | Chế độ Xem/Luyện/Nghe chép: capability, chuyển mode sạch, seek/highlight khi Xem, phiên chép theo video | Parse transcript, recorder |
 | **drill** | Repeat-after, recording, A/B/A, rating Đạt/Chưa | Transcript, playback timing |
 | **translation** | Bản dịch EN–VI: source resolution, on-device Translator, YouTube `tlang=vi`, AI consumer, căn cue, danh sách EN+VI + thanh trạng thái, cache per-video cho AI | Loop, drill state |
+| **page subtitle** | Thanh đọc-only dưới player: nhận câu + bản dịch từ panel qua port, bám theme YouTube, ẩn khi đóng panel/Nghe chép/ads | Playback, transcript capture, translation source |
 | **ai** | Adapter OpenAI-compatible dùng chung: provider preset (OpenCode Go), model catalog/usage, API key/model/effort, failure mapping; translation và `/btw` chỉ là consumer | Prompt dịch, transcript parsing, UI bản dịch |
 | **lookup** | Tra từ/cụm từ: selection trigger (panel + mọi trang), Free Dictionary API + MyMemory, TTS, card, cache/error | Loop, drill, storage transcript |
-| **settings** | Dialog Cài đặt: kiểu Comic/Gọn, sáng/tối, tự cuộn, bản dịch, AI provider/key/model/effort/usage, trigger lookup; persist `Settings` | Loop, drill |
+| **settings** | Dialog Cài đặt: kiểu Comic/Gọn, sáng/tối, tự cuộn, phụ đề trên trang, bản dịch, AI provider/key/model/effort/usage, trigger lookup; persist `Settings` | Loop, drill |
 | **library** | `chrome.storage.local`: video, progress, loop mark, riff status | UI, playback |
 
 ## 4. Nguyên tắc
 
 - **`lib/` thuần TypeScript**, không import `chrome.*` trừ `lib/storage.ts` — để test bằng Vitest và port sau này.
-- **Side panel là UI duy nhất**; không overlay trong trang YouTube.
+- **Side panel là UI điều khiển duy nhất**; trên trang YouTube chỉ có thanh phụ đề đọc-only dưới player, không overlay điều khiển.
 - **Content script chỉ phụ thuộc** `#movie_player video` + `getVideoData()`; ad state class là ngoại lệ có tài liệu.
 - **Transcript là best-effort**; luôn có manual A/B. Caption lấy qua MAIN world/runtime pot, fallback ANDROID 20.x.
 - **Bản dịch là tuỳ chọn**: on-device không gửi text ra ngoài; nguồn YouTube chỉ thêm `tlang=vi` vào caption hiện có; nguồn AI là BYOK opt-in, chỉ gửi text của riff, không tự fallback.
@@ -54,7 +56,7 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 
 ## 5. Trạng thái
 
-V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Xem / Luyện** (mặc định Xem, Xem đứng đầu picker) với tự cuộn câu đang phát bật/tắt được, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. V1.4 (issue #28) gom theme/tự cuộn/bản dịch/trigger tra từ vào dialog **Cài đặt** và thêm tra từ/cụm từ bằng bôi đen với API công khai không key. V1.5 thêm kiểu **Comic/Gọn**, tra từ trên mọi trang bằng content script Shadow DOM, nút **Phát** riêng trên từng row và phát âm TTS trên máy. V1.6 (spec #31, tickets #32–#37) thêm **AI adapter dùng chung** trong `lib/ai/`, cấu hình OpenCode Go (provider/key/model/effort/usage) trong **Cài đặt → AI**, nguồn dịch **AI** opt-in cho câu active + các hàng đang thấy, cache bản dịch theo video (TTL 30 ngày, cap 50 video/2.000 entry, nút xoá), và disclosure privacy. `auto` vẫn chỉ chọn on-device/YouTube. V1.7 (issue #39) thêm ô tra từ nhập tay và tra từ lồng nhau trong panel/page. V1.8 (spec #41–#42) thêm `/btw` chat AI nối tiếp theo từng video từ ô tra từ, toggle riêng mặc định tắt, ngữ cảnh Không/Câu này/Cả video chọn một lần, lịch sử tối đa 12 lượt chỉ trong phiên panel, không lưu storage. V1.9 (issue #44) thêm system prompt tuỳ chỉnh cho `/btw` với mặc định + khôi phục mặc định, đóng băng theo cuộc chat, lưu local. V1.10 (spec #46, tickets #47–#52) thêm chế độ **Nghe chép**: queue tuần tự, ẩn đáp án, word-level diff, reveal/retry, toggle từ thừa đầu/cuối và summary; phiên LRU 10 trong bộ nhớ panel, không lưu storage. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
+V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Xem / Luyện** (mặc định Xem, Xem đứng đầu picker) với tự cuộn câu đang phát bật/tắt được, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. V1.4 (issue #28) gom theme/tự cuộn/bản dịch/trigger tra từ vào dialog **Cài đặt** và thêm tra từ/cụm từ bằng bôi đen với API công khai không key. V1.5 thêm kiểu **Comic/Gọn**, tra từ trên mọi trang bằng content script Shadow DOM, nút **Phát** riêng trên từng row và phát âm TTS trên máy. V1.6 (spec #31, tickets #32–#37) thêm **AI adapter dùng chung** trong `lib/ai/`, cấu hình OpenCode Go (provider/key/model/effort/usage) trong **Cài đặt → AI**, nguồn dịch **AI** opt-in cho câu active + các hàng đang thấy, cache bản dịch theo video (TTL 30 ngày, cap 50 video/2.000 entry, nút xoá), và disclosure privacy. `auto` vẫn chỉ chọn on-device/YouTube. V1.7 (issue #39) thêm ô tra từ nhập tay và tra từ lồng nhau trong panel/page. V1.8 (spec #41–#42) thêm `/btw` chat AI nối tiếp theo từng video từ ô tra từ, toggle riêng mặc định tắt, ngữ cảnh Không/Câu này/Cả video chọn một lần, lịch sử tối đa 12 lượt chỉ trong phiên panel, không lưu storage. V1.9 (issue #44) thêm system prompt tuỳ chỉnh cho `/btw` với mặc định + khôi phục mặc định, đóng băng theo cuộc chat, lưu local. V1.10 (spec #46, tickets #47–#52) thêm chế độ **Nghe chép**: queue tuần tự, ẩn đáp án, word-level diff, reveal/retry, toggle từ thừa đầu/cuối và summary; phiên LRU 10 trong bộ nhớ panel, không lưu storage. V1.11 (2026-12-03) thêm **thanh phụ đề trên trang**: row đọc-only dưới player, EN + VI theo bản dịch đang bật, port dài hạn từ panel, toggle trong **Cài đặt → Học** (`Settings.pageSubtitle`, mặc định bật), ẩn ở Nghe chép/ads/không câu và khi đóng panel. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
 
 ## 6. Đọc tiếp
 

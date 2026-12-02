@@ -12,6 +12,8 @@ import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useDictation } from '@/features/dictation/hooks/useDictation';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
+import { usePageSubtitle } from '@/features/page-subtitle/hooks/usePageSubtitle';
+import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
 import { useRiffSession } from '@/features/session/hooks/useRiffSession';
 import { useThemePreference } from '@/features/settings/hooks/useThemePreference';
@@ -41,6 +43,7 @@ export function usePanelState() {
   const mode = modePreference.mode;
   const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
   const autoScrollPreference = useAutoScrollPreference();
+  const pageSubtitlePreference = usePageSubtitlePreference();
   const lookupPreference = useLookupPreference();
   const btwPreference = useBtwPreference();
   const session = useRiffSession(mode);
@@ -221,6 +224,16 @@ export function usePanelState() {
     tabId: view.tabId,
     ai: aiConfig,
   });
+  // The page strip mirrors the panel's current sentence. Nghe chép keeps every
+  // sentence concealed, so the whole mode disconnects the port.
+  usePageSubtitle({
+    enabled: pageSubtitlePreference.enabled && !modeCapabilities.dictation,
+    tabId: view.tabId,
+    videoId: view.videoId,
+    segment: displayActiveSegment,
+    translation: translation.translation,
+    isAd: view.isAd,
+  });
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
   const handleVisibleChange = useCallback((ids: string[]) => {
     setVisibleIds(ids);
@@ -261,6 +274,7 @@ export function usePanelState() {
     mode,
     modeCapabilities,
     autoScrollPreference,
+    pageSubtitlePreference,
     lookupPreference,
     btw: {
       enabled: btwPreference.enabled,

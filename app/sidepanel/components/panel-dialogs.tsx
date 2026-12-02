@@ -28,6 +28,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     lookupPreference,
     manualOpen,
     modeCapabilities,
+    pageSubtitlePreference,
     setManualOpen,
     setSettingsOpen,
     setStyle,
@@ -56,9 +57,11 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onAutoScrollChange={autoScrollPreference.setEnabled}
         onClearAiCache={clearAiCache}
         onOpenChange={setSettingsOpen}
+        onPageSubtitleChange={pageSubtitlePreference.setEnabled}
         onThemeChange={setTheme}
         onThemeStyleChange={setStyle}
         open={settingsOpen}
+        pageSubtitle={pageSubtitlePreference.enabled}
         theme={theme}
         themeStyle={themeStyle}
         translation={{
