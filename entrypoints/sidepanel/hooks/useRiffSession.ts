@@ -40,6 +40,7 @@ import {
   gapMsForRange,
   loopStoppedMessage,
   planTranscriptLoad,
+  pollTabId,
   selectLoopRange,
   shouldLoadAfterAd,
   shouldLoadVideoNow,
@@ -235,7 +236,15 @@ export function useRiffSession(): RiffSession {
 
       polling = true;
       try {
-        const response = await sendRouteMessage({ type: 'GET_VIDEO_STATE' });
+        // While the mic-permission tab is active, keep talking to the YouTube
+        // tab this panel is bound to. Otherwise the active-tab fallback would
+        // resolve the permission page, look like "no video", and reset the
+        // drill (which also closes the permission page).
+        const tabId = pollTabId(useRiffStore.getState());
+        const response = await sendRouteMessage({
+          type: 'GET_VIDEO_STATE',
+          tabId,
+        });
         if (disposed) {
           return;
         }

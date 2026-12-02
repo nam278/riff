@@ -58,6 +58,12 @@ export * from './rules';
 export type RiffData = {
   status: PanelStatus;
   tabId: number | null;
+  /**
+   * True while the mic-permission tab owns the active tab. The poll pins
+   * `tabId` then, so switching to the permission tab cannot look like the
+   * YouTube tab disappeared and reset the drill.
+   */
+  permissionPageOpen: boolean;
   videoId: string | null;
   video: VideoMeta | null;
   segments: Segment[] | null;
@@ -107,6 +113,7 @@ export type RiffActions = {
   setRate: (rate: number) => void;
   setGapMode: (mode: GapMode) => void;
   setLoopPhase: (phase: LoopPhase, repeatIndex?: number, repeats?: number) => void;
+  setPermissionPageOpen: (open: boolean) => void;
   applyLoopEvent: (event: LoopEvent) => void;
   setManualPoint: (which: 'a' | 'b', ms: number | null) => void;
   nudgeManualPoint: (which: 'a' | 'b', deltaMs: number) => void;
@@ -131,6 +138,7 @@ export function createInitialRiffData(): RiffData {
   return {
     status: 'loading',
     tabId: null,
+    permissionPageOpen: false,
     videoId: null,
     video: null,
     segments: null,
@@ -544,6 +552,10 @@ export function createRiffStore() {
         loopRepeatIndex: Math.max(0, Math.round(repeatIndex)),
         loopRepeats: Math.max(0, Math.round(repeats)),
       });
+    },
+
+    setPermissionPageOpen(open) {
+      set({ permissionPageOpen: open });
     },
 
     applyLoopEvent(event) {
