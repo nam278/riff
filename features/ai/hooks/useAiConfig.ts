@@ -12,11 +12,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   createAiSessionId,
-  DEFAULT_AI_MODEL_ID,
   getAiProvider,
   listModels,
-  manualAiModel,
   OPENCODE_GO_PROVIDER,
+  resolveAiEffort,
+  resolveAiModel,
   type AiModel,
   type AiProvider,
 } from '@/lib/ai';
@@ -202,12 +202,11 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
         await catalog;
       }
 
-      const model =
-        modelsRef.current.find(
-          (candidate) => candidate.id === index.settings.aiModel,
-        ) ??
-        manualAiModel(provider, index.settings.aiModel) ??
-        manualAiModel(provider, DEFAULT_AI_MODEL_ID);
+      const model = resolveAiModel(
+        provider,
+        modelsRef.current,
+        index.settings.aiModel,
+      );
       if (model === null) {
         return null;
       }
@@ -215,9 +214,7 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       return {
         provider,
         model,
-        effort: model.efforts.includes(index.settings.aiEffort)
-          ? index.settings.aiEffort
-          : '',
+        effort: resolveAiEffort(model, index.settings.aiEffort),
         apiKey,
       };
     } catch {

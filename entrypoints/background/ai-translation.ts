@@ -14,10 +14,11 @@ import {
 } from '@/features/translation/ai-translation-cache';
 import {
   createAiSessionId,
-  DEFAULT_AI_MODEL_ID,
   getAiProvider,
   listModels,
-  manualAiModel,
+  OPENCODE_GO_PROVIDER,
+  resolveAiEffort,
+  resolveAiModel,
   type AiModel,
   type AiProvider,
 } from '@/lib/ai';
@@ -67,10 +68,8 @@ export async function translatePageSubtitleWithAi(
 ): Promise<string | null> {
   const storage = getRiffStorage();
   const index = await storage.getIndex();
-  const provider = getAiProvider(index.settings.aiProvider);
-  if (provider === null) {
-    return null;
-  }
+  const provider =
+    getAiProvider(index.settings.aiProvider) ?? OPENCODE_GO_PROVIDER;
 
   const apiKey = await storage.getAiKey(provider.id);
   if (apiKey === null) {
@@ -78,17 +77,12 @@ export async function translatePageSubtitleWithAi(
   }
 
   const models = await readCatalog(provider);
-  const model =
-    models.find((candidate) => candidate.id === index.settings.aiModel) ??
-    manualAiModel(provider, index.settings.aiModel) ??
-    manualAiModel(provider, DEFAULT_AI_MODEL_ID);
+  const model = resolveAiModel(provider, models, index.settings.aiModel);
   if (model === null) {
     return null;
   }
 
-  const effort = model.efforts.includes(index.settings.aiEffort)
-    ? index.settings.aiEffort
-    : '';
+  const effort = resolveAiEffort(model, index.settings.aiEffort);
 
   const translation = await translateWithAiCache({
     videoId,

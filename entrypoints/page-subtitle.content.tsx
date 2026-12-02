@@ -20,7 +20,7 @@ import {
 
 import { PageSubtitleBar } from '@/features/page-subtitle/components/PageSubtitleBar';
 import type { Segment } from '@/lib/messages';
-import { playingSegmentId } from '@/lib/modes';
+import { PRACTICE_MODE_CAPABILITIES, playingSegmentId } from '@/lib/modes';
 import {
   PAGE_SUBTITLE_SETTINGS_REQUEST,
   isPageSubtitleAiResponse,
@@ -114,7 +114,7 @@ export default defineContentScript({
     const shouldShow = (): boolean =>
       settings !== null &&
       settings.enabled &&
-      settings.practiceMode !== 'dictation' &&
+      !PRACTICE_MODE_CAPABILITIES[settings.practiceMode].dictation &&
       currentVideoId() !== null;
 
     const render = (): void => {
@@ -144,15 +144,20 @@ export default defineContentScript({
           append: 'first',
           onMount(container, shadow, shadowHost) {
             shadowHost.setAttribute('data-riff-page-subtitle', '');
-            shadowRoot = shadow;
-            root = createRoot(container);
-            render();
-            return root;
+            const mountedRoot = createRoot(container);
+            if (epoch === uiEpoch) {
+              shadowRoot = shadow;
+              root = mountedRoot;
+              render();
+            }
+            return mountedRoot;
           },
           onRemove(mountedRoot) {
             mountedRoot?.unmount();
-            root = null;
-            shadowRoot = null;
+            if (root === mountedRoot) {
+              root = null;
+              shadowRoot = null;
+            }
           },
         });
       }
@@ -554,7 +559,10 @@ export default defineContentScript({
       if (!settingsLoaded || settings === null) {
         return;
       }
-      if (!settings.enabled || settings.practiceMode === 'dictation') {
+      if (
+        !settings.enabled ||
+        PRACTICE_MODE_CAPABILITIES[settings.practiceMode].dictation
+      ) {
         if (active) {
           stop();
         }
@@ -665,7 +673,10 @@ export default defineContentScript({
         activeId = null;
       }
 
-      if (!next.enabled || next.practiceMode === 'dictation') {
+      if (
+        !next.enabled ||
+        PRACTICE_MODE_CAPABILITIES[next.practiceMode].dictation
+      ) {
         stop();
         return;
       }

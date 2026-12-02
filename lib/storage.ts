@@ -216,6 +216,11 @@ export function aiTranslationKey(videoId: string): string {
   return `${AI_TRANSLATION_KEY_PREFIX}${videoId}`;
 }
 
+/** True for any per-video AI translation cache document key. */
+export function isAiTranslationKey(key: string): boolean {
+  return key.startsWith(AI_TRANSLATION_KEY_PREFIX);
+}
+
 /** `Segment.id` is derived from the start time, so a re-fetch keeps it. */
 export function segmentId(startMs: number): string {
   return `seg_${startMs}`;

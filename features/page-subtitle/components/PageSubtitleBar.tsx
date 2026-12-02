@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 
 import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
 import type { PageSubtitleSettings } from '@/lib/page-subtitle';
+import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+
+const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 /**
  * YouTube keeps its light/dark switch as the `dark` attribute on <html>.
@@ -15,9 +18,9 @@ function readYouTubeDark(): boolean {
 }
 
 /**
- * Read-only caption strip under the player. It follows YouTube's light/dark
- * theme (not the extension theme) and reuses the same lookup card/stack as the
- * page-wide overlay for selections inside the strip.
+ * Read-only caption strip under the player. The strip follows YouTube's
+ * light/dark theme; lookup cards keep the extension theme/skin and reuse the
+ * same card/stack as the page-wide overlay for selections inside the strip.
  */
 export function PageSubtitleBar({
   settings,
@@ -31,6 +34,9 @@ export function PageSubtitleBar({
   translation: string | null;
 }) {
   const [youtubeDark, setYoutubeDark] = useState(readYouTubeDark);
+  const [prefersDark, setPrefersDark] = useState(
+    () => window.matchMedia(DARK_QUERY).matches,
+  );
 
   useEffect(() => {
     const root = document.documentElement;
@@ -41,13 +47,28 @@ export function PageSubtitleBar({
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    const media = window.matchMedia(DARK_QUERY);
+    const sync = () => setPrefersDark(media.matches);
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+
+  const extensionTheme: ResolvedTheme = resolveTheme(
+    settings.theme,
+    prefersDark,
+  );
+
   if (text.trim().length === 0) {
     return null;
   }
 
   return (
     <div
-      className={cn('riff-page-subtitle', youtubeDark && 'dark')}
+      className={cn(
+        'riff-page-subtitle',
+        extensionTheme === 'dark' && 'dark',
+      )}
       data-theme={youtubeDark ? 'dark' : 'light'}
       data-theme-style={settings.themeStyle}
     >

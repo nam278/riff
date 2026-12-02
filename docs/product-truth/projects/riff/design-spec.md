@@ -80,7 +80,7 @@ Extension Manifest V3, các context chính và một trang phụ:
 - Tồn tại xuyên navigation của YouTube SPA; panel global còn sống khi chuyển tab (xem §4.2).
 - Có origin riêng (`chrome-extension://`) nên quyền micro gắn với extension origin, không phụ thuộc page.
 
-Thanh **phụ đề trên trang** (§20) là ngoại lệ duy nhất: nó chỉ đọc, nằm trong luồng trang dưới player, không có nút/điều khiển và biến mất khi panel đóng. Mọi thao tác vẫn ở side panel.
+Thanh **phụ đề trên trang** (§20) là ngoại lệ duy nhất: nó chỉ đọc, nằm trong luồng trang dưới player, không có nút/điều khiển và vẫn chạy khi panel đóng. Mọi thao tác vẫn ở side panel.
 
 **Vì sao không cần server:** content script chạy trên `youtube.com` nên fetch `/youtubei/v1/player` và `/api/timedtext` là **same-origin**, tự gửi cookie. Background có `host_permissions` chỉ là fallback cross-origin. Câu cũ “content script không bị CORS” là sai: content script vẫn chịu same-origin policy; nó chỉ thuận lợi vì đang ở đúng origin.
 

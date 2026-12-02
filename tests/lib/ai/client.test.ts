@@ -15,6 +15,8 @@ import {
   parseAiModels,
   pickDefaultEffort,
   pickDefaultModel,
+  resolveAiEffort,
+  resolveAiModel,
   type AiFetch,
   type AiModel,
 } from '@/lib/ai';
@@ -200,6 +202,22 @@ describe('model defaults', () => {
     const fallback = model({ id: 'another', efforts: ['high'] });
     expect(pickDefaultModel([fallback])).toEqual(fallback);
     expect(pickDefaultModel([])).toBeNull();
+  });
+
+  it('resolves configured, manual and default models with a supported effort', () => {
+    const catalog = model({ id: 'catalog', efforts: ['low', 'high'] });
+
+    expect(resolveAiModel(OPENCODE_GO_PROVIDER, [catalog], 'catalog')).toEqual(
+      catalog,
+    );
+    expect(
+      resolveAiModel(OPENCODE_GO_PROVIDER, [catalog], 'typed')?.id,
+    ).toBe('typed');
+    expect(resolveAiModel(OPENCODE_GO_PROVIDER, [catalog], '  ')?.id).toBe(
+      'deepseek-v4.1-flash',
+    );
+    expect(resolveAiEffort(catalog, 'high')).toBe('high');
+    expect(resolveAiEffort(catalog, 'none')).toBe('');
   });
 
   it('builds a manual model with the provider fallback URL', () => {

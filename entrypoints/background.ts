@@ -44,7 +44,8 @@ import {
   type PageSubtitleSettings,
   type PageSubtitleSettingsMessage,
 } from '../lib/page-subtitle';
-import { getRiffStorage } from '../lib/storage';
+import { getRiffStorage, isAiTranslationKey } from '../lib/storage';
+import { invalidateAiTranslationCacheMemory } from '../features/translation/ai-translation-cache';
 import { translatePageSubtitleWithAi } from './background/ai-translation';
 
 let lastLookupSettings: PageLookupSettings | null = null;
@@ -67,7 +68,19 @@ export default defineBackground(() => {
   // skip broadcasts that do not touch those settings (video saves also rewrite
   // the index).
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== 'local' || !changes.index) {
+    if (areaName !== 'local') {
+      return;
+    }
+    // The panel owns the clear/delete actions; drop this worker's session
+    // cache so an in-flight response cannot re-seed a cleared document.
+    const removedAiCache = Object.entries(changes).some(
+      ([key, change]) =>
+        isAiTranslationKey(key) && change.newValue === undefined,
+    );
+    if (removedAiCache) {
+      invalidateAiTranslationCacheMemory();
+    }
+    if (!changes.index) {
       return;
     }
     settingsBroadcastChain = settingsBroadcastChain.then(
@@ -213,16 +226,12 @@ function sendToTab(tabId: number, message: Msg): Promise<unknown> {
 
 async function readLookupSettings(): Promise<PageLookupSettings> {
   const index = await getRiffStorage().getIndex();
-  const settings = pickPageLookupSettings(index.settings);
-  lastLookupSettings = settings;
-  return settings;
+  return pickPageLookupSettings(index.settings);
 }
 
 async function readPageSubtitleSettings(): Promise<PageSubtitleSettings> {
   const index = await getRiffStorage().getIndex();
-  const settings = pickPageSubtitleSettings(index.settings);
-  lastPageSubtitleSettings = settings;
-  return settings;
+  return pickPageSubtitleSettings(index.settings);
 }
 
 async function broadcastPageSubtitleSettings(): Promise<void> {

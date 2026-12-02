@@ -67,7 +67,7 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 - Mobile / Safari.
 - Tải video hoặc tách audio khỏi YouTube.
 - Các drill khác ngoài Nhắc lại (Xem và Nghe chép là chế độ, không phải drill).
-- Overlay điều khiển trên trang YouTube; thanh phụ đề chỉ đọc không nhận click/seek/lookup.
+- Overlay điều khiển trên trang YouTube; thanh phụ đề chỉ đọc, không nhận click/seek hay điều khiển player (tra từ trong thanh là lookup, không phải điều khiển).
 
 ## 6. Đọc tiếp
 
