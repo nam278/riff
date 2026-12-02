@@ -234,7 +234,13 @@ export function flushAiTranslationWrites(): Promise<void> {
 
   const videoId = batch.videoId;
   const entries = Object.fromEntries(batch.entries);
+  const generation = cacheGeneration;
   flushing = flushing.then(async () => {
+    // A clear/delete can land after the batch left `pending` but before this
+    // write runs; never recreate a cache document that was just removed.
+    if (generation !== cacheGeneration) {
+      return;
+    }
     try {
       await getRiffStorage().putAiTranslations(videoId, entries);
     } catch {

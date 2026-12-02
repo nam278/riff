@@ -35,6 +35,7 @@ import {
 import {
   clearPersistentAiTranslationCache,
   ensureAiTranslationCacheLoaded,
+  flushAiTranslationWrites,
   forgetAiTranslationVideo,
   getAiTranslationCacheGeneration,
   invalidateAiTranslationCacheMemory,
@@ -189,6 +190,17 @@ describe('AI translation persistent cache', () => {
       false,
     );
     await vi.advanceTimersByTimeAsync(1000);
+    expect(storage.putAiTranslations).not.toHaveBeenCalled();
+  });
+
+  it('drops a queued flush when the cache is invalidated before it runs', async () => {
+    const generation = getAiTranslationCacheGeneration();
+    recordAiTranslation('video-1', 'key', 'xin chào', generation);
+
+    const flush = flushAiTranslationWrites();
+    invalidateAiTranslationCacheMemory();
+    await flush;
+
     expect(storage.putAiTranslations).not.toHaveBeenCalled();
   });
 
