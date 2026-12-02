@@ -621,8 +621,9 @@ export function useDictation(input: UseDictationInput): DictationController {
       ? (segments[currentIndex] ?? null)
       : null;
   // A keystroke replaces the session (drafts) but keeps `entries` and
-  // `drafts` object identity. Depend on those slices so typing never rebuilds
-  // the concealed queue's id sets and defeats `SegmentList` memoization.
+  // `drafts` object identity. Depend on those slices so typing does not
+  // rebuild the concealed queue's id sets. (`onSelect` still changes with the
+  // session, so SegmentList itself may re-render while typing.)
   const entries = session?.entries;
   const drafts = session?.drafts;
   const currentSegmentId = session?.currentSegmentId ?? null;
