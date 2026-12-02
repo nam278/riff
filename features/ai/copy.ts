@@ -34,7 +34,6 @@ export function aiFailureCopy(
 export function effortLabel(effort: string): string {
   switch (effort) {
     case 'none':
-    case 'off':
       return 'Tắt';
     case 'minimal':
       return 'Tối thiểu';

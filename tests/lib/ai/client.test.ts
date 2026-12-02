@@ -179,6 +179,23 @@ describe('model defaults', () => {
     expect(pickDefaultEffort(model({ efforts: ['high'] }))).toBe('high');
   });
 
+  it('never falls back to the off level when a model has no low', () => {
+    const models = parseAiModels(OPENCODE_GO_PROVIDER, {
+      data: [
+        {
+          id: 'deepseek-v4-pro',
+          type: 'chat',
+          capabilities: { reasoning: { effort: ['high', 'max'] } },
+        },
+      ],
+    });
+
+    expect(models[0]?.efforts).toEqual(['none', 'high', 'max']);
+    expect(pickDefaultEffort(models[0] ?? null)).toBe('high');
+    expect(pickDefaultEffort(model({ efforts: ['none', 'high'] }))).toBe('high');
+    expect(pickDefaultEffort(model({ efforts: ['none'] }))).toBe('none');
+  });
+
   it('falls back to the first chat model', () => {
     const fallback = model({ id: 'another', efforts: ['high'] });
     expect(pickDefaultModel([fallback])).toEqual(fallback);

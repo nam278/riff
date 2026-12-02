@@ -47,7 +47,11 @@ export function pickDefaultModel(
   );
 }
 
-/** Prefer `low` for translation; fall back to the model's first level. */
+/**
+ * Prefer `low` for translation; otherwise keep the first level that still
+ * thinks. `none` is an explicit speed choice, never a silent fallback when a
+ * model (e.g. DeepSeek V4 Pro) has no `low`.
+ */
 export function pickDefaultEffort(model: AiModel | null): string {
   if (model === null || model.efforts.length === 0) {
     return '';
@@ -55,7 +59,7 @@ export function pickDefaultEffort(model: AiModel | null): string {
   if (model.efforts.includes(DEFAULT_AI_EFFORT)) {
     return DEFAULT_AI_EFFORT;
   }
-  return model.efforts[0] ?? '';
+  return model.efforts.find((effort) => effort !== 'none') ?? model.efforts[0] ?? '';
 }
 
 /**
