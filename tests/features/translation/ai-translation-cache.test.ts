@@ -37,6 +37,7 @@ import {
   ensureAiTranslationCacheLoaded,
   forgetAiTranslationVideo,
   getAiTranslationCacheGeneration,
+  invalidateAiTranslationCacheMemory,
   recordAiTranslation,
   translateWithAiCache,
 } from '@/features/translation/ai-translation-cache';
@@ -172,6 +173,21 @@ describe('AI translation persistent cache', () => {
     await forgetAiTranslationVideo('video-1');
 
     expect(readAiTranslationCache('key')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(storage.putAiTranslations).not.toHaveBeenCalled();
+  });
+
+  it('invalidates session and in-flight writes after another context clears', async () => {
+    const generation = getAiTranslationCacheGeneration();
+    recordAiTranslation('video-1', 'key', 'xin chào', generation);
+
+    invalidateAiTranslationCacheMemory();
+
+    expect(getAiTranslationCacheGeneration()).toBe(generation + 1);
+    expect(readAiTranslationCache('key')).toBeUndefined();
+    expect(recordAiTranslation('video-1', 'key', 'mới', generation)).toBe(
+      false,
+    );
     await vi.advanceTimersByTimeAsync(1000);
     expect(storage.putAiTranslations).not.toHaveBeenCalled();
   });
