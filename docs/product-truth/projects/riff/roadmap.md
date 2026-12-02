@@ -105,7 +105,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **Virtual list** (`@tanstack/react-virtual`) nếu transcript > 200–300 dòng.
 - **Offscreen recording** nếu cần sống sót khi đóng panel.
 
-## 8. Sau nền tảng
+## 10. Sau nền tảng
 
 - Drill dictation: nghe riff rồi gõ lại.
 - Drill ngữ điệu: so contour cao độ với bản gốc.
@@ -114,7 +114,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Đồng bộ tiến độ qua tài khoản.
 - Bản web/mobile dùng chung `lib/`.
 
-## 9. Ngoài phạm vi
+## 11. Ngoài phạm vi
 
 - Tải video hoặc tách audio khỏi YouTube.
 - Dịch sang ngôn ngữ đích khác tiếng Việt.

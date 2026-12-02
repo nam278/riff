@@ -284,7 +284,7 @@ export function BtwDialog({
               >
                 {btwFailureCopy(failure, ai.providerLabel)}
               </p>
-              {failure !== 'not-configured' ? (
+              {failure !== null ? (
                 <Button
                   className="self-start"
                   onClick={() => {
@@ -307,12 +307,22 @@ export function BtwDialog({
             </p>
           ) : null}
 
+          {/* Persistently mounted so screen readers announce the async answer. */}
+          <p aria-live="polite" className="sr-only">
+            {loading ? 'Đang hỏi…' : (answer ?? '')}
+          </p>
+
           {answer !== null ? (
-            <div className="flex flex-col gap-1" aria-live="polite">
+            <div className="flex flex-col gap-1">
               <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
                 Trả lời
               </p>
-              <div className="max-h-[40dvh] overflow-y-auto rounded-lg border-2 border-foreground/20 bg-muted/30 p-2.5 text-sm leading-relaxed whitespace-pre-wrap">
+              <div
+                aria-label="Câu trả lời"
+                className="max-h-[40dvh] overflow-y-auto rounded-lg border-2 border-foreground/20 bg-muted/30 p-2.5 text-sm leading-relaxed whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                role="region"
+                tabIndex={0}
+              >
                 {answer}
               </div>
             </div>

@@ -1,5 +1,5 @@
 ---
-title: Riff Design Spec v1.7
+title: Riff Design Spec v1.8
 status: current
 last_updated: 2026-12-02
 document_type: reference
@@ -8,8 +8,8 @@ document_type: reference
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Phiên bản:** 1.7 — tra từ nhập tay + lồng nhau
-**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau
+**Phiên bản:** 1.8 — `/btw` hỏi AI (spec chi tiết: issue #41)
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau; v1.8 theo issue #41 (2026-12-02) thêm `/btw` hỏi AI một lần
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
 > Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. **Luyện** dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc; riff phát **một lượt**, người học tự bấm Phát lại. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bôi đen từ/cụm trong transcript để tra nghĩa (API ngoài, tuỳ chọn). Nói đuổi (shadow đồng thời) để sau.
@@ -428,6 +428,7 @@ type Index = {
     aiProvider: string;                // 'opencode-go'
     aiModel: string;                   // 'deepseek-v4.1-flash'
     aiEffort: string;                  // 'low' hoặc '' nếu model không có effort
+    aiBtwEnabled: boolean;             // false; /btw hỏi AI một lần
     practiceMode: 'practice' | 'watch'; // watch
     autoScroll: boolean;               // true; Xem tự cuộn theo câu đang phát
     lookupEnabled: boolean;            // true
@@ -499,7 +500,7 @@ riff/
 │   ├── style.css
 │   └── hooks/usePracticeModePreference.ts
 ├── features/
-│   ├── ai/{components,hooks}    # AiSettingsSection · useAiSettings, useAiConfig
+│   ├── ai/{btw.ts,components,hooks} # /btw parser+prompt, BtwDialog · useAiSettings, useAiConfig, useBtwPreference
 │   ├── drill/{components,hooks} # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder + hooks/recorder/, useAbaPlayback
 │   ├── lookup/{components,hooks} # LookupCard, LookupStack, PanelLookupInput, PageLookupOverlay · useTextLookup, useLookupPreference
 │   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
@@ -706,7 +707,7 @@ riff/
 
 Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô nhập tay hoặc selection ngoài card, rồi card con khi người học bôi đen/click đúp trong card trước. Tối đa **3 card** (gốc + 2 con); quá 3 thì query mới thay card trên cùng. Stack chỉ sống trong session panel/card, không lưu storage.
 
-- **Panel:** ô nhập cố định ngay dưới header, trên vùng transcript; chỉ hiện khi `lookupEnabled`; placeholder “Tra từ hoặc cụm…”, Enter hoặc nút search để tra. Submit thay toàn bộ stack bằng card gốc neo vào ô nhập và fetch ngay, kể cả khi `lookupAutoOpen` tắt. Khi mở card con, card cha **vẫn nằm dưới** và card con đè lên (lệch 12px/lớp, z-index tăng dần); không có nút back, X đóng card hiện tại và các card con, card cha lộ ra nguyên kết quả.
+- **Panel:** ô nhập cố định ngay dưới header, trên vùng transcript; hiện khi `lookupEnabled` hoặc `aiBtwEnabled`; placeholder “Tra từ hoặc cụm…” / “Tra từ… hoặc /btw để hỏi AI” / “Gõ /btw để hỏi AI…” theo trạng thái; Enter hoặc nút search để tra. Submit thay toàn bộ stack bằng card gốc neo vào ô nhập và fetch ngay, kể cả khi `lookupAutoOpen` tắt; `/btw` mở dialog hỏi AI thay vì tạo card (§18). Khi mở card con, card cha **vẫn nằm dưới** và card con đè lên (lệch 12px/lớp, z-index tăng dần); không có nút back, X đóng card hiện tại và các card con, card cha lộ ra nguyên kết quả.
 - **Page:** không có ô nhập cố định; card con neo vào vùng chọn trong card cha, lệch 12px/lớp, z-index tăng dần, clamp trong viewport; card cha vẫn thấy. Quá 3 card thì thay query card trên cùng thay vì mở thêm.
 - **Sửa query tại card:** input hiển thị query hiện tại; sửa + Enter thay query card đó, đóng toàn bộ card con, giữ card cha, fetch ngay. Query trùng card hiện tại hoặc rỗng bị bỏ qua; giới hạn `MAX_LOOKUP_LENGTH`.
 - **Trigger lồng nhau:** dùng lại `lookupSelection` (bôi đen) và `lookupDoubleClick` (click đúp); không thêm single-click. Card con vẫn theo `lookupAutoOpen`: tắt thì hiện nút preview “Tra …”, bấm mới fetch. Hai trigger đều tắt thì chỉ còn đường sửa query trong card.
@@ -716,3 +717,12 @@ Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô n
 - **Shadow DOM:** card trên trang nằm trong shadow root; `window.getSelection()` trả selection collapsed/range rỗng khi bôi đen trong card. Đọc selection bằng `ShadowRoot.getSelection()` (Chromium) khi pointer down/up cùng một card; nếu thiếu API này thì fallback `window.getSelection()` và selection trong card không mở được. `data-lookup-card-id` + composed path xác định card nguồn, nên click/scroll trong card không đóng stack.
 - **Không đổi:** API, cache session, privacy, quyền, storage, translation/drill; không thêm AI lookup, vocab hay history.
 - **Không làm trong v1.7:** lưu lịch sử tra, ghim card, kéo thả card, tra nhiều nhánh song song.
+
+## 18. `/btw` hỏi AI một lần (v1.8, issue #41)
+
+- **Toggle:** `aiBtwEnabled` trong **Cài đặt → AI**, mặc định tắt; dùng chung provider/key/model/effort với bản dịch AI. Bật mới nhận lệnh `/btw`; tắt thì text đi đường tra từ bình thường.
+- **Entry point:** ô nhập panel hiện khi `lookupEnabled || aiBtwEnabled`. `/btw` hoặc `/btw <câu hỏi>` (không phân biệt hoa thường) mở dialog một lần; `/btw` một mình mở ô câu hỏi rỗng; `/btwfoo` không phải lệnh. Tắt tra từ nhưng bật `/btw` thì submit thường bị bỏ.
+- **Ngữ cảnh:** **Không** (mặc định, chỉ câu hỏi), **Câu này** (title/channel + câu đang học, đóng băng lúc mở dialog), **Cả video** (title/channel + transcript join, cắt còn 12.000 ký tự kèm ghi chú). Chip disable khi thiếu câu/transcript.
+- **Request:** `complete` của adapter với system prompt tiếng Việt + text thuần; câu hỏi tối đa 2.000 ký tự. Chưa có key → `not-configured`, không gọi mạng. Request bị abort khi **Dừng**, đóng dialog, đổi video hoặc đổi mode; response cũ bị bỏ.
+- **Trả lời:** một lần trong dialog, cuộn được, có **Thử lại** cho lỗi; lỗi map qua `aiFailureCopy` (riêng `not-configured` nhắc Cài đặt → AI). Đóng dialog xoá state; mở lại bắt đầu mới.
+- **Không lưu:** không ghi câu hỏi/trả lời vào storage, không cache, không lịch sử, không đụng lookup stack/cache bản dịch/drill. Không streaming, không chat nhiều lượt.
