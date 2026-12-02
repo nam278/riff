@@ -97,10 +97,10 @@ export function SavedVideosDialog() {
       >
         <Database aria-hidden="true" />
       </DialogTrigger>
-      <DialogContent className="max-h-[80dvh]">
-        <DialogHeader>
+      <DialogContent className="max-h-[80dvh] min-w-0 overflow-hidden">
+        <DialogHeader className="min-w-0">
           <DialogTitle className="comic-title text-2xl">Video đã lưu</DialogTitle>
-          <DialogDescription className="text-sm">
+          <DialogDescription className="pr-8 text-sm">
             Xoá video để giải phóng bộ nhớ. Tiến độ đã lưu của video đó cũng bị
             xoá; video đang mở có thể được lưu lại khi bạn tiếp tục luyện. Video
             cũ tự động bị đẩy ra khi bộ nhớ đầy.
@@ -120,11 +120,11 @@ export function SavedVideosDialog() {
             Chưa lưu video nào. Video sẽ được lưu khi panel tải được phụ đề.
           </p>
         ) : (
-          <ScrollArea className="max-h-[45dvh] pr-2">
-            <ul className="space-y-2">
+          <ScrollArea className="max-h-[45dvh] min-w-0 pr-2">
+            <ul className="min-w-0 space-y-2">
               {videos.map((video) => (
                 <li
-                  className="flex items-center gap-2 rounded-lg border-2 border-foreground bg-card px-2.5 py-2"
+                  className="flex min-w-0 items-center gap-2 overflow-hidden rounded-lg border-2 border-foreground bg-card px-2.5 py-2"
                   key={video.videoId}
                 >
                   <div className="min-w-0 flex-1">
