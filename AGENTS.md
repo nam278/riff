@@ -117,9 +117,14 @@ riff/
 │   ├── mic-permission/{index.html,main.tsx,page.css}
 │   └── sidepanel/{index.html,main.tsx}
 ├── app/sidepanel/
-│   ├── App.tsx                    # composition shell
-│   ├── store.ts                   # one shared zustand store
-│   ├── rules.ts                   # pure range/copy/guard helpers
+│   ├── App.tsx                    # wires the controller, renders PanelView
+│   ├── panel-view.tsx             # composition shell
+│   ├── use-panel-controller.ts    # state + drill + cross-feature actions
+│   ├── use-panel-state.ts         # store view, prefs, session, lookup, translation
+│   ├── use-panel-drill.ts         # drill/recorder/A-B-A wiring + transport actions
+│   ├── components/                # panel-{header,content,footer,dialogs}, loading-riffs
+│   ├── store/                     # one shared zustand store, split by slice
+│   ├── rules/                     # pure range/copy/guard helpers, split by concern
 │   ├── guards.ts                  # runtime reply guards
 │   ├── progress.ts                # storage boundary + debounce
 │   ├── messaging.ts               # sendRouteMessage
@@ -127,12 +132,12 @@ riff/
 │   ├── fonts.css, style.css
 │   └── hooks/usePracticeModePreference.ts
 ├── features/
-│   ├── drill/{components,hooks}   # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder, useAbaPlayback
+│   ├── drill/{components,hooks}   # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder + hooks/recorder/, useAbaPlayback
 │   ├── lookup/{components,hooks}  # LookupCard, PageLookupOverlay · useTextLookup, useLookupPreference
-│   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession, useProgressPersistence
+│   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
 │   ├── settings/{components,hooks}# SettingsDialog · useThemePreference
 │   ├── transcript/{components,hooks} # SegmentList · useAutoScrollPreference
-│   └── translation/hooks/         # useRiffTranslation, useSegmentTranslations, useTranslationPreference
+│   └── translation/hooks/         # useRiffTranslation + translation-view, use-translation-request, youtube-translation · useSegmentTranslations, useTranslationPreference
 ├── components/
 │   ├── ui/                        # shadcn copy-ins (Base UI, base-nova)
 │   ├── EmptyState.tsx

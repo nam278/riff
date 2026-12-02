@@ -433,9 +433,14 @@ riff/
 │       ├── index.html
 │       └── main.tsx
 ├── app/sidepanel/
-│   ├── App.tsx
-│   ├── store.ts                 # một zustand store dùng chung
-│   ├── rules.ts                 # thuần: range, drill, copy, guard
+│   ├── App.tsx                  # nối controller, render PanelView
+│   ├── panel-view.tsx           # composition shell
+│   ├── use-panel-controller.ts  # state + drill + hành động liên feature
+│   ├── use-panel-state.ts       # store view, prefs, session, lookup, translation
+│   ├── use-panel-drill.ts       # nối drill/recorder/A-B-A + hành động transport
+│   ├── components/              # panel-{header,content,footer,dialogs}, loading-riffs
+│   ├── store/                   # một zustand store dùng chung, tách theo slice
+│   ├── rules/                   # thuần: range, drill, copy, guard — tách theo nhóm
 │   ├── guards.ts                # runtime reply guards
 │   ├── progress.ts              # đọc/ghi progress debounce
 │   ├── messaging.ts             # sendRouteMessage
@@ -444,12 +449,12 @@ riff/
 │   ├── style.css
 │   └── hooks/usePracticeModePreference.ts
 ├── features/
-│   ├── drill/{components,hooks} # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder, useAbaPlayback
+│   ├── drill/{components,hooks} # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder + hooks/recorder/, useAbaPlayback
 │   ├── lookup/{components,hooks} # LookupCard, PageLookupOverlay · useTextLookup, useLookupPreference
-│   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession, useProgressPersistence
+│   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
 │   ├── settings/{components,hooks} # SettingsDialog · useThemePreference
 │   ├── transcript/{components,hooks} # SegmentList · useAutoScrollPreference
-│   └── translation/hooks/       # useRiffTranslation, useSegmentTranslations, useTranslationPreference
+│   └── translation/hooks/       # useRiffTranslation + translation-view, use-translation-request, youtube-translation · useSegmentTranslations, useTranslationPreference
 ├── lib/
 │   ├── messages.ts              # contract
 │   ├── background-router.ts     # stateless command router (ports)
