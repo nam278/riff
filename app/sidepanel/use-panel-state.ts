@@ -48,15 +48,6 @@ export function usePanelState() {
   useAiTranslationCachePersistence();
   const { theme, style: themeStyle, setTheme, setStyle } = useThemePreference();
   const translationPreference = useTranslationPreference();
-  const aiConfig = useAiConfig({
-    // Nghe chép has no visible text to translate and no /btw entry, so do not
-    // even load the AI catalog while it is active.
-    enabled:
-      !modeCapabilities.dictation &&
-      ((translationPreference.enabled &&
-        translationPreference.source === 'ai') ||
-        btwPreference.enabled),
-  });
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -111,6 +102,22 @@ export function usePanelState() {
     stopRiff: session.stopRiff,
     setVideoRate: session.setVideoRate,
     isAd: view.isAd,
+  });
+
+  // Nghe chép hides every sentence until it is checked or revealed. Only that
+  // exposed sentence may reach translation or selection lookup; the summary
+  // replaces the answer card, so it disables them too. /btw never runs here.
+  const dictationExposed =
+    modeCapabilities.dictation &&
+    !dictation.complete &&
+    (dictation.entry?.status === 'checked' ||
+      dictation.entry?.status === 'revealed');
+  const aiConfig = useAiConfig({
+    enabled:
+      (!modeCapabilities.dictation || dictationExposed) &&
+      ((translationPreference.enabled &&
+        translationPreference.source === 'ai') ||
+        (!modeCapabilities.dictation && btwPreference.enabled)),
   });
 
   const range = useMemo(
@@ -178,18 +185,20 @@ export function usePanelState() {
   }, [btwChat.setOpen, btwPreference.enabled]);
 
   const lookup = useTextLookup({
-    // Nghe chép hides every sentence until it is checked/revealed, so a
-    // selection lookup could expose text the learner has not earned yet.
-    enabled: lookupPreference.enabled && !modeCapabilities.dictation,
+    // Nghe chép exposes lookup only on the answer area after checking or
+    // revealing; hidden sentences never get a lookup hook.
+    enabled:
+      lookupPreference.enabled &&
+      (!modeCapabilities.dictation || dictationExposed),
     selection: lookupPreference.selection,
     doubleClick: lookupPreference.doubleClick,
     autoOpen: lookupPreference.autoOpen,
     videoId: view.videoId,
   });
-  // Hidden text is never sent to a translator. #50 can hand the revealed
-  // sentence here once checking/reveal exists.
+  // Hidden text is never sent to a translator. In Nghe chép only the exposed
+  // sentence is a translation source.
   const translationSegment = modeCapabilities.dictation
-    ? null
+    ? (dictationExposed ? dictation.currentSegment : null)
     : displayActiveSegment;
   const translationText =
     translationPreference.enabled &&
@@ -204,7 +213,9 @@ export function usePanelState() {
       }
     : null;
   const translation = useRiffTranslation({
-    enabled: translationPreference.enabled && !modeCapabilities.dictation,
+    enabled:
+      translationPreference.enabled &&
+      (!modeCapabilities.dictation || dictationExposed),
     source: translationPreference.source,
     text: translationText,
     range: translationRange,

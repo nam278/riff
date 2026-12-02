@@ -42,6 +42,8 @@ type SegmentListProps = {
   skippedIds?: ReadonlySet<string>;
   /** Concealed mode: sentence ids the learner already checked. */
   checkedIds?: ReadonlySet<string>;
+  /** Concealed mode: sentence ids the learner revealed with Xem đáp án. */
+  revealedIds?: ReadonlySet<string>;
 };
 
 const STATUS_LABEL = {
@@ -69,6 +71,7 @@ export const SegmentList = memo(function SegmentList({
   concealed = false,
   skippedIds,
   checkedIds,
+  revealedIds,
 }: SegmentListProps) {
   const listRef = useRef<HTMLUListElement>(null);
   const clickTimerRef = useRef<number | null>(null);
@@ -297,6 +300,8 @@ export const SegmentList = memo(function SegmentList({
             : (pending?.has(segment.id) ?? false);
           const skipped = concealed && (skippedIds?.has(segment.id) ?? false);
           const checked = concealed && (checkedIds?.has(segment.id) ?? false);
+          const revealed =
+            concealed && (revealedIds?.has(segment.id) ?? false);
 
           return (
             <li data-segment-id={segment.id} key={segment.id}>
@@ -304,7 +309,13 @@ export const SegmentList = memo(function SegmentList({
                 aria-current={active ? 'true' : undefined}
                 aria-label={
                   concealed
-                    ? dictationRowLabel(index, segment, skipped, checked)
+                    ? dictationRowLabel(
+                        index,
+                        segment,
+                        skipped,
+                        checked,
+                        revealed,
+                      )
                     : `Riff ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(
                         segment.endMs / 1000,
                       )}: ${segment.text}${translation ? ` — ${translation}` : ''}`
@@ -360,13 +371,19 @@ export const SegmentList = memo(function SegmentList({
                               Đã kiểm tra
                             </span>
                           )
-                        : skipped
+                        : revealed
                           ? (
                               <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
-                                Bỏ qua
+                                Đã xem
                               </span>
                             )
-                          : null
+                          : skipped
+                            ? (
+                                <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
+                                  Bỏ qua
+                                </span>
+                              )
+                            : null
                       : status !== null && status !== 'new'
                         ? (
                             <span

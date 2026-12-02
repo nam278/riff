@@ -10,13 +10,17 @@ import {
   dictationCurrentIndex,
   dictationDraft,
   dictationEntry,
+  dictationRevealedIds,
   dictationRowLabel,
   dictationSkippedIds,
+  dictationSummary,
   dictationWordCount,
+  isDictationComplete,
   isDictationRate,
   moveDictation,
   normalizeDictationText,
   retryDictationSegment,
+  revealDictationSegment,
   selectDictationSegment,
   setDictationDraft,
   setDictationRate,
@@ -497,5 +501,215 @@ describe('dictation drafts and checks in a session', () => {
     expect(label).toContain('đã kiểm tra');
     expect(label).not.toContain(SEGMENTS[0]!.text);
     expect(label).not.toContain('Hello');
+  });
+});
+
+describe('dictation reveal', () => {
+  it('reveals with a diff when the draft has words', () => {
+    const start = setDictationDraft(
+      createDictationSession(SEGMENTS, 'seg_0'),
+      'seg_0',
+      'Hello theme',
+    );
+    const revealed = revealDictationSegment(
+      start,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'Hello theme',
+    );
+    const entry = dictationEntry(revealed, 'seg_0');
+
+    expect(entry?.status).toBe('revealed');
+    if (entry?.status !== 'revealed') {
+      throw new Error('expected a revealed entry');
+    }
+    expect(entry.typed).toBe('Hello theme');
+    expect(entry.result?.correct).toBe(1);
+    expect(entry.result?.near).toBe(1);
+    expect(dictationRevealedIds(revealed)).toEqual(new Set(['seg_0']));
+    expect(dictationCheckedIds(revealed)).toEqual(new Set());
+    expect(dictationDraft(revealed, 'seg_0')).toBe('Hello theme');
+  });
+
+  it('reveals an empty draft without inventing a result', () => {
+    const revealed = revealDictationSegment(
+      createDictationSession(SEGMENTS, 'seg_0'),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      '',
+    );
+
+    expect(dictationEntry(revealed, 'seg_0')).toEqual({
+      status: 'revealed',
+      typed: '',
+      result: null,
+    });
+    expect(dictationRevealedIds(revealed)).toEqual(new Set(['seg_0']));
+  });
+
+  it('never overwrites a checked or revealed entry', () => {
+    const checked = checkDictationSegment(
+      createDictationSession(SEGMENTS, 'seg_0'),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'Hello there',
+    );
+    expect(
+      revealDictationSegment(checked, 'seg_0', SEGMENTS[0]!.text, 'other'),
+    ).toBe(checked);
+
+    const revealed = revealDictationSegment(
+      createDictationSession(SEGMENTS, 'seg_0'),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      '',
+    );
+    expect(
+      checkDictationSegment(revealed, 'seg_0', SEGMENTS[0]!.text, 'Hello there'),
+    ).toBe(revealed);
+    expect(
+      revealDictationSegment(revealed, 'seg_0', SEGMENTS[0]!.text, 'now'),
+    ).toBe(revealed);
+  });
+
+  it('keeps revealed entries out of skipped ids and skipped status', () => {
+    const revealed = revealDictationSegment(
+      createDictationSession(SEGMENTS, 'seg_0'),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      '',
+    );
+    const skipped = skipDictationSegment(revealed, SEGMENTS);
+
+    expect(skipped.currentSegmentId).toBe('seg_1');
+    expect(dictationEntry(skipped, 'seg_0')?.status).toBe('revealed');
+    expect(dictationSkippedIds(skipped)).toEqual(new Set());
+  });
+
+  it('retries a revealed sentence by clearing its entry and draft', () => {
+    let session = createDictationSession(SEGMENTS, 'seg_0');
+    session = setDictationDraft(session, 'seg_0', 'hello there');
+    session = revealDictationSegment(
+      session,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'hello there',
+    );
+    session = setDictationDraft(session, 'seg_1', 'draft one');
+
+    const retried = retryDictationSegment(session, 'seg_0');
+    expect(dictationEntry(retried, 'seg_0')).toBeNull();
+    expect(dictationDraft(retried, 'seg_0')).toBe('');
+    expect(dictationDraft(retried, 'seg_1')).toBe('draft one');
+    expect(dictationRevealedIds(retried)).toEqual(new Set());
+  });
+
+  it('labels a revealed concealed row without leaking its text', () => {
+    const label = dictationRowLabel(1, SEGMENTS[1]!, false, false, true);
+
+    expect(label).toContain('đã xem đáp án');
+    expect(label).toContain('Câu 2');
+    expect(label).not.toContain(SEGMENTS[1]!.text);
+    expect(label).not.toContain('Kenobi');
+  });
+});
+
+describe('dictation summary', () => {
+  const FOUR = [
+    ...SEGMENTS,
+    { id: 'seg_3', startMs: 3_200, endMs: 4_000, text: 'This is the way.' },
+  ];
+
+  it('counts checked, revealed and skipped sentences separately', () => {
+    let session = createDictationSession(FOUR, 'seg_0');
+    session = setDictationDraft(session, 'seg_0', 'Hello there');
+    session = checkDictationSegment(
+      session,
+      'seg_0',
+      FOUR[0]!.text,
+      'Hello there',
+    );
+    // The revealed result must never enter accuracy, even when it is exact.
+    session = revealDictationSegment(
+      session,
+      'seg_1',
+      FOUR[1]!.text,
+      'General Kenobi!',
+    );
+    session = selectDictationSegment(session, 'seg_2', FOUR);
+    session = skipDictationSegment(session, FOUR);
+
+    expect(dictationSummary(session, FOUR)).toEqual({
+      attempted: 2,
+      total: 4,
+      correct: 2,
+      words: 2,
+      near: 0,
+      revealed: 1,
+      skipped: 1,
+    });
+    expect(isDictationComplete(session, FOUR)).toBe(false);
+
+    const done = checkDictationSegment(
+      session,
+      'seg_3',
+      FOUR[3]!.text,
+      'this is the way',
+    );
+    expect(isDictationComplete(done, FOUR)).toBe(true);
+  });
+
+  it('aggregates near-misses from checked entries only', () => {
+    const list = [
+      { id: 'a', startMs: 0, endMs: 1_000, text: 'hello world' },
+      { id: 'b', startMs: 1_000, endMs: 2_000, text: 'hello world' },
+    ];
+    let session = createDictationSession(list, 'a');
+    session = checkDictationSegment(session, 'a', list[0]!.text, 'hello word');
+    session = revealDictationSegment(session, 'b', list[1]!.text, 'hello world');
+
+    expect(dictationSummary(session, list)).toEqual({
+      attempted: 2,
+      total: 2,
+      correct: 1,
+      words: 2,
+      near: 1,
+      revealed: 1,
+      skipped: 0,
+    });
+    expect(isDictationComplete(session, list)).toBe(true);
+  });
+
+  it('ignores stale entries and treats an empty list as incomplete', () => {
+    const session: DictationSession = {
+      ...createDictationSession(SEGMENTS, 'seg_0'),
+      entries: {
+        gone: {
+          status: 'checked',
+          typed: 'hello',
+          result: checkDictation('hello', 'hello')!,
+        },
+      },
+    };
+
+    expect(dictationSummary(session, SEGMENTS)).toEqual({
+      attempted: 0,
+      total: 3,
+      correct: 0,
+      words: 0,
+      near: 0,
+      revealed: 0,
+      skipped: 0,
+    });
+    expect(isDictationComplete(session, [])).toBe(false);
+    expect(dictationSummary(session, [])).toEqual({
+      attempted: 0,
+      total: 0,
+      correct: 0,
+      words: 0,
+      near: 0,
+      revealed: 0,
+      skipped: 0,
+    });
   });
 });

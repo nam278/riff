@@ -293,12 +293,39 @@ export type DictationCheckedEntry = {
   result: DictationResult;
 };
 
+/** Xem đáp án: the answer was shown; never counted in accuracy. */
+export type DictationRevealedEntry = {
+  status: 'revealed';
+  /** Raw draft at reveal time (may be empty). */
+  typed: string;
+  /** Diff against the draft, or null when the draft had no words. */
+  result: DictationResult | null;
+};
+
 /** Sentences the learner has moved past with Bỏ qua. Never counted as done. */
 export type DictationSkippedEntry = {
   status: 'skipped';
 };
 
-export type DictationEntry = DictationCheckedEntry | DictationSkippedEntry;
+export type DictationEntry =
+  | DictationCheckedEntry
+  | DictationRevealedEntry
+  | DictationSkippedEntry;
+
+export type DictationSummary = {
+  /** Checked + revealed sentences. */
+  attempted: number;
+  total: number;
+  /** Exact words aggregated over checked entries only. */
+  correct: number;
+  /** Original words aggregated over checked entries only. */
+  words: number;
+  /** Near-misses aggregated over checked entries only. */
+  near: number;
+  /** Sentences the learner revealed with Xem đáp án. */
+  revealed: number;
+  skipped: number;
+};
 
 export type DictationSession = {
   currentSegmentId: string | null;
@@ -386,6 +413,18 @@ export function dictationCheckedIds(
   return checked;
 }
 
+export function dictationRevealedIds(
+  session: Pick<DictationSession, 'entries'>,
+): ReadonlySet<string> {
+  const revealed = new Set<string>();
+  for (const [segmentId, entry] of Object.entries(session.entries)) {
+    if (entry.status === 'revealed') {
+      revealed.add(segmentId);
+    }
+  }
+  return revealed;
+}
+
 /** Update one sentence's draft without touching other sentences' text. */
 export function setDictationDraft(
   session: DictationSession,
@@ -420,6 +459,10 @@ export function checkDictationSegment(
   originalText: string,
   typed: string,
 ): DictationSession {
+  // A revealed answer is locked until Thử lại; checking must not replace it.
+  if (session.entries[segmentId]?.status === 'revealed') {
+    return session;
+  }
   const result = checkDictation(originalText, typed);
   if (result === null) {
     return session;
@@ -429,6 +472,36 @@ export function checkDictationSegment(
     entries: {
       ...session.entries,
       [segmentId]: { status: 'checked', typed, result },
+    },
+    drafts: { ...session.drafts, [segmentId]: typed },
+  };
+}
+
+/**
+ * Xem đáp án: mark the sentence revealed without counting it. The diff is
+ * computed only from what the learner had typed, so an empty draft shows the
+ * plain original answer instead of a fake all-missing result. A checked entry
+ * is never replaced.
+ */
+export function revealDictationSegment(
+  session: DictationSession,
+  segmentId: string,
+  originalText: string,
+  typed: string,
+): DictationSession {
+  const status = session.entries[segmentId]?.status;
+  if (status === 'checked' || status === 'revealed') {
+    return session;
+  }
+  return {
+    ...session,
+    entries: {
+      ...session.entries,
+      [segmentId]: {
+        status: 'revealed',
+        typed,
+        result: checkDictation(originalText, typed),
+      },
     },
     drafts: { ...session.drafts, [segmentId]: typed },
   };
@@ -507,8 +580,9 @@ export function skipDictationSegment(
   }
 
   const target = segments[index + 1] ?? current;
+  const status = session.entries[current.id]?.status;
   const entries =
-    session.entries[current.id]?.status === 'checked'
+    status === 'checked' || status === 'revealed'
       ? session.entries
       : {
           ...session.entries,
@@ -542,16 +616,75 @@ export function dictationRowLabel(
   segment: Pick<Segment, 'startMs' | 'endMs'>,
   skipped = false,
   checked = false,
+  revealed = false,
 ): string {
   const range = `${formatTime(segment.startMs / 1000)} đến ${formatTime(
     segment.endMs / 1000,
   )}`;
   const status = checked
     ? ', đã kiểm tra'
-    : skipped
-      ? ', đã bỏ qua'
-      : '';
+    : revealed
+      ? ', đã xem đáp án'
+      : skipped
+        ? ', đã bỏ qua'
+        : '';
   return `Câu ${index + 1}, ${range}${status}`;
+}
+
+/**
+ * End-of-queue counts. Only checked entries contribute accuracy; revealed
+ * entries are attempted but excluded, and skipped entries are only counted as
+ * skipped. Entries for stale transcripts (ids no longer in `segments`) are
+ * ignored.
+ */
+export function dictationSummary(
+  session: Pick<DictationSession, 'entries'>,
+  segments: readonly Pick<Segment, 'id'>[],
+): DictationSummary {
+  let checked = 0;
+  let revealed = 0;
+  let skipped = 0;
+  let correct = 0;
+  let words = 0;
+  let near = 0;
+
+  for (const segment of segments) {
+    const entry = session.entries[segment.id];
+    if (entry === undefined) {
+      continue;
+    }
+    if (entry.status === 'checked') {
+      checked += 1;
+      correct += entry.result.correct;
+      words += entry.result.total;
+      near += entry.result.near;
+    } else if (entry.status === 'revealed') {
+      revealed += 1;
+    } else {
+      skipped += 1;
+    }
+  }
+
+  return {
+    attempted: checked + revealed,
+    total: segments.length,
+    correct,
+    words,
+    near,
+    revealed,
+    skipped,
+  };
+}
+
+/** True when every current sentence has a checked, revealed or skipped entry. */
+export function isDictationComplete(
+  session: Pick<DictationSession, 'entries'>,
+  segments: readonly Pick<Segment, 'id'>[],
+): boolean {
+  return (
+    segments.length > 0 &&
+    segments.every((segment) => session.entries[segment.id] !== undefined)
+  );
 }
 
 /**

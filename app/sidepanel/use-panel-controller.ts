@@ -43,9 +43,11 @@ export function usePanelController() {
     const leavingDictation =
       modeCapabilities.dictation && !nextCapabilities.dictation;
     if (leavingDictation) {
-      // Invalidate queued/in-flight one-pass playback before the STOP below,
-      // so a late dictation PLAY cannot restart after the mode change.
+      // Invalidate queued/in-flight one-pass playback, then stop whatever the
+      // dictation pass already sent to the player. The hook cannot do the
+      // STOP itself once the mode is gone.
       dictation.cancel();
+      void session.stopRiff();
     }
     // A mode switch is a context change: drop any armed/recording take, stop
     // A/B/A audio and reset the drill, but never seek the video.
@@ -64,13 +66,17 @@ export function usePanelController() {
         void session.stopRiff();
       }
     } else if (nextCapabilities.continuousPlayback) {
-      void session.stopLoopIfNeeded();
+      if (!leavingDictation) {
+        // Luyện → Xem: stop its loop if one is running.
+        void session.stopLoopIfNeeded();
+      }
       // Xem should feel like YouTube, not inherit the riff practice speed.
       session.setVideoRate(1);
     } else {
-      // Luyện owns the video while the learner works.
-      void session.stopRiff();
-      if (leavingDictation) {
+      if (!leavingDictation) {
+        // Luyện owns the video while the learner works.
+        void session.stopRiff();
+      } else {
         // Restore the saved Luyện rate that Nghe chép never touched.
         session.setVideoRate(view.rate);
       }
@@ -134,8 +140,15 @@ export function usePanelController() {
     (view.videoId ? `https://i.ytimg.com/vi/${view.videoId}/mqdefault.jpg` : null);
 
   const failureCopy = view.failure ? transcriptFailureCopy(view.failure) : null;
+  // The stale-bar copy is useful only once the sentence is visible; the
+  // summary has no sentence to translate.
+  const dictationExposed =
+    modeCapabilities.dictation &&
+    !dictation.complete &&
+    (dictation.entry?.status === 'checked' ||
+      dictation.entry?.status === 'revealed');
   const showTranslationStatus =
-    !modeCapabilities.dictation &&
+    (!modeCapabilities.dictation || dictationExposed) &&
     translationPreference.enabled &&
     (translation.action !== null ||
       translation.hint !== null ||

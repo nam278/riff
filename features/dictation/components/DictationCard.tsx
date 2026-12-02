@@ -2,11 +2,12 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Eye,
   Headphones,
   RotateCcw,
   SkipForward,
 } from 'lucide-react';
-import { useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -36,10 +37,17 @@ type DictationCardProps = {
   draft: string;
   entry: DictationEntry | null;
   wordCount: number;
+  /** The original sentence; only rendered once the answer is checked/revealed. */
+  sentence: string;
+  /** Vietnamese translation of the exposed sentence, when available. */
+  translation: string | null;
+  /** True while the exposed sentence's translation is in flight. */
+  translating: boolean;
   onPlay: () => void;
   onRateChange: (rate: DictationRate) => void;
   onDraftChange: (draft: string) => void;
   onCheck: () => void;
+  onReveal: () => void;
   onRetry: () => void;
   onPrevious: () => void;
   onNext: () => void;
@@ -55,10 +63,11 @@ const WORD_CLASS: Record<DictationWordKind, string> = {
 };
 
 /**
- * Nghe chép card (v1.10, issues #48/#49). The sentence and translation stay
- * hidden until the learner checks; checking shows the original sentence with
- * an inline per-word diff, accuracy, near-misses and extras. No reveal,
- * translation or lookup hooks yet (that is #50).
+ * Nghe chép card (v1.10, issues #48–#50). The sentence and translation stay
+ * hidden until the learner checks or reveals the answer. Checking shows the
+ * original sentence with an inline per-word diff and accuracy; Xem đáp án shows
+ * the same diff without counting it and locks checking until Thử lại. Only the
+ * answer area carries lookup hooks once it is exposed.
  */
 export function DictationCard({
   currentIndex,
@@ -73,10 +82,14 @@ export function DictationCard({
   draft,
   entry,
   wordCount,
+  sentence,
+  translation,
+  translating,
   onPlay,
   onRateChange,
   onDraftChange,
   onCheck,
+  onReveal,
   onRetry,
   onPrevious,
   onNext,
@@ -84,8 +97,21 @@ export function DictationCard({
 }: DictationCardProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const checkedEntry = entry?.status === 'checked' ? entry : null;
-  const result = checkedEntry?.result ?? null;
-  const canCheck = !disabled && dictationWordCount(draft) > 0;
+  const revealedEntry = entry?.status === 'revealed' ? entry : null;
+  const answered = checkedEntry !== null || revealedEntry !== null;
+  const result = checkedEntry?.result ?? revealedEntry?.result ?? null;
+  const canCheck = !disabled && !answered && dictationWordCount(draft) > 0;
+
+  // Entering another sentence (row click, Câu sau, Bỏ qua or restart) returns
+  // the learner to the input without a click; Thử lại and the action buttons
+  // focus explicitly. `disabled` is only read here so an ad ending cannot
+  // steal focus from a dialog.
+  useEffect(() => {
+    if (disabled) {
+      return;
+    }
+    textareaRef.current?.focus({ preventScroll: true });
+  }, [currentIndex]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter') {
@@ -96,13 +122,18 @@ export function DictationCard({
     if (event.nativeEvent.isComposing || event.keyCode === 229) {
       return;
     }
-    // Ctrl/Cmd+Enter replays without leaving the input.
+    // Ctrl/Cmd+Enter replays without leaving the input, answered or not.
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
       onPlay();
       return;
     }
-    if (checkedEntry !== null) {
+    if (answered) {
+      // Enter after a check/reveal moves on when there is a next sentence.
+      if (canNext) {
+        event.preventDefault();
+        onNext();
+      }
       return;
     }
     // Enter checks; empty input stays a no-op and never marks the sentence.
@@ -112,10 +143,25 @@ export function DictationCard({
     }
   };
 
+  const focusInput = () => {
+    textareaRef.current?.focus({ preventScroll: true });
+  };
+
+  const handleCheck = () => {
+    onCheck();
+    // Keep Enter (advance) and Ctrl/Cmd+Enter (replay) working after a click.
+    focusInput();
+  };
+
+  const handleReveal = () => {
+    onReveal();
+    focusInput();
+  };
+
   const handleRetry = () => {
     onRetry();
     // The textarea becomes editable again; keep the learner typing immediately.
-    textareaRef.current?.focus();
+    focusInput();
   };
 
   return (
@@ -142,18 +188,22 @@ export function DictationCard({
           </span>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase">
-          {checkedEntry ? (
+          {checkedEntry !== null ? (
             <span className="rounded-sm border border-foreground bg-accent px-1 tracking-normal">
               Đã kiểm tra
+            </span>
+          ) : revealedEntry !== null ? (
+            <span className="rounded-sm border border-foreground bg-secondary px-1 tracking-normal">
+              Đã xem đáp án
             </span>
           ) : skipped ? (
             <span className="rounded-sm border border-foreground bg-secondary px-1 tracking-normal">
               Đã bỏ qua
             </span>
           ) : null}
-          {checkedEntry === null ? (
+          {answered ? null : (
             <span className="text-muted-foreground">Tự phát một lượt</span>
-          ) : null}
+          )}
         </div>
       </CardHeader>
 
@@ -199,66 +249,66 @@ export function DictationCard({
           onChange={(event) => onDraftChange(event.target.value)}
           onKeyDown={handleKeyDown}
           placeholder="Gõ lại cả câu bạn nghe được…"
-          readOnly={checkedEntry !== null}
+          readOnly={answered}
           ref={textareaRef}
           value={draft}
         />
 
-        {result === null ? (
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-              {wordCount > 0
-                ? `${wordCount} từ cần chép · Enter để kiểm tra`
-                : 'Câu này chưa có từ để chép.'}
-            </p>
-            <Button
-              disabled={!canCheck}
-              onClick={onCheck}
-              size="sm"
-              type="button"
-            >
-              <Check aria-hidden="true" />
-              Kiểm tra
-            </Button>
-          </div>
-        ) : (
+        {answered ? (
           <div className="flex flex-col gap-2">
-            <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
+            {checkedEntry !== null ? (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-sm font-black">
-                  Đúng {result.correct}/{result.total} từ
+                  Đúng {checkedEntry.result.correct}/
+                  {checkedEntry.result.total} từ
                 </span>
-                {result.near > 0 ? (
+                {checkedEntry.result.near > 0 ? (
                   <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] font-extrabold">
-                    {result.near} gần đúng
+                    {checkedEntry.result.near} gần đúng
                   </span>
                 ) : null}
-                {result.missing > 0 ? (
+                {checkedEntry.result.missing > 0 ? (
                   <span className="text-[11px] font-bold text-destructive">
-                    {result.missing} thiếu
+                    {checkedEntry.result.missing} thiếu
                   </span>
                 ) : null}
-                {result.wrong > 0 ? (
+                {checkedEntry.result.wrong > 0 ? (
                   <span className="text-[11px] font-bold text-destructive">
-                    {result.wrong} sai
+                    {checkedEntry.result.wrong} sai
                   </span>
                 ) : null}
               </div>
+            ) : null}
 
-              <p className="mt-1.5 text-base leading-relaxed font-bold">
-                {result.words.map((word, index) => (
-                  // Separators carry the original spaces/punctuation/hyphens;
-                  // concatenating them reproduces the sentence exactly.
-                  <span key={`${index}-${word.display}`}>
-                    {word.separator}
-                    <span className={cn(WORD_CLASS[word.kind])}>
-                      {word.display}
+            <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
+              {result === null ? (
+                <p
+                  className="text-base leading-relaxed font-bold"
+                  data-lookup-scope=""
+                  data-lookup-text=""
+                >
+                  {sentence}
+                </p>
+              ) : (
+                <p
+                  className="text-base leading-relaxed font-bold"
+                  data-lookup-scope=""
+                  data-lookup-text=""
+                >
+                  {result.words.map((word, index) => (
+                    // Separators carry the original spaces/punctuation/hyphens;
+                    // concatenating them reproduces the sentence exactly.
+                    <span key={`${index}-${word.display}`}>
+                      {word.separator}
+                      <span className={cn(WORD_CLASS[word.kind])}>
+                        {word.display}
+                      </span>
                     </span>
-                  </span>
-                ))}
-              </p>
+                  ))}
+                </p>
+              )}
 
-              {result.extras.length > 0 ? (
+              {result !== null && result.extras.length > 0 ? (
                 <p className="mt-1 text-[12px] leading-snug font-bold text-muted-foreground">
                   Bạn chép:{' '}
                   <span className="text-destructive line-through decoration-2">
@@ -268,9 +318,33 @@ export function DictationCard({
               ) : null}
             </div>
 
+            {revealedEntry !== null ? (
+              <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+                Đã xem đáp án — không tính điểm.
+              </p>
+            ) : null}
+
+            {translation !== null ? (
+              <p
+                className="text-[13px] leading-snug font-bold text-muted-foreground select-none"
+                lang="vi"
+              >
+                {translation}
+              </p>
+            ) : translating ? (
+              <p
+                className="text-[11px] font-bold text-muted-foreground italic select-none"
+                lang="vi"
+              >
+                Đang dịch…
+              </p>
+            ) : null}
+
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                Gần đúng: sai một chữ, không tính là đúng.
+                {checkedEntry !== null
+                  ? 'Gần đúng: sai một chữ, không tính là đúng.'
+                  : 'Thử lại để chép lại câu này từ đầu.'}
               </p>
               <Button
                 disabled={disabled}
@@ -281,6 +355,35 @@ export function DictationCard({
               >
                 <RotateCcw aria-hidden="true" />
                 Thử lại
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              {wordCount > 0
+                ? `${wordCount} từ cần chép · Enter để kiểm tra`
+                : 'Câu này chưa có từ để chép.'}
+            </p>
+            <div className="flex items-center gap-1.5">
+              <Button
+                disabled={disabled}
+                onClick={handleReveal}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <Eye aria-hidden="true" />
+                Xem đáp án
+              </Button>
+              <Button
+                disabled={!canCheck}
+                onClick={handleCheck}
+                size="sm"
+                type="button"
+              >
+                <Check aria-hidden="true" />
+                Kiểm tra
               </Button>
             </div>
           </div>
@@ -322,12 +425,12 @@ export function DictationCard({
           </Button>
         </div>
 
-        {checkedEntry === null ? (
+        {answered ? null : (
           <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            Toàn bộ chữ và bản dịch đang được ẩn cho tới khi bạn kiểm tra đáp
-            án. Ctrl/Cmd+Enter để nghe lại.
+            Toàn bộ chữ và bản dịch đang được ẩn cho tới khi bạn kiểm tra hoặc
+            xem đáp án. Ctrl/Cmd+Enter để nghe lại.
           </p>
-        ) : null}
+        )}
       </CardContent>
     </Card>
   );

@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { DictationCard } from '@/features/dictation/components/DictationCard';
 import { DictationEmptyState } from '@/features/dictation/components/DictationEmptyState';
+import { DictationSummary } from '@/features/dictation/components/DictationSummary';
 import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput';
 import { SegmentList } from '@/features/transcript/components/SegmentList';
 
@@ -37,6 +38,7 @@ export function PanelContent({
     modeCapabilities,
     segmentTranslations,
     session,
+    translation,
     view,
     watchSegmentId,
   } = panel;
@@ -116,7 +118,23 @@ export function PanelContent({
     }
 
     if (modeCapabilities.dictation) {
+      if (dictation.complete) {
+        return (
+          <>
+            {failureAlert}
+            <DictationSummary
+              disabled={controlsDisabled}
+              onRestart={dictation.restart}
+              summary={dictation.summary}
+            />
+          </>
+        );
+      }
+
       const currentSegment = dictation.currentSegment;
+      const translating =
+        translation.status === 'checking' ||
+        translation.status === 'downloading';
       return (
         <>
           {failureAlert}
@@ -136,11 +154,15 @@ export function PanelContent({
               onPrevious={dictation.previous}
               onRateChange={dictation.setRate}
               onRetry={dictation.retry}
+              onReveal={dictation.reveal}
               onSkip={dictation.skip}
               rate={dictation.rate}
+              sentence={currentSegment.text}
               skipped={dictation.skipped}
               startMs={currentSegment.startMs}
               total={dictation.total}
+              translating={translating}
+              translation={translation.translation}
               wordCount={dictation.wordCount}
             />
           ) : (
@@ -155,6 +177,7 @@ export function PanelContent({
               onSelect={handleSegmentSelect}
               playingId={dictation.session?.currentSegmentId ?? null}
               progress={view.progress}
+              revealedIds={dictation.revealedIds}
               segments={view.segments}
               skippedIds={dictation.skippedIds}
             />
