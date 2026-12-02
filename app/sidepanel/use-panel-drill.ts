@@ -17,6 +17,7 @@ import type { PanelState } from './use-panel-state';
 export function usePanelDrill(state: PanelState) {
   const {
     controlsDisabled,
+    modeCapabilities,
     nextRiffId,
     range,
     riffDurationMs,
@@ -24,7 +25,12 @@ export function usePanelDrill(state: PanelState) {
     view,
   } = state;
 
-  const drill = useDrill(view.loopPhase, view.loopDoneCount);
+  // Nghe chép never records: hide its one-pass LOOP_PHASE completions from the
+  // drill machine so they cannot arm a recording phase.
+  const drill = useDrill(
+    modeCapabilities.dictation ? 'idle' : view.loopPhase,
+    view.loopDoneCount,
+  );
   const recorder = useRecorder({
     riffDurationMs,
     disabled: controlsDisabled || range === null,

@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { DictationCard } from '@/features/dictation/components/DictationCard';
 import { DictationEmptyState } from '@/features/dictation/components/DictationEmptyState';
-import { DictationPlaceholderCard } from '@/features/dictation/components/DictationPlaceholderCard';
 import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput';
 import { SegmentList } from '@/features/transcript/components/SegmentList';
 
@@ -28,6 +28,8 @@ export function PanelContent({
   const {
     autoScrollPreference,
     btw,
+    controlsDisabled,
+    dictation,
     handleSegmentSelect,
     handleVisibleChange,
     lookup,
@@ -38,6 +40,11 @@ export function PanelContent({
     view,
     watchSegmentId,
   } = panel;
+
+  // Nghe chép hides the persistent lookup/`/btw` input for the whole mode.
+  const showLookupInput =
+    !modeCapabilities.dictation &&
+    (lookupPreference.enabled || btw.enabled);
 
   const content = (() => {
     if (view.status === 'no-youtube-tab') {
@@ -109,10 +116,42 @@ export function PanelContent({
     }
 
     if (modeCapabilities.dictation) {
+      const currentSegment = dictation.currentSegment;
       return (
         <>
           {failureAlert}
-          <DictationPlaceholderCard />
+          {currentSegment ? (
+            <DictationCard
+              canNext={dictation.canNext}
+              canPrevious={dictation.canPrevious}
+              currentIndex={dictation.currentIndex}
+              disabled={controlsDisabled}
+              endMs={currentSegment.endMs}
+              onNext={dictation.next}
+              onPlay={dictation.play}
+              onPrevious={dictation.previous}
+              onRateChange={dictation.setRate}
+              onSkip={dictation.skip}
+              rate={dictation.rate}
+              skipped={dictation.skipped}
+              startMs={currentSegment.startMs}
+              total={dictation.total}
+            />
+          ) : (
+            <LoadingRiffs />
+          )}
+          {view.segments && view.segments.length > 0 ? (
+            <SegmentList
+              activeId={dictation.session?.currentSegmentId ?? null}
+              autoScroll
+              concealed
+              onSelect={handleSegmentSelect}
+              playingId={dictation.session?.currentSegmentId ?? null}
+              progress={view.progress}
+              segments={view.segments}
+              skippedIds={dictation.skippedIds}
+            />
+          ) : null}
         </>
       );
     }
@@ -159,13 +198,15 @@ export function PanelContent({
             <AlertDescription className="text-sm">
               {modeCapabilities.drill
                 ? 'Loop tạm dừng. Panel sẽ chạy lại sau quảng cáo.'
-                : 'Video tiếp tục sau quảng cáo. Panel giữ nguyên câu đang xem.'}
+                : modeCapabilities.dictation
+                  ? 'Video tiếp tục sau quảng cáo. Panel giữ nguyên câu đang nghe.'
+                  : 'Video tiếp tục sau quảng cáo. Panel giữ nguyên câu đang xem.'}
             </AlertDescription>
           </Alert>
         </div>
       ) : null}
 
-      {lookupPreference.enabled || btw.enabled ? (
+      {showLookupInput ? (
         <PanelLookupInput
           btwEnabled={btw.enabled}
           lookupEnabled={lookupPreference.enabled}

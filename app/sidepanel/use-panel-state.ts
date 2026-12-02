@@ -9,6 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
 import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
+import { useDictation } from '@/features/dictation/hooks/useDictation';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
@@ -48,10 +49,13 @@ export function usePanelState() {
   const { theme, style: themeStyle, setTheme, setStyle } = useThemePreference();
   const translationPreference = useTranslationPreference();
   const aiConfig = useAiConfig({
+    // Nghe chép has no visible text to translate and no /btw entry, so do not
+    // even load the AI catalog while it is active.
     enabled:
-      (translationPreference.enabled &&
+      !modeCapabilities.dictation &&
+      ((translationPreference.enabled &&
         translationPreference.source === 'ai') ||
-      btwPreference.enabled,
+        btwPreference.enabled),
   });
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -86,6 +90,14 @@ export function usePanelState() {
       setManualOpen(false);
     }
   }, [view.videoId, view.status]);
+
+  const dictation = useDictation({
+    active: modeCapabilities.dictation,
+    videoId: view.videoId,
+    segments: view.segments,
+    activeSegmentId: view.activeSegmentId,
+    playRangeOnce: session.playRangeOnce,
+  });
 
   const range = useMemo(
     () => selectLoopRange(view),
@@ -161,26 +173,33 @@ export function usePanelState() {
   }, [btwChat.setOpen, btwPreference.enabled]);
 
   const lookup = useTextLookup({
-    enabled: lookupPreference.enabled,
+    // Nghe chép hides every sentence until it is checked/revealed, so a
+    // selection lookup could expose text the learner has not earned yet.
+    enabled: lookupPreference.enabled && !modeCapabilities.dictation,
     selection: lookupPreference.selection,
     doubleClick: lookupPreference.doubleClick,
     autoOpen: lookupPreference.autoOpen,
     videoId: view.videoId,
   });
+  // Hidden text is never sent to a translator. #50 can hand the revealed
+  // sentence here once checking/reveal exists.
+  const translationSegment = modeCapabilities.dictation
+    ? null
+    : displayActiveSegment;
   const translationText =
     translationPreference.enabled &&
-    displayActiveSegment &&
-    displayActiveSegment.text.trim().length > 0
-      ? displayActiveSegment.text
+    translationSegment &&
+    translationSegment.text.trim().length > 0
+      ? translationSegment.text
       : null;
-  const translationRange = displayActiveSegment
+  const translationRange = translationSegment
     ? {
-        startMs: displayActiveSegment.startMs,
-        endMs: displayActiveSegment.endMs,
+        startMs: translationSegment.startMs,
+        endMs: translationSegment.endMs,
       }
     : null;
   const translation = useRiffTranslation({
-    enabled: translationPreference.enabled,
+    enabled: translationPreference.enabled && !modeCapabilities.dictation,
     source: translationPreference.source,
     text: translationText,
     range: translationRange,
@@ -199,17 +218,21 @@ export function usePanelState() {
     await forgetAiTranslationVideoCache(videoId);
   }, []);
   const segmentTranslations = useSegmentTranslations({
-    enabled: translationPreference.enabled,
+    enabled: translationPreference.enabled && !modeCapabilities.dictation,
     source: translationPreference.source,
     resolvedSource: translation.activeSource,
     activeStatus: translation.status,
     activeFailure: translation.failureReason,
     videoId: view.videoId,
-    segments: view.segments ?? [],
-    activeId: displayActiveSegment?.id ?? null,
-    visibleIds,
-    youtubeCues: translation.cues,
-    activeTranslation: translation.translation,
+    segments: modeCapabilities.dictation ? [] : (view.segments ?? []),
+    activeId: modeCapabilities.dictation
+      ? null
+      : (displayActiveSegment?.id ?? null),
+    visibleIds: modeCapabilities.dictation ? [] : visibleIds,
+    youtubeCues: modeCapabilities.dictation ? null : translation.cues,
+    activeTranslation: modeCapabilities.dictation
+      ? null
+      : translation.translation,
     ai: aiConfig,
   });
   const riffDurationMs = range ? range.endMs - range.startMs : 0;
@@ -245,6 +268,7 @@ export function usePanelState() {
     settingsOpen,
     setSettingsOpen,
     view,
+    dictation,
     range,
     practiced,
     riffCount,

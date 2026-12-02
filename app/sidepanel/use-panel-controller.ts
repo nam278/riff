@@ -21,6 +21,7 @@ export function usePanelController() {
 
   const {
     btw,
+    dictation,
     lookup,
     mode,
     modeCapabilities,
@@ -38,6 +39,9 @@ export function usePanelController() {
     if (next === mode) {
       return;
     }
+    const nextCapabilities = PRACTICE_MODE_CAPABILITIES[next];
+    const leavingDictation =
+      modeCapabilities.dictation && !nextCapabilities.dictation;
     // A mode switch is a context change: drop any armed/recording take, stop
     // A/B/A audio and reset the drill, but never seek the video.
     aba.cancel();
@@ -48,18 +52,34 @@ export function usePanelController() {
     setManualOpen(false);
     modePreference.setMode(next);
 
-    if (PRACTICE_MODE_CAPABILITIES[next].continuousPlayback) {
+    if (nextCapabilities.dictation) {
+      // Its activation effect owns the one-pass autoplay, so a STOP here could
+      // race that command. Only stop when there is nothing to play yet.
+      if (!view.segments || view.segments.length === 0) {
+        void session.stopRiff();
+      }
+    } else if (nextCapabilities.continuousPlayback) {
       void session.stopLoopIfNeeded();
       // Xem should feel like YouTube, not inherit the riff practice speed.
       session.setVideoRate(1);
     } else {
-      // Luyện and Nghe chép own the video while the learner works.
+      // Luyện owns the video while the learner works.
       void session.stopRiff();
+      if (leavingDictation) {
+        // Restore the saved Luyện rate that Nghe chép never touched.
+        session.setVideoRate(view.rate);
+      }
     }
   };
 
   const handleSegmentSelect = useCallback(
     (segmentId: string) => {
+      if (modeCapabilities.dictation) {
+        // Nghe chép rows enter the queue and play one pass; they must not run
+        // the continuous seek or touch the saved Luyện progress.
+        dictation.select(segmentId);
+        return;
+      }
       if (modeCapabilities.drill) {
         handleSelectRiff(segmentId);
         return;
@@ -73,7 +93,9 @@ export function usePanelController() {
     },
     [
       aba.cancel,
+      dictation.select,
       handleSelectRiff,
+      modeCapabilities.dictation,
       modeCapabilities.drill,
       recorder.active,
       session.seekToSegment,
@@ -108,6 +130,7 @@ export function usePanelController() {
 
   const failureCopy = view.failure ? transcriptFailureCopy(view.failure) : null;
   const showTranslationStatus =
+    !modeCapabilities.dictation &&
     translationPreference.enabled &&
     (translation.action !== null ||
       translation.hint !== null ||

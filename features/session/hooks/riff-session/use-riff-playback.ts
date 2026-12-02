@@ -32,12 +32,12 @@ export function useRiffPlayback() {
   }, []);
 
   const sendPlay = useCallback(
-    async (range: LoopRange): Promise<boolean> => {
+    async (range: LoopRange, rate: number): Promise<boolean> => {
       const state = useRiffStore.getState();
       const message: Msg = {
         type: 'PLAY_RIFF',
         tabId: state.tabId ?? undefined,
-        ...oneShotPlayback(range, state.rate),
+        ...oneShotPlayback(range, rate),
       };
       const response = await sendRouteMessage(message);
 
@@ -86,7 +86,7 @@ export function useRiffPlayback() {
       return;
     }
 
-    const ok = await sendPlay(range);
+    const ok = await sendPlay(range, state.rate);
     if (ok) {
       useRiffStore.getState().setLoopPhase('playing');
     }
@@ -95,10 +95,17 @@ export function useRiffPlayback() {
   /**
    * Play a riff exactly once without the learner gap. A/B/A uses this for the
    * two original passes; completion is still reported as `LOOP_PHASE done`.
+   * `rateOverride` lets Nghe chép keep its local 0.75x/1x without touching the
+   * saved Luyện rate.
    */
   const playRangeOnce = useCallback(
-    async (startMs: number, endMs: number): Promise<boolean> => {
+    async (
+      startMs: number,
+      endMs: number,
+      rateOverride?: number,
+    ): Promise<boolean> => {
       const state = useRiffStore.getState();
+      const rate = rateOverride ?? state.rate;
       if (
         state.tabId === null ||
         state.isAd ||
@@ -106,6 +113,7 @@ export function useRiffPlayback() {
         state.status === 'live-unsupported' ||
         !Number.isFinite(startMs) ||
         !Number.isFinite(endMs) ||
+        !Number.isFinite(rate) ||
         endMs <= startMs
       ) {
         return false;
@@ -117,7 +125,7 @@ export function useRiffPlayback() {
         endMs: Math.max(0, Math.round(endMs)),
         source: 'segment',
       };
-      const ok = await sendPlay(range);
+      const ok = await sendPlay(range, rate);
       if (ok) {
         useRiffStore.getState().setLoopPhase('playing');
       }
