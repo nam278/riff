@@ -196,10 +196,14 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     (question: string) => {
       const seed = normalizeBtwQuestion(question);
       updateConversation(videoKey, (current) => {
-        if (current.status === 'loading' || current.locked) {
+        if (current.status === 'loading') {
           return current;
         }
-        const base = { ...current, pinnedSegment: input.activeSegment };
+        // A locked chat keeps its pinned context, but a new `/btw question`
+        // must still land in the composer for the next turn.
+        const base = current.locked
+          ? current
+          : { ...current, pinnedSegment: input.activeSegment };
         if (seed.length === 0) {
           return base;
         }
