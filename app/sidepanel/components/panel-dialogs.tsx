@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { BtwDialog } from '@/features/ai/components/BtwDialog';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
 
@@ -19,8 +20,11 @@ type PanelDialogsProps = {
 
 export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
   const {
+    aiConfig,
     autoScrollPreference,
+    btw,
     clearAiCache,
+    displayActiveSegment,
     lookup,
     lookupPreference,
     manualOpen,
@@ -34,6 +38,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     themeStyle,
     translation,
     translationPreference,
+    view,
   } = panel;
 
   return (
@@ -48,6 +53,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
 
       <SettingsDialog
         autoScroll={autoScrollPreference.enabled}
+        btw={btw}
         lookup={lookupPreference}
         onAutoScrollChange={autoScrollPreference.setEnabled}
         onClearAiCache={clearAiCache}
@@ -70,6 +76,18 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           source: translationPreference.source,
           status: translation.status,
         }}
+      />
+
+      <BtwDialog
+        activeSegment={displayActiveSegment}
+        ai={aiConfig}
+        channel={view.video?.channel ?? null}
+        initialQuestion={btw.question}
+        key={btw.seed}
+        onOpenChange={btw.setOpen}
+        open={btw.open}
+        segments={view.segments}
+        title={view.video?.title ?? null}
       />
 
       {modeCapabilities.drill ? (

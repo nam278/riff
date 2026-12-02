@@ -3,10 +3,11 @@
  * values, lookup and translation. No UI actions here.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
+import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
@@ -39,6 +40,7 @@ export function usePanelState() {
   const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
   const autoScrollPreference = useAutoScrollPreference();
   const lookupPreference = useLookupPreference();
+  const btwPreference = useBtwPreference();
   const session = useRiffSession(mode);
   useProgressPersistence();
   useAiTranslationCachePersistence();
@@ -46,10 +48,15 @@ export function usePanelState() {
   const translationPreference = useTranslationPreference();
   const aiConfig = useAiConfig({
     enabled:
-      translationPreference.enabled && translationPreference.source === 'ai',
+      (translationPreference.enabled &&
+        translationPreference.source === 'ai') ||
+      btwPreference.enabled,
   });
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [btwOpen, setBtwOpen] = useState(false);
+  const [btwQuestion, setBtwQuestion] = useState('');
+  const [btwSeed, setBtwSeed] = useState(0);
 
   const view = useRiffStore(
     useShallow((state) => ({
@@ -81,6 +88,29 @@ export function usePanelState() {
       setManualOpen(false);
     }
   }, [view.videoId, view.status]);
+
+  // `/btw` freezes the video/sentence it was opened with. Any video switch
+  // (including A → B) must close it rather than mix two transcripts.
+  const lastVideoIdRef = useRef(view.videoId);
+  useEffect(() => {
+    if (lastVideoIdRef.current === view.videoId) {
+      return;
+    }
+    lastVideoIdRef.current = view.videoId;
+    setBtwOpen(false);
+  }, [view.videoId]);
+
+  useEffect(() => {
+    if (!btwPreference.enabled) {
+      setBtwOpen(false);
+    }
+  }, [btwPreference.enabled]);
+
+  const openBtw = useCallback((question: string) => {
+    setBtwQuestion(question);
+    setBtwSeed((value) => value + 1);
+    setBtwOpen(true);
+  }, []);
 
   const range = useMemo(
     () => selectLoopRange(view),
@@ -206,12 +236,22 @@ export function usePanelState() {
     modeCapabilities,
     autoScrollPreference,
     lookupPreference,
+    btw: {
+      enabled: btwPreference.enabled,
+      setEnabled: btwPreference.setEnabled,
+      open: btwOpen,
+      seed: btwSeed,
+      question: btwQuestion,
+      openWith: openBtw,
+      setOpen: setBtwOpen,
+    },
     session,
     theme,
     themeStyle,
     setTheme,
     setStyle,
     translationPreference,
+    aiConfig,
     manualOpen,
     setManualOpen,
     settingsOpen,
@@ -224,6 +264,7 @@ export function usePanelState() {
     controlsDisabled,
     manualDisabled,
     watchSegmentId,
+    displayActiveSegment,
     lookup,
     translation,
     segmentTranslations,

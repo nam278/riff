@@ -52,6 +52,10 @@ type SettingsDialogProps = {
   onAutoScrollChange: (enabled: boolean) => void;
   translation: TranslationSettings;
   lookup: LookupPreference;
+  btw: {
+    enabled: boolean;
+    setEnabled: (enabled: boolean) => void;
+  };
   onClearAiCache: () => Promise<void>;
 };
 
@@ -125,6 +129,7 @@ export function SettingsDialog({
   onAutoScrollChange,
   translation,
   lookup,
+  btw,
   onClearAiCache,
 }: SettingsDialogProps) {
   return (
@@ -202,6 +207,13 @@ export function SettingsDialog({
         </Section>
 
         <Section title="AI">
+          <PreferenceToggle
+            checked={btw.enabled}
+            hint="Gõ /btw trong ô tra từ để hỏi AI một câu. Chỉ gửi câu hỏi và ngữ cảnh bạn chọn; không lưu lịch sử."
+            label="Bật /btw hỏi AI"
+            onChange={btw.setEnabled}
+          />
+          <Separator />
           <AiSettingsSection onClearCache={onClearAiCache} />
         </Section>
 

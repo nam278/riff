@@ -42,6 +42,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **AI provider** | Đích gọi AI, khai báo bằng preset dữ liệu (`id`, label, models URL, chat base URL, usage URL, session header). Preset đầu tiên là **OpenCode Go**; thêm provider mới là thêm preset, không fork client. |
 | **effort** | Mức suy luận của model (ví dụ `low`/`high`) do catalog khai báo trong `capabilities.reasoning.effort`. Chỉ gửi khi model hỗ trợ; mặc định `low` cho dịch. |
 | **bản dịch AI** | Bản dịch EN–VI do AI provider tạo khi người học chọn nguồn `AI`. Chỉ text của riff được gửi, key lưu local, cache theo `provider\|model\|effort\|fnv1a(text)`; lỗi không tự fallback. |
+| **/btw** | Câu hỏi AI một lần từ ô tra từ (toggle trong Cài đặt → AI, mặc định tắt). Gửi câu hỏi + ngữ cảnh người học chọn (Không/Câu này/Cả video, transcript cắt còn 12.000 ký tự); không lưu câu hỏi/trả lời, không cache, không phải chat nhiều lượt. |
 | **cache bản dịch AI** | Cache theo video ở `ai-translation:<videoId>`, chỉ chứa bản dịch tiếng Việt. TTL 30 ngày, tối đa 2.000 entry/video và 50 video (LRU); xoá được trong **Cài đặt → AI**. |
 | **tự cuộn** | Ở chế độ Xem, danh sách tự cuộn mượt để giữ câu đang phát ở giữa viewport khi câu đổi. Bật/tắt trong **Cài đặt → Học**, lưu `Settings.autoScroll`, mặc định bật. |
 | **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header; gom giao diện, tự cuộn, bản dịch, AI provider và trigger tra từ. Không phải trang options riêng. |

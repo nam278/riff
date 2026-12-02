@@ -25,6 +25,7 @@ export function PanelContent({
 }: PanelContentProps) {
   const {
     autoScrollPreference,
+    btw,
     handleSegmentSelect,
     handleVisibleChange,
     lookup,
@@ -145,8 +146,13 @@ export function PanelContent({
         </div>
       ) : null}
 
-      {lookupPreference.enabled ? (
-        <PanelLookupInput onSubmit={lookup.submitRoot} />
+      {lookupPreference.enabled || btw.enabled ? (
+        <PanelLookupInput
+          btwEnabled={btw.enabled}
+          lookupEnabled={lookupPreference.enabled}
+          onBtw={btw.openWith}
+          onSubmit={lookup.submitRoot}
+        />
       ) : null}
 
       <ScrollArea className="min-h-0 flex-1">
