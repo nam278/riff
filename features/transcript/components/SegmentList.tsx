@@ -40,6 +40,8 @@ type SegmentListProps = {
   concealed?: boolean;
   /** Concealed mode: sentence ids the learner skipped with Bỏ qua. */
   skippedIds?: ReadonlySet<string>;
+  /** Concealed mode: sentence ids the learner already checked. */
+  checkedIds?: ReadonlySet<string>;
 };
 
 const STATUS_LABEL = {
@@ -66,6 +68,7 @@ export const SegmentList = memo(function SegmentList({
   onVisibleChange,
   concealed = false,
   skippedIds,
+  checkedIds,
 }: SegmentListProps) {
   const listRef = useRef<HTMLUListElement>(null);
   const clickTimerRef = useRef<number | null>(null);
@@ -293,6 +296,7 @@ export const SegmentList = memo(function SegmentList({
             ? false
             : (pending?.has(segment.id) ?? false);
           const skipped = concealed && (skippedIds?.has(segment.id) ?? false);
+          const checked = concealed && (checkedIds?.has(segment.id) ?? false);
 
           return (
             <li data-segment-id={segment.id} key={segment.id}>
@@ -300,7 +304,7 @@ export const SegmentList = memo(function SegmentList({
                 aria-current={active ? 'true' : undefined}
                 aria-label={
                   concealed
-                    ? dictationRowLabel(index, segment, skipped)
+                    ? dictationRowLabel(index, segment, skipped, checked)
                     : `Riff ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(
                         segment.endMs / 1000,
                       )}: ${segment.text}${translation ? ` — ${translation}` : ''}`
@@ -326,13 +330,15 @@ export const SegmentList = memo(function SegmentList({
                     'mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 border-foreground text-[11px] font-black select-none',
                     active
                       ? 'bg-primary text-primary-foreground'
-                      : skipped
-                        ? 'bg-secondary'
-                        : status === 'good'
-                          ? 'bg-accent'
-                          : status === 'again'
-                            ? 'bg-secondary'
-                            : 'bg-card',
+                      : checked
+                        ? 'bg-accent'
+                        : skipped
+                          ? 'bg-secondary'
+                          : status === 'good'
+                            ? 'bg-accent'
+                            : status === 'again'
+                              ? 'bg-secondary'
+                              : 'bg-card',
                   )}
                 >
                   {status === 'good' && !active ? (
@@ -348,13 +354,19 @@ export const SegmentList = memo(function SegmentList({
                       {formatTime(segment.startMs / 1000)}–{formatTime(segment.endMs / 1000)}
                     </span>
                     {concealed
-                      ? skipped
+                      ? checked
                         ? (
-                            <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
-                              Bỏ qua
+                            <span className="rounded-sm border border-foreground bg-accent px-1 text-[11px] tracking-normal">
+                              Đã kiểm tra
                             </span>
                           )
-                        : null
+                        : skipped
+                          ? (
+                              <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
+                                Bỏ qua
+                              </span>
+                            )
+                          : null
                       : status !== null && status !== 'new'
                         ? (
                             <span

@@ -23,15 +23,22 @@ import {
 
 import {
   DEFAULT_DICTATION_RATE,
+  checkDictationSegment,
   createDictationSession,
+  dictationCheckedIds,
   dictationCurrentIndex,
+  dictationDraft,
   dictationEntry,
   dictationSkippedIds,
+  dictationWordCount,
   moveDictation,
+  retryDictationSegment,
   selectDictationSegment,
+  setDictationDraft,
   setDictationRate,
   skipDictationSegment,
   writeDictationSession,
+  type DictationEntry,
   type DictationRate,
   type DictationSession,
 } from '@/lib/dictation';
@@ -44,7 +51,14 @@ export type DictationController = {
   currentIndex: number;
   total: number;
   skippedIds: ReadonlySet<string>;
+  checkedIds: ReadonlySet<string>;
   skipped: boolean;
+  checked: boolean;
+  entry: DictationEntry | null;
+  /** Current sentence's textarea draft (empty when untouched). */
+  draft: string;
+  /** Number of original words to type in the current sentence. */
+  wordCount: number;
   rate: DictationRate;
   canPrevious: boolean;
   canNext: boolean;
@@ -56,6 +70,14 @@ export type DictationController = {
   previous: () => void;
   skip: () => void;
   setRate: (rate: DictationRate) => void;
+  /** Persist the current sentence's draft in panel memory. */
+  updateDraft: (text: string) => void;
+  /** Check the current sentence; empty input is a no-op. Stops audio. */
+  check: () => void;
+  /** Thử lại: clear the entry and draft, then replay one pass. */
+  retry: () => void;
+  /** Stop any in-flight pass without leaving the mode. */
+  stop: () => void;
   /** Invalidate queued/in-flight playback before leaving the mode. */
   cancel: () => void;
 };
@@ -85,7 +107,7 @@ export type UseDictationInput = {
 };
 
 const NO_VIDEO_KEY = 'no-video';
-const EMPTY_SKIPPED: ReadonlySet<string> = new Set();
+const EMPTY_IDS: ReadonlySet<string> = new Set();
 
 function resolveSegment(
   target: DictationSession,
@@ -285,6 +307,21 @@ export function useDictation(input: UseDictationInput): DictationController {
     }
 
     const playKey = `${videoKey}|${target.currentSegmentId}`;
+
+    // A checked sentence must never replay from the ad/visibility retry
+    // effect; Thử lại is the only path that replays it automatically. Still
+    // cancel old playback on entry/resume, but never kill an explicit replay
+    // (Phát lại) that the learner started from the checked card.
+    if (target.entries[target.currentSegmentId]?.status === 'checked') {
+      if (
+        autoPlayedRef.current !== playKey &&
+        pendingPlayRef.current !== playKey
+      ) {
+        stopPlayback();
+      }
+      return;
+    }
+
     if (
       autoPlayedRef.current === playKey ||
       pendingPlayRef.current === playKey
@@ -321,6 +358,88 @@ export function useDictation(input: UseDictationInput): DictationController {
       segments,
     );
   }, [active, playSessionSegment, segments, session, videoKey]);
+
+  const updateDraft = useCallback(
+    (text: string) => {
+      if (!active || session === null) {
+        return;
+      }
+      const segmentId = session.currentSegmentId;
+      if (segmentId === null) {
+        return;
+      }
+      const next = setDictationDraft(session, segmentId, text);
+      if (next !== session) {
+        writeSession(videoKey, next);
+      }
+    },
+    [active, session, videoKey, writeSession],
+  );
+
+  const check = useCallback(() => {
+    if (!active || segments === null || session === null) {
+      return;
+    }
+    const index = dictationCurrentIndex(session, segments);
+    const segment = index >= 0 ? segments[index] : null;
+    if (!segment) {
+      return;
+    }
+    // A stale transcript id is resolved to the sentence the card displays.
+    const base =
+      session.currentSegmentId === segment.id
+        ? session
+        : { ...session, currentSegmentId: segment.id };
+    const typed = dictationDraft(base, segment.id);
+    const next = checkDictationSegment(base, segment.id, segment.text, typed);
+    if (next === base) {
+      // Empty/punctuation-only input is a no-op: do not mark it checked.
+      return;
+    }
+    writeSession(videoKey, next);
+    // Checking ends the listening pass; the learner chooses when to replay.
+    stopPlayback();
+    autoPlayedRef.current = `${videoKey}|${segment.id}`;
+  }, [active, segments, session, stopPlayback, videoKey, writeSession]);
+
+  const retry = useCallback(() => {
+    if (!active || segments === null || session === null) {
+      return;
+    }
+    const index = dictationCurrentIndex(session, segments);
+    const segment = index >= 0 ? segments[index] : null;
+    if (!segment) {
+      return;
+    }
+    const base =
+      session.currentSegmentId === segment.id
+        ? session
+        : { ...session, currentSegmentId: segment.id };
+    const next = retryDictationSegment(base, segment.id);
+    if (next === session) {
+      return;
+    }
+    writeSession(videoKey, next);
+    const playKey = `${videoKey}|${segment.id}`;
+    // Claim the auto-play key before the explicit pass so a retry effect can
+    // never start a second one.
+    autoPlayedRef.current = playKey;
+    playSessionSegment(playKey, next, segments);
+  }, [
+    active,
+    playSessionSegment,
+    segments,
+    session,
+    videoKey,
+    writeSession,
+  ]);
+
+  const stop = useCallback(() => {
+    if (!active) {
+      return;
+    }
+    stopPlayback();
+  }, [active, stopPlayback]);
 
   const select = useCallback(
     (segmentId: string) => {
@@ -402,13 +521,24 @@ export function useDictation(input: UseDictationInput): DictationController {
       ? (segments[currentIndex] ?? null)
       : null;
   const skippedIds = useMemo(
-    () => (session ? dictationSkippedIds(session) : EMPTY_SKIPPED),
+    () => (session ? dictationSkippedIds(session) : EMPTY_IDS),
+    [session],
+  );
+  const checkedIds = useMemo(
+    () => (session ? dictationCheckedIds(session) : EMPTY_IDS),
     [session],
   );
   const currentEntry =
     session && session.currentSegmentId !== null
       ? dictationEntry(session, session.currentSegmentId)
       : null;
+  const draft =
+    session && session.currentSegmentId !== null
+      ? dictationDraft(session, session.currentSegmentId)
+      : '';
+  const wordCount = currentSegment
+    ? dictationWordCount(currentSegment.text)
+    : 0;
 
   return {
     session,
@@ -416,7 +546,12 @@ export function useDictation(input: UseDictationInput): DictationController {
     currentIndex,
     total: segments?.length ?? 0,
     skippedIds,
+    checkedIds,
     skipped: currentEntry?.status === 'skipped',
+    checked: currentEntry?.status === 'checked',
+    entry: currentEntry,
+    draft,
+    wordCount,
     rate: session?.rate ?? DEFAULT_DICTATION_RATE,
     canPrevious: currentIndex > 0,
     canNext: currentIndex >= 0 && segments !== null && currentIndex < segments.length - 1,
@@ -426,6 +561,10 @@ export function useDictation(input: UseDictationInput): DictationController {
     previous,
     skip,
     setRate,
+    updateDraft,
+    check,
+    retry,
+    stop,
     cancel,
   };
 }

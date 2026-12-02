@@ -3,19 +3,33 @@ import { describe, expect, it } from 'vitest';
 import {
   DICTATION_RATES,
   MAX_DICTATION_SESSIONS,
+  checkDictation,
+  checkDictationSegment,
   createDictationSession,
+  dictationCheckedIds,
   dictationCurrentIndex,
+  dictationDraft,
   dictationEntry,
   dictationRowLabel,
   dictationSkippedIds,
+  dictationWordCount,
   isDictationRate,
   moveDictation,
+  normalizeDictationText,
+  retryDictationSegment,
   selectDictationSegment,
+  setDictationDraft,
   setDictationRate,
   skipDictationSegment,
+  tokenizeDictation,
   writeDictationSession,
+  type DictationResult,
   type DictationSession,
 } from '@/lib/dictation';
+
+function kinds(result: DictationResult): string[] {
+  return result.words.map((word) => word.kind);
+}
 
 const SEGMENTS = [
   { id: 'seg_0', startMs: 0, endMs: 1_000, text: 'Hello there.' },
@@ -179,5 +193,270 @@ describe('dictation session memory', () => {
     });
     expect(store.get('video-b')?.currentSegmentId).toBe('seg_2');
     expect(dictationEntry(store.get('video-b')!, 'seg_0')).toBeNull();
+  });
+});
+
+describe('dictation normalization', () => {
+  it.each([
+    ['  Hello,   WORLD! ', 'hello world'],
+    ["Don't stop — I can't, won't.", 'dont stop i cant wont'],
+    ['well-known self-esteem', 'well known self esteem'],
+    ['Hello,world', 'hello world'],
+    ['It’s John’s book.', 'its johns book'],
+    ['Ｈｅｌｌｏ　ｗｏｒｌｄ', 'hello world'],
+    ['cat—dog–bird', 'cat dog bird'],
+    ['...!?—', ''],
+    ['Café déjà vu', 'café déjà vu'],
+  ])('normalizes %j to %j', (input, expected) => {
+    expect(normalizeDictationText(input)).toBe(expected);
+  });
+
+  it('tokenizes words while keeping the original display forms', () => {
+    const tokens = tokenizeDictation("Hello, world! It's well-known.");
+
+    expect(tokens.map((token) => token.normalized)).toEqual([
+      'hello',
+      'world',
+      'its',
+      'well',
+      'known',
+    ]);
+    expect(tokens.map((token) => token.display)).toEqual([
+      'Hello,',
+      'world!',
+      "It's",
+      'well',
+      'known.',
+    ]);
+  });
+
+  it('counts words for the pre-check hint', () => {
+    expect(dictationWordCount("I can't go.")).toBe(3);
+    expect(dictationWordCount('state-of-the-art')).toBe(4);
+    expect(dictationWordCount('...')).toBe(0);
+  });
+});
+
+describe('dictation checking', () => {
+  it('marks a fully correct sentence and ignores case/punctuation', () => {
+    const result = checkDictation('Hello, world!', 'HELLO WORLD');
+
+    expect(result).not.toBeNull();
+    expect(result!.correct).toBe(2);
+    expect(result!.total).toBe(2);
+    expect(kinds(result!)).toEqual(['correct', 'correct']);
+    expect(result!.words[0]!.display).toBe('Hello,');
+    expect(result!.extras).toEqual([]);
+  });
+
+  it('marks a missing original word without inventing an extra', () => {
+    const result = checkDictation('hello brave new world', 'hello new world')!;
+
+    expect(kinds(result)).toEqual(['correct', 'missing', 'correct', 'correct']);
+    expect(result.correct).toBe(3);
+    expect(result.missing).toBe(1);
+    expect(result.wrong).toBe(0);
+    expect(result.near).toBe(0);
+    expect(result.extras).toEqual([]);
+  });
+
+  it('pairs a wrong word as a substitution, not missing + extra', () => {
+    const result = checkDictation('alpha beta gamma', 'alpha delta gamma')!;
+
+    expect(kinds(result)).toEqual(['correct', 'wrong', 'correct']);
+    expect(result.wrong).toBe(1);
+    expect(result.missing).toBe(0);
+    expect(result.extras).toEqual([]);
+  });
+
+  it('lists typed words with no original counterpart as extras', () => {
+    const result = checkDictation('hello world', 'hello BIG world')!;
+
+    expect(result.correct).toBe(2);
+    expect(result.total).toBe(2);
+    expect(kinds(result)).toEqual(['correct', 'correct']);
+    expect(result.extras).toEqual(['BIG']);
+  });
+
+  it('marks a one-edit typo of a 4+ letter word as near, not correct', () => {
+    const result = checkDictation('hello world', 'hello word')!;
+
+    expect(result.near).toBe(1);
+    expect(result.correct).toBe(1);
+    expect(result.wrong).toBe(0);
+    expect(result.missing).toBe(0);
+    expect(kinds(result)).toEqual(['correct', 'near']);
+    expect(result.words[1]!.display).toBe('world');
+
+    const exactlyFour = checkDictation('word', 'ward')!;
+    expect(exactlyFour.near).toBe(1);
+  });
+
+  it('treats a short typo and a two-edit typo as wrong', () => {
+    const short = checkDictation('cat', 'cut')!;
+    expect(short.near).toBe(0);
+    expect(short.wrong).toBe(1);
+    expect(kinds(short)).toEqual(['wrong']);
+
+    const twoEdits = checkDictation('book', 'back')!;
+    expect(twoEdits.near).toBe(0);
+    expect(twoEdits.wrong).toBe(1);
+    expect(kinds(twoEdits)).toEqual(['wrong']);
+  });
+
+  it('handles repeated words one-to-one', () => {
+    const short = checkDictation('the the', 'the')!;
+    expect(kinds(short)).toEqual(['correct', 'missing']);
+    expect(short.missing).toBe(1);
+
+    const long = checkDictation('the the', 'the the the')!;
+    expect(kinds(long)).toEqual(['correct', 'correct']);
+    expect(long.extras).toEqual(['the']);
+    expect(long.correct).toBe(2);
+  });
+
+  it('treats contractions with or without apostrophes as the same word', () => {
+    const result = checkDictation("I can't go", 'i cant go')!;
+    expect(kinds(result)).toEqual(['correct', 'correct', 'correct']);
+    expect(result.correct).toBe(3);
+
+    const curly = checkDictation('It’s John’s', "it's johns")!;
+    expect(curly.correct).toBe(2);
+    expect(curly.total).toBe(2);
+  });
+
+  it('splits hyphenated words into aligned words', () => {
+    const result = checkDictation(
+      'well-known state-of-the-art',
+      'well known state of the art',
+    )!;
+
+    expect(result.total).toBe(6);
+    expect(result.correct).toBe(6);
+    expect(result.missing).toBe(0);
+    expect(result.extras).toEqual([]);
+  });
+
+  it('returns null for empty, whitespace or punctuation-only input', () => {
+    expect(checkDictation('hello', '')).toBeNull();
+    expect(checkDictation('hello', '   ')).toBeNull();
+    expect(checkDictation('hello', '...!?—')).toBeNull();
+  });
+
+  it('does not glue words split by punctuation without spacing', () => {
+    const result = checkDictation('Hello,world', 'hello world')!;
+
+    expect(result.total).toBe(2);
+    expect(result.correct).toBe(2);
+  });
+});
+
+describe('dictation drafts and checks in a session', () => {
+  it('keeps one draft per sentence', () => {
+    const start = createDictationSession(SEGMENTS, 'seg_0');
+    const first = setDictationDraft(start, 'seg_0', 'hello there');
+
+    expect(dictationDraft(first, 'seg_0')).toBe('hello there');
+    expect(dictationDraft(first, 'seg_1')).toBe('');
+    expect(setDictationDraft(first, 'seg_0', 'hello there')).toBe(first);
+
+    const second = setDictationDraft(first, 'seg_1', 'general');
+    expect(dictationDraft(second, 'seg_0')).toBe('hello there');
+    expect(dictationDraft(second, 'seg_1')).toBe('general');
+  });
+
+  it('checks a sentence with its result and keeps the typed text', () => {
+    const start = setDictationDraft(
+      createDictationSession(SEGMENTS, 'seg_0'),
+      'seg_0',
+      'draft',
+    );
+    const checked = checkDictationSegment(
+      start,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'Hello there',
+    );
+    const entry = dictationEntry(checked, 'seg_0');
+
+    expect(entry?.status).toBe('checked');
+    if (entry?.status !== 'checked') {
+      throw new Error('expected a checked entry');
+    }
+    expect(entry.typed).toBe('Hello there');
+    expect(entry.result.correct).toBe(2);
+    expect(entry.result.total).toBe(2);
+    expect(dictationDraft(checked, 'seg_0')).toBe('Hello there');
+    expect(dictationCheckedIds(checked)).toEqual(new Set(['seg_0']));
+  });
+
+  it('ignores empty or punctuation-only checks', () => {
+    const start = createDictationSession(SEGMENTS, 'seg_0');
+
+    expect(
+      checkDictationSegment(start, 'seg_0', SEGMENTS[0]!.text, ''),
+    ).toBe(start);
+    expect(
+      checkDictationSegment(start, 'seg_0', SEGMENTS[0]!.text, '...'),
+    ).toBe(start);
+    expect(dictationEntry(start, 'seg_0')).toBeNull();
+  });
+
+  it('retries by clearing only the current draft and entry', () => {
+    let session = createDictationSession(SEGMENTS, 'seg_0');
+    session = setDictationDraft(session, 'seg_0', 'draft zero');
+    session = checkDictationSegment(
+      session,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'hello there',
+    );
+    session = setDictationDraft(session, 'seg_1', 'draft one');
+
+    const retried = retryDictationSegment(session, 'seg_0');
+    expect(dictationEntry(retried, 'seg_0')).toBeNull();
+    expect(dictationDraft(retried, 'seg_0')).toBe('');
+    expect(dictationDraft(retried, 'seg_1')).toBe('draft one');
+  });
+
+  it('keeps a checked entry when the learner skips the sentence', () => {
+    const checked = checkDictationSegment(
+      createDictationSession(SEGMENTS, 'seg_0'),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'hello there',
+    );
+    const skipped = skipDictationSegment(checked, SEGMENTS);
+
+    expect(skipped.currentSegmentId).toBe('seg_1');
+    expect(dictationEntry(skipped, 'seg_0')?.status).toBe('checked');
+    expect(dictationCheckedIds(skipped)).toEqual(new Set(['seg_0']));
+    expect(dictationSkippedIds(skipped)).toEqual(new Set());
+  });
+
+  it('preserves checked entries and drafts across navigation', () => {
+    let session = createDictationSession(SEGMENTS, 'seg_0');
+    session = setDictationDraft(session, 'seg_0', 'hello there');
+    session = checkDictationSegment(
+      session,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'hello there',
+    );
+
+    const next = moveDictation(session, SEGMENTS, 1);
+    expect(dictationEntry(next, 'seg_0')?.status).toBe('checked');
+    expect(dictationDraft(next, 'seg_0')).toBe('hello there');
+
+    const back = selectDictationSegment(next, 'seg_0', SEGMENTS);
+    expect(dictationEntry(back, 'seg_0')?.status).toBe('checked');
+  });
+
+  it('labels a checked concealed row without leaking its text', () => {
+    const label = dictationRowLabel(0, SEGMENTS[0]!, false, true);
+
+    expect(label).toContain('đã kiểm tra');
+    expect(label).not.toContain(SEGMENTS[0]!.text);
+    expect(label).not.toContain('Hello');
   });
 });

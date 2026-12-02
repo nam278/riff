@@ -126,16 +126,22 @@ export function PanelContent({
               canPrevious={dictation.canPrevious}
               currentIndex={dictation.currentIndex}
               disabled={controlsDisabled}
+              draft={dictation.draft}
               endMs={currentSegment.endMs}
+              entry={dictation.entry}
+              onCheck={dictation.check}
+              onDraftChange={dictation.updateDraft}
               onNext={dictation.next}
               onPlay={dictation.play}
               onPrevious={dictation.previous}
               onRateChange={dictation.setRate}
+              onRetry={dictation.retry}
               onSkip={dictation.skip}
               rate={dictation.rate}
               skipped={dictation.skipped}
               startMs={currentSegment.startMs}
               total={dictation.total}
+              wordCount={dictation.wordCount}
             />
           ) : (
             <LoadingRiffs />
@@ -144,6 +150,7 @@ export function PanelContent({
             <SegmentList
               activeId={dictation.session?.currentSegmentId ?? null}
               autoScroll
+              checkedIds={dictation.checkedIds}
               concealed
               onSelect={handleSegmentSelect}
               playingId={dictation.session?.currentSegmentId ?? null}

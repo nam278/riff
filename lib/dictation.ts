@@ -1,10 +1,10 @@
 /**
- * Nghe chép session and queue rules (v1.10, issues #46/#48).
+ * Nghe chép engine and session rules (v1.10, issues #46/#48/#49).
  *
- * A session lives in side-panel memory only: the current sentence, the local
- * 0.75x/1x rate and the per-sentence entry. Issues #49/#50 extend the entry
- * union with checked/revealed results and add drafts; nothing here touches
- * storage, Chrome or React.
+ * The engine is pure: normalization, tokenization, word alignment, near-miss
+ * detection and counts. A session lives in side-panel memory only: the current
+ * sentence, the local 0.75x/1x rate, per-sentence drafts and entries. Nothing
+ * here touches storage, Chrome or React.
  */
 
 import { formatTime } from './format';
@@ -17,16 +17,282 @@ export type DictationRate = (typeof DICTATION_RATES)[number];
 
 export const DEFAULT_DICTATION_RATE: DictationRate = 1;
 
+/* -------------------------------------------------------------------------- */
+/* Pure engine                                                                */
+/* -------------------------------------------------------------------------- */
+
+export type DictationToken = {
+  /** Lowercased, apostrophe-free word used for alignment. */
+  normalized: string;
+  /** Original-cased surface form used for inline rendering and extras. */
+  display: string;
+};
+
+export type DictationWordKind = 'correct' | 'missing' | 'wrong' | 'near';
+
+export type DictationWord = {
+  kind: DictationWordKind;
+  /** Original display token. */
+  display: string;
+};
+
+export type DictationResult = {
+  /** One entry per original word, in the original sentence order. */
+  words: DictationWord[];
+  /** Typed display words with no original counterpart. */
+  extras: string[];
+  correct: number;
+  near: number;
+  missing: number;
+  wrong: number;
+  /** Original word total (`words.length`). */
+  total: number;
+  typedTotal: number;
+};
+
+const WORD_PATTERN = /[\p{L}\p{N}]+(?:['’‘`´][\p{L}\p{N}]+)*/gu;
+/** Hyphen and dash variants split words; they are never glued into one token. */
+const HYPHEN_PATTERN = /[-\u2010-\u2015\u2212]+/u;
+const APOSTROPHE_PATTERN = /['’‘`´]/g;
+
+function normalizeWord(word: string): string {
+  return word.normalize('NFKC').toLowerCase().replace(APOSTROPHE_PATTERN, '');
+}
+
+/**
+ * Split text into normalized words while keeping each word's original casing
+ * and surrounding punctuation for inline display. Apostrophes stay inside a
+ * word (`can't` is one token) but are removed from the normalized form;
+ * hyphens/dashes and whitespace separate words; other punctuation separates
+ * words instead of gluing them (`Hello,world` → `hello` + `world`).
+ */
+export function tokenizeDictation(text: string): DictationToken[] {
+  const tokens: DictationToken[] = [];
+  const source = text.normalize('NFKC');
+
+  for (const piece of source.split(/\s+/u)) {
+    for (const part of piece.split(HYPHEN_PATTERN)) {
+      let cursor = 0;
+      let previous: DictationToken | null = null;
+
+      for (const match of part.matchAll(WORD_PATTERN)) {
+        const normalized = normalizeWord(match[0]);
+        if (normalized.length === 0) {
+          continue;
+        }
+        const index = match.index ?? 0;
+        const between = part.slice(cursor, index);
+        if (previous !== null) {
+          // Punctuation between two words in one chunk trails the first word.
+          previous.display += between;
+        }
+        const token: DictationToken = {
+          normalized,
+          display: (previous === null ? between : '') + match[0],
+        };
+        tokens.push(token);
+        previous = token;
+        cursor = index + match[0].length;
+      }
+
+      if (previous !== null) {
+        previous.display += part.slice(cursor);
+      }
+    }
+  }
+
+  return tokens;
+}
+
+/** Normalized, space-joined words used for comparison. */
+export function normalizeDictationText(text: string): string {
+  return tokenizeDictation(text)
+    .map((token) => token.normalized)
+    .join(' ');
+}
+
+export function dictationWordCount(text: string): number {
+  return tokenizeDictation(text).length;
+}
+
+function lcsMatches(
+  original: readonly DictationToken[],
+  typed: readonly DictationToken[],
+): Array<[number, number]> {
+  const table: number[][] = Array.from({ length: original.length + 1 }, () =>
+    new Array<number>(typed.length + 1).fill(0),
+  );
+
+  for (let i = original.length - 1; i >= 0; i -= 1) {
+    for (let j = typed.length - 1; j >= 0; j -= 1) {
+      table[i]![j] =
+        original[i]!.normalized === typed[j]!.normalized
+          ? table[i + 1]![j + 1]! + 1
+          : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+    }
+  }
+
+  const matches: Array<[number, number]> = [];
+  let i = 0;
+  let j = 0;
+  while (i < original.length && j < typed.length) {
+    if (original[i]!.normalized === typed[j]!.normalized) {
+      matches.push([i, j]);
+      i += 1;
+      j += 1;
+    } else if (table[i + 1]![j]! >= table[i]![j + 1]!) {
+      i += 1;
+    } else {
+      j += 1;
+    }
+  }
+  return matches;
+}
+
+function editDistance(first: string, second: string): number {
+  if (first === second) {
+    return 0;
+  }
+  if (first.length === 0) {
+    return second.length;
+  }
+  if (second.length === 0) {
+    return first.length;
+  }
+
+  let previous = Array.from({ length: second.length + 1 }, (_, index) => index);
+  const current = new Array<number>(second.length + 1).fill(0);
+
+  for (let i = 1; i <= first.length; i += 1) {
+    current[0] = i;
+    for (let j = 1; j <= second.length; j += 1) {
+      const cost = first[i - 1] === second[j - 1] ? 0 : 1;
+      current[j] = Math.min(
+        previous[j]! + 1,
+        current[j - 1]! + 1,
+        previous[j - 1]! + cost,
+      );
+    }
+    previous = [...current];
+  }
+
+  return previous[second.length]!;
+}
+
+/**
+ * Compare a typed sentence with the original. Word-level LCS marks exact
+ * matches; the unmatched words inside each LCS gap are paired positionally as
+ * substitutions, so a wrong word is not double-counted as missing + extra.
+ * A substitution is a near-miss when the original normalized word has at
+ * least four characters and the edit distance is exactly one; near-misses are
+ * highlighted but never counted as correct.
+ *
+ * Empty, whitespace-only or punctuation-only input is a no-op (`null`).
+ */
+export function checkDictation(
+  original: string,
+  typed: string,
+): DictationResult | null {
+  const originalTokens = tokenizeDictation(original);
+  const typedTokens = tokenizeDictation(typed);
+  if (typedTokens.length === 0) {
+    return null;
+  }
+
+  const matches = lcsMatches(originalTokens, typedTokens);
+  const kinds: DictationWordKind[] = new Array(
+    originalTokens.length,
+  ).fill('missing');
+  const extras: string[] = [];
+
+  let originalStart = 0;
+  let typedStart = 0;
+
+  const classifyGap = (originalEnd: number, typedEnd: number) => {
+    const originalGap = originalTokens.slice(originalStart, originalEnd);
+    const typedGap = typedTokens.slice(typedStart, typedEnd);
+    const pairCount = Math.min(originalGap.length, typedGap.length);
+
+    for (let index = 0; index < pairCount; index += 1) {
+      const originalToken = originalGap[index]!;
+      const typedToken = typedGap[index]!;
+      const near =
+        originalToken.normalized.length >= 4 &&
+        editDistance(originalToken.normalized, typedToken.normalized) === 1;
+      kinds[originalStart + index] = near ? 'near' : 'wrong';
+    }
+    for (let index = pairCount; index < typedGap.length; index += 1) {
+      extras.push(typedGap[index]!.display);
+    }
+
+    originalStart = originalEnd;
+    typedStart = typedEnd;
+  };
+
+  for (const [originalIndex, typedIndex] of matches) {
+    classifyGap(originalIndex, typedIndex);
+    kinds[originalIndex] = 'correct';
+    originalStart = originalIndex + 1;
+    typedStart = typedIndex + 1;
+  }
+  classifyGap(originalTokens.length, typedTokens.length);
+
+  let correct = 0;
+  let near = 0;
+  let missing = 0;
+  let wrong = 0;
+  for (const kind of kinds) {
+    if (kind === 'correct') {
+      correct += 1;
+    } else if (kind === 'near') {
+      near += 1;
+    } else if (kind === 'missing') {
+      missing += 1;
+    } else {
+      wrong += 1;
+    }
+  }
+
+  return {
+    words: originalTokens.map((token, index) => ({
+      kind: kinds[index]!,
+      display: token.display,
+    })),
+    extras,
+    correct,
+    near,
+    missing,
+    wrong,
+    total: originalTokens.length,
+    typedTotal: typedTokens.length,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Session and queue                                                          */
+/* -------------------------------------------------------------------------- */
+
+export type DictationCheckedEntry = {
+  status: 'checked';
+  /** Raw text the learner typed; also mirrored in `drafts`. */
+  typed: string;
+  result: DictationResult;
+};
+
 /** Sentences the learner has moved past with Bỏ qua. Never counted as done. */
-export type DictationEntry = {
+export type DictationSkippedEntry = {
   status: 'skipped';
 };
+
+export type DictationEntry = DictationCheckedEntry | DictationSkippedEntry;
 
 export type DictationSession = {
   currentSegmentId: string | null;
   /** Local to Nghe chép; the saved Luyện rate is never mutated. */
   rate: DictationRate;
   entries: Readonly<Record<string, DictationEntry>>;
+  /** Per-sentence textarea drafts, kept across navigation. */
+  drafts: Readonly<Record<string, string>>;
 };
 
 export const MAX_DICTATION_SESSIONS = 10;
@@ -47,6 +313,7 @@ export function createDictationSession(
     currentSegmentId: preferred?.id ?? null,
     rate: DEFAULT_DICTATION_RATE,
     entries: {},
+    drafts: {},
   };
 }
 
@@ -74,6 +341,13 @@ export function dictationEntry(
   return session.entries[segmentId] ?? null;
 }
 
+export function dictationDraft(
+  session: DictationSession,
+  segmentId: string,
+): string {
+  return session.drafts[segmentId] ?? '';
+}
+
 export function dictationSkippedIds(
   session: DictationSession,
 ): ReadonlySet<string> {
@@ -84,6 +358,84 @@ export function dictationSkippedIds(
     }
   }
   return skipped;
+}
+
+export function dictationCheckedIds(
+  session: DictationSession,
+): ReadonlySet<string> {
+  const checked = new Set<string>();
+  for (const [segmentId, entry] of Object.entries(session.entries)) {
+    if (entry.status === 'checked') {
+      checked.add(segmentId);
+    }
+  }
+  return checked;
+}
+
+/** Update one sentence's draft without touching other sentences' text. */
+export function setDictationDraft(
+  session: DictationSession,
+  segmentId: string,
+  draft: string,
+): DictationSession {
+  if ((session.drafts[segmentId] ?? '') === draft) {
+    return session;
+  }
+  if (draft.length === 0) {
+    if (!(segmentId in session.drafts)) {
+      return session;
+    }
+    const drafts = { ...session.drafts };
+    delete drafts[segmentId];
+    return { ...session, drafts };
+  }
+  return {
+    ...session,
+    drafts: { ...session.drafts, [segmentId]: draft },
+  };
+}
+
+/**
+ * Check one sentence from the original text and the learner's draft. Empty or
+ * punctuation-only input returns the session unchanged, so it never marks the
+ * sentence checked. A checked entry stays checked until `retryDictationSegment`.
+ */
+export function checkDictationSegment(
+  session: DictationSession,
+  segmentId: string,
+  originalText: string,
+  typed: string,
+): DictationSession {
+  const result = checkDictation(originalText, typed);
+  if (result === null) {
+    return session;
+  }
+  return {
+    ...session,
+    entries: {
+      ...session.entries,
+      [segmentId]: { status: 'checked', typed, result },
+    },
+    drafts: { ...session.drafts, [segmentId]: typed },
+  };
+}
+
+/** Thử lại: clear the sentence's draft and entry so it can be typed again. */
+export function retryDictationSegment(
+  session: DictationSession,
+  segmentId: string,
+): DictationSession {
+  const hasEntry = segmentId in session.entries;
+  const hasDraft = segmentId in session.drafts;
+  if (!hasEntry && !hasDraft) {
+    return session;
+  }
+
+  const entries = { ...session.entries };
+  delete entries[segmentId];
+  const drafts = { ...session.drafts };
+  delete drafts[segmentId];
+  return { ...session, entries, drafts };
 }
 
 export function selectDictationSegment(
@@ -126,8 +478,9 @@ export function moveDictation(
 }
 
 /**
- * Mark the current sentence skipped and advance. Skipping the last sentence
- * keeps the queue there; it still is not counted as done.
+ * Mark the current sentence skipped and advance. A checked sentence keeps its
+ * checked entry (never overwritten by Bỏ qua) but the queue still advances.
+ * Skipping the last sentence keeps the queue there; it is still not done.
  */
 export function skipDictationSegment(
   session: DictationSession,
@@ -140,13 +493,18 @@ export function skipDictationSegment(
   }
 
   const target = segments[index + 1] ?? current;
+  const entries =
+    session.entries[current.id]?.status === 'checked'
+      ? session.entries
+      : {
+          ...session.entries,
+          [current.id]: { status: 'skipped' as const },
+        };
+
   return {
     ...session,
     currentSegmentId: target.id,
-    entries: {
-      ...session.entries,
-      [current.id]: { status: 'skipped' },
-    },
+    entries,
   };
 }
 
@@ -161,7 +519,7 @@ export function setDictationRate(
 }
 
 /**
- * Concealed list label: sentence number, timestamp and skip state only. The
+ * Concealed list label: sentence number, timestamp and status only. The
  * sentence text and translation must never reach the accessible name before
  * the learner checks or reveals the answer.
  */
@@ -169,11 +527,17 @@ export function dictationRowLabel(
   index: number,
   segment: Pick<Segment, 'startMs' | 'endMs'>,
   skipped = false,
+  checked = false,
 ): string {
   const range = `${formatTime(segment.startMs / 1000)} đến ${formatTime(
     segment.endMs / 1000,
   )}`;
-  return `Câu ${index + 1}, ${range}${skipped ? ', đã bỏ qua' : ''}`;
+  const status = checked
+    ? ', đã kiểm tra'
+    : skipped
+      ? ', đã bỏ qua'
+      : '';
+  return `Câu ${index + 1}, ${range}${status}`;
 }
 
 /**
