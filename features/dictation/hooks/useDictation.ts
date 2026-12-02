@@ -38,6 +38,7 @@ import {
   revealDictationSegment,
   selectDictationSegment,
   setDictationDraft,
+  setDictationIgnoreEdgeExtras,
   setDictationRate,
   skipDictationSegment,
   writeDictationSession,
@@ -74,6 +75,11 @@ export type DictationController = {
   /** Number of original words to type in the current sentence. */
   wordCount: number;
   rate: DictationRate;
+  /**
+   * Per-video tolerance for typed words past the sentence's leading/trailing
+   * edge; on by default and panel-memory only. Applies to the next check/reveal.
+   */
+  ignoreEdgeExtras: boolean;
   canPrevious: boolean;
   canNext: boolean;
   /** Replay the current sentence once, without changing the saved rate. */
@@ -84,6 +90,7 @@ export type DictationController = {
   previous: () => void;
   skip: () => void;
   setRate: (rate: DictationRate) => void;
+  setIgnoreEdgeExtras: (value: boolean) => void;
   /** Persist the current sentence's draft in panel memory. */
   updateDraft: (text: string) => void;
   /** Check the current sentence; empty input is a no-op. Stops audio. */
@@ -594,6 +601,20 @@ export function useDictation(input: UseDictationInput): DictationController {
     [active, session, setVideoRate, videoKey, writeSession],
   );
 
+  const setIgnoreEdgeExtras = useCallback(
+    (value: boolean) => {
+      if (!active || session === null) {
+        return;
+      }
+      const next = setDictationIgnoreEdgeExtras(session, value);
+      if (next === session) {
+        return;
+      }
+      writeSession(videoKey, next);
+    },
+    [active, session, videoKey, writeSession],
+  );
+
   const currentIndex = dictationCurrentIndex(session, segments ?? []);
   const currentSegment =
     segments !== null && currentIndex >= 0
@@ -670,6 +691,7 @@ export function useDictation(input: UseDictationInput): DictationController {
     draft,
     wordCount,
     rate: session?.rate ?? DEFAULT_DICTATION_RATE,
+    ignoreEdgeExtras: session?.ignoreEdgeExtras ?? true,
     canPrevious: currentIndex > 0,
     canNext: currentIndex >= 0 && segments !== null && currentIndex < segments.length - 1,
     play,
@@ -678,6 +700,7 @@ export function useDictation(input: UseDictationInput): DictationController {
     previous,
     skip,
     setRate,
+    setIgnoreEdgeExtras,
     updateDraft,
     check,
     reveal,

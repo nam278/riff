@@ -24,6 +24,7 @@ import {
   revealDictationSegment,
   selectDictationSegment,
   setDictationDraft,
+  setDictationIgnoreEdgeExtras,
   setDictationRate,
   skipDictationSegment,
   tokenizeDictation,
@@ -392,6 +393,255 @@ describe('dictation checking', () => {
     // Missing/wrong words keep their surrounding separators too.
     expect(render('well-known', 'well')).toBe('well-known');
     expect(render('Hello,world', 'goodbye world')).toBe('Hello,world');
+  });
+});
+
+describe('dictation edge extras', () => {
+  type EdgeCase = {
+    name: string;
+    original: string;
+    typed: string;
+    expectedKinds: string[];
+    extras: string[];
+    ignoredExtras: string[];
+    counts: {
+      correct: number;
+      near: number;
+      missing: number;
+      wrong: number;
+    };
+  };
+
+  const CASES: EdgeCase[] = [
+    {
+      name: 'ignores an extra word before the first match',
+      original: 'hello world',
+      typed: 'oh hello world',
+      expectedKinds: ['correct', 'correct'],
+      extras: [],
+      ignoredExtras: ['oh'],
+      counts: { correct: 2, near: 0, missing: 0, wrong: 0 },
+    },
+    {
+      name: 'ignores an extra word after the last match',
+      original: 'hello world',
+      typed: 'hello world extra',
+      expectedKinds: ['correct', 'correct'],
+      extras: [],
+      ignoredExtras: ['extra'],
+      counts: { correct: 2, near: 0, missing: 0, wrong: 0 },
+    },
+    {
+      name: 'ignores extras on both edges at once',
+      original: 'hello world',
+      typed: 'oh hello world extra',
+      expectedKinds: ['correct', 'correct'],
+      extras: [],
+      ignoredExtras: ['oh', 'extra'],
+      counts: { correct: 2, near: 0, missing: 0, wrong: 0 },
+    },
+    {
+      name: 'keeps middle extras as extras beside ignored edge extras',
+      original: 'hello brave world',
+      typed: 'oh hello big brave world extra',
+      expectedKinds: ['correct', 'correct', 'correct'],
+      extras: ['big'],
+      ignoredExtras: ['oh', 'extra'],
+      counts: { correct: 3, near: 0, missing: 0, wrong: 0 },
+    },
+    {
+      name: 'pairs a boundary near-miss after a leading extra',
+      original: 'hello world',
+      typed: 'oh hello wrld',
+      expectedKinds: ['correct', 'near'],
+      extras: [],
+      ignoredExtras: ['oh'],
+      counts: { correct: 1, near: 1, missing: 0, wrong: 0 },
+    },
+    {
+      name: 'pairs a boundary near-miss before a trailing extra',
+      original: 'hello world',
+      typed: 'hello wrld extra',
+      expectedKinds: ['correct', 'near'],
+      extras: [],
+      ignoredExtras: ['extra'],
+      counts: { correct: 1, near: 1, missing: 0, wrong: 0 },
+    },
+    {
+      name: 'without an exact match pairs substitutions, then ignores the rest',
+      original: 'alpha beta',
+      typed: 'gamma delta epsilon',
+      expectedKinds: ['wrong', 'wrong'],
+      extras: [],
+      ignoredExtras: ['epsilon'],
+      counts: { correct: 0, near: 0, missing: 0, wrong: 2 },
+    },
+    {
+      name: 'keeps readable display forms on ignored extras',
+      original: 'hello world',
+      typed: 'Oh, hello world',
+      expectedKinds: ['correct', 'correct'],
+      extras: [],
+      ignoredExtras: ['Oh,'],
+      counts: { correct: 2, near: 0, missing: 0, wrong: 0 },
+    },
+  ];
+
+  it.each(CASES)('$name', (testCase) => {
+    const result = checkDictation(testCase.original, testCase.typed, {
+      ignoreEdgeExtras: true,
+    })!;
+
+    expect(kinds(result)).toEqual(testCase.expectedKinds);
+    expect(result.extras).toEqual(testCase.extras);
+    expect(result.ignoredExtras).toEqual(testCase.ignoredExtras);
+    expect(result.correct).toBe(testCase.counts.correct);
+    expect(result.near).toBe(testCase.counts.near);
+    expect(result.missing).toBe(testCase.counts.missing);
+    expect(result.wrong).toBe(testCase.counts.wrong);
+    expect(result.total).toBe(testCase.expectedKinds.length);
+  });
+
+  it('is strict by default and when the option is explicitly off', () => {
+    const strictDefault = checkDictation(
+      'hello world',
+      'oh hello world',
+    )!;
+    expect(strictDefault.extras).toEqual(['oh']);
+    expect(strictDefault.ignoredExtras).toEqual([]);
+
+    const strictOff = checkDictation('hello world', 'oh hello world extra', {
+      ignoreEdgeExtras: false,
+    })!;
+    expect(strictOff.extras).toEqual(['oh', 'extra']);
+    expect(strictOff.ignoredExtras).toEqual([]);
+  });
+
+  it('always exposes ignoredExtras, even when empty', () => {
+    expect(checkDictation('hello world', 'hello world')!.ignoredExtras).toEqual(
+      [],
+    );
+    expect(checkDictation('hello world', 'hello BIG world')!.ignoredExtras).toEqual(
+      [],
+    );
+  });
+
+  it('never changes counts between the strict and tolerant diffs', () => {
+    const original = 'hello brave world';
+    const typed = 'oh hello big brave world extra';
+    const strict = checkDictation(original, typed)!;
+    const tolerant = checkDictation(original, typed, {
+      ignoreEdgeExtras: true,
+    })!;
+
+    expect(strict.extras).toEqual(['oh', 'big', 'extra']);
+    expect(tolerant.extras).toEqual(['big']);
+    expect(tolerant.ignoredExtras).toEqual(['oh', 'extra']);
+    expect(tolerant.correct).toBe(strict.correct);
+    expect(tolerant.near).toBe(strict.near);
+    expect(tolerant.missing).toBe(strict.missing);
+    expect(tolerant.wrong).toBe(strict.wrong);
+    expect(tolerant.total).toBe(strict.total);
+  });
+});
+
+describe('dictation session edge tolerance', () => {
+  it('defaults a fresh session to on and toggles through one pure setter', () => {
+    const session = createDictationSession(SEGMENTS, 'seg_0');
+
+    expect(session.ignoreEdgeExtras).toBe(true);
+    expect(setDictationIgnoreEdgeExtras(session, true)).toBe(session);
+
+    const off = setDictationIgnoreEdgeExtras(session, false);
+    expect(off.ignoreEdgeExtras).toBe(false);
+    expect(off.currentSegmentId).toBe('seg_0');
+    expect(off.rate).toBe(session.rate);
+    // Pure: the input session is never mutated.
+    expect(session.ignoreEdgeExtras).toBe(true);
+  });
+
+  it('passes the session toggle to check and reveal', () => {
+    const on = createDictationSession(SEGMENTS, 'seg_0');
+    const off = setDictationIgnoreEdgeExtras(on, false);
+
+    const checkedOn = checkDictationSegment(
+      on,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'oh hello there',
+    );
+    const checkedOff = checkDictationSegment(
+      off,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'oh hello there',
+    );
+    const onEntry = dictationEntry(checkedOn, 'seg_0');
+    const offEntry = dictationEntry(checkedOff, 'seg_0');
+    if (onEntry?.status !== 'checked' || offEntry?.status !== 'checked') {
+      throw new Error('expected checked entries');
+    }
+    expect(onEntry.result.ignoredExtras).toEqual(['oh']);
+    expect(onEntry.result.extras).toEqual([]);
+    expect(offEntry.result.ignoredExtras).toEqual([]);
+    expect(offEntry.result.extras).toEqual(['oh']);
+
+    const revealedOn = revealDictationSegment(
+      on,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'oh hello there',
+    );
+    const revealedOff = revealDictationSegment(
+      off,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'oh hello there',
+    );
+    const revealedOnEntry = dictationEntry(revealedOn, 'seg_0');
+    const revealedOffEntry = dictationEntry(revealedOff, 'seg_0');
+    if (
+      revealedOnEntry?.status !== 'revealed' ||
+      revealedOffEntry?.status !== 'revealed'
+    ) {
+      throw new Error('expected revealed entries');
+    }
+    expect(revealedOnEntry.result?.ignoredExtras).toEqual(['oh']);
+    expect(revealedOffEntry.result?.ignoredExtras).toEqual([]);
+    expect(revealedOffEntry.result?.extras).toEqual(['oh']);
+  });
+
+  it('keeps the toggle across sentence switches and retry', () => {
+    let session = setDictationIgnoreEdgeExtras(
+      createDictationSession(SEGMENTS, 'seg_0'),
+      false,
+    );
+    session = checkDictationSegment(
+      session,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'hello there',
+    );
+
+    const next = moveDictation(session, SEGMENTS, 1);
+    expect(next.ignoreEdgeExtras).toBe(false);
+
+    const back = selectDictationSegment(next, 'seg_0', SEGMENTS);
+    expect(back.ignoreEdgeExtras).toBe(false);
+
+    // Thử lại reopens the sentence but keeps the learner's session choice.
+    const retried = retryDictationSegment(back, 'seg_0');
+    expect(retried.ignoreEdgeExtras).toBe(false);
+    expect(dictationEntry(retried, 'seg_0')).toBeNull();
+  });
+
+  it('gives a restarted (fresh) session the tolerance back on', () => {
+    const off = setDictationIgnoreEdgeExtras(
+      createDictationSession(SEGMENTS, 'seg_0'),
+      false,
+    );
+    expect(off.ignoreEdgeExtras).toBe(false);
+    expect(createDictationSession(SEGMENTS, null).ignoreEdgeExtras).toBe(true);
   });
 });
 

@@ -1,10 +1,10 @@
 /**
- * Nghe chép engine and session rules (v1.10, issues #46/#48/#49).
+ * Nghe chép engine and session rules (v1.10, issues #46/#48/#49/#52).
  *
  * The engine is pure: normalization, tokenization, word alignment, near-miss
  * detection and counts. A session lives in side-panel memory only: the current
- * sentence, the local 0.75x/1x rate, per-sentence drafts and entries. Nothing
- * here touches storage, Chrome or React.
+ * sentence, the local 0.75x/1x rate, the edge-extras tolerance, per-sentence
+ * drafts and entries. Nothing here touches storage, Chrome or React.
  */
 
 import { formatTime } from './format';
@@ -47,14 +47,29 @@ export type DictationWord = {
 export type DictationResult = {
   /** One entry per original word, in the original sentence order. */
   words: DictationWord[];
-  /** Typed display words with no original counterpart. */
+  /** Typed display words with no original counterpart inside the sentence. */
   extras: string[];
+  /**
+   * Typed display words tolerated beyond the sentence's leading/trailing edge
+   * when `ignoreEdgeExtras` is on (audio bleeding in from a neighbour). They
+   * never count toward `extras`, the word counts or accuracy.
+   */
+  ignoredExtras: string[];
   correct: number;
   near: number;
   missing: number;
   wrong: number;
   /** Original word total (`words.length`). */
   total: number;
+};
+
+export type DictationCheckOptions = {
+  /**
+   * Tolerate typed words past the last paired word of the leading/trailing LCS
+   * gap. Middle-gap extras are always strict. Defaults to false here; the
+   * dictation session defaults it to true.
+   */
+  ignoreEdgeExtras?: boolean;
 };
 
 const WORD_PATTERN = /[\p{L}\p{N}]+(?:['’‘`´][\p{L}\p{N}]+)*/gu;
@@ -201,11 +216,17 @@ function editDistance(first: string, second: string): number {
  * least four characters and the edit distance is exactly one; near-misses are
  * highlighted but never counted as correct.
  *
+ * With `ignoreEdgeExtras`, typed words beyond the paired substitutions in the
+ * leading and trailing LCS gaps are collected in `ignoredExtras` instead of
+ * `extras`; middle gaps stay strict. Pairing still happens before the edge
+ * rule, so a near/wrong word at the boundary keeps its classification.
+ *
  * Empty, whitespace-only or punctuation-only input is a no-op (`null`).
  */
 export function checkDictation(
   original: string,
   typed: string,
+  options: DictationCheckOptions = {},
 ): DictationResult | null {
   const originalTokens = tokenizeDictation(original);
   const typedTokens = tokenizeDictation(typed);
@@ -218,11 +239,18 @@ export function checkDictation(
     originalTokens.length,
   ).fill('missing');
   const extras: string[] = [];
+  const ignoredExtras: string[] = [];
+  const tolerateEdge = options.ignoreEdgeExtras === true;
 
   let originalStart = 0;
   let typedStart = 0;
 
-  const classifyGap = (originalEnd: number, typedEnd: number) => {
+  /**
+   * Pair substitutions positionally, then classify any remaining typed words.
+   * `edge` marks the leading gap (before the first match) and the trailing gap
+   * (after the last match); the single no-match gap is edge-only too.
+   */
+  const classifyGap = (originalEnd: number, typedEnd: number, edge: boolean) => {
     const originalGap = originalTokens.slice(originalStart, originalEnd);
     const typedGap = typedTokens.slice(typedStart, typedEnd);
     const pairCount = Math.min(originalGap.length, typedGap.length);
@@ -236,20 +264,28 @@ export function checkDictation(
       kinds[originalStart + index] = near ? 'near' : 'wrong';
     }
     for (let index = pairCount; index < typedGap.length; index += 1) {
-      extras.push(typedGap[index]!.display);
+      const display = typedGap[index]!.display;
+      if (tolerateEdge && edge) {
+        ignoredExtras.push(display);
+      } else {
+        extras.push(display);
+      }
     }
 
     originalStart = originalEnd;
     typedStart = typedEnd;
   };
 
-  for (const [originalIndex, typedIndex] of matches) {
-    classifyGap(originalIndex, typedIndex);
+  matches.forEach(([originalIndex, typedIndex], matchIndex) => {
+    // Only the gap before the first match is a leading edge; every other gap
+    // followed by a match is inside the sentence.
+    classifyGap(originalIndex, typedIndex, matchIndex === 0);
     kinds[originalIndex] = 'correct';
     originalStart = originalIndex + 1;
     typedStart = typedIndex + 1;
-  }
-  classifyGap(originalTokens.length, typedTokens.length);
+  });
+  // The final gap is the trailing edge; with no matches it is the only gap.
+  classifyGap(originalTokens.length, typedTokens.length, true);
 
   let correct = 0;
   let near = 0;
@@ -274,6 +310,7 @@ export function checkDictation(
       separator: token.separator,
     })),
     extras,
+    ignoredExtras,
     correct,
     near,
     missing,
@@ -331,6 +368,12 @@ export type DictationSession = {
   currentSegmentId: string | null;
   /** Local to Nghe chép; the saved Luyện rate is never mutated. */
   rate: DictationRate;
+  /**
+   * Tolerate typed words past the sentence's leading/trailing edge (typically
+   * audio bleeding in from the neighbouring sentence). Per video, panel memory
+   * only; a fresh session starts with it on.
+   */
+  ignoreEdgeExtras: boolean;
   entries: Readonly<Record<string, DictationEntry>>;
   /** Per-sentence textarea drafts, kept across navigation. */
   drafts: Readonly<Record<string, string>>;
@@ -353,6 +396,7 @@ export function createDictationSession(
   return {
     currentSegmentId: preferred?.id ?? null,
     rate: DEFAULT_DICTATION_RATE,
+    ignoreEdgeExtras: true,
     entries: {},
     drafts: {},
   };
@@ -464,7 +508,9 @@ export function checkDictationSegment(
   if (session.entries[segmentId]?.status === 'revealed') {
     return session;
   }
-  const result = checkDictation(originalText, typed);
+  const result = checkDictation(originalText, typed, {
+    ignoreEdgeExtras: session.ignoreEdgeExtras,
+  });
   if (result === null) {
     return session;
   }
@@ -501,7 +547,9 @@ export function revealDictationSegment(
       [segmentId]: {
         status: 'revealed',
         typed,
-        result: checkDictation(originalText, typed),
+        result: checkDictation(originalText, typed, {
+          ignoreEdgeExtras: session.ignoreEdgeExtras,
+        }),
       },
     },
     drafts: { ...session.drafts, [segmentId]: typed },
@@ -605,6 +653,17 @@ export function setDictationRate(
     return session;
   }
   return { ...session, rate };
+}
+
+/** Toggle the per-video edge-extras tolerance; an unchanged value is a no-op. */
+export function setDictationIgnoreEdgeExtras(
+  session: DictationSession,
+  ignoreEdgeExtras: boolean,
+): DictationSession {
+  if (session.ignoreEdgeExtras === ignoreEdgeExtras) {
+    return session;
+  }
+  return { ...session, ignoreEdgeExtras };
 }
 
 /**

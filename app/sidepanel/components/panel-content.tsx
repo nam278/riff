@@ -134,8 +134,10 @@ export function PanelContent({
               draft={dictation.draft}
               endMs={currentSegment.endMs}
               entry={dictation.entry}
+              ignoreEdgeExtras={dictation.ignoreEdgeExtras}
               onCheck={dictation.check}
               onDraftChange={dictation.updateDraft}
+              onIgnoreEdgeExtrasChange={dictation.setIgnoreEdgeExtras}
               onNext={dictation.next}
               onPlay={dictation.play}
               onPrevious={dictation.previous}
