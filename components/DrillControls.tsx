@@ -22,7 +22,6 @@ type DrillControlsProps = {
   manualDisabled?: boolean;
   drillPhase: DrillPhase;
   recorderStage: RecorderStage;
-  countdown: number;
   canCompare: boolean;
   compareRunning: boolean;
   canRecord: boolean;
@@ -91,7 +90,6 @@ export function DrillControls({
   manualDisabled = false,
   drillPhase,
   recorderStage,
-  countdown,
   canCompare,
   compareRunning,
   canRecord,
@@ -112,8 +110,7 @@ export function DrillControls({
 }: DrillControlsProps) {
   const active = phase === 'playing' || phase === 'gap';
   const canPlay = range !== null && !disabled;
-  const canStopRecording =
-    recorderStage === 'countdown' || recorderStage === 'recording';
+  const canStopRecording = recorderStage === 'recording';
   const canCancelSetup =
     recorderStage === 'permission' ||
     recorderStage === 'waiting-pause' ||
@@ -124,9 +121,7 @@ export function DrillControls({
     recorderStage === 'idle';
 
   const recordLabel = canStopRecording
-    ? recorderStage === 'countdown'
-      ? `Huỷ ${countdown}`
-      : 'Dừng thu'
+    ? 'Dừng thu'
     : canCancelSetup
       ? 'Huỷ'
       : recorderStage === 'saving'
@@ -137,9 +132,7 @@ export function DrillControls({
     <Button
       aria-label={
         canStopRecording
-          ? recorderStage === 'countdown'
-            ? 'Huỷ đếm ngược ghi âm'
-            : 'Dừng ghi âm'
+          ? 'Dừng ghi âm'
           : canCancelSetup
             ? 'Huỷ chờ cấp quyền micro'
             : recordCta

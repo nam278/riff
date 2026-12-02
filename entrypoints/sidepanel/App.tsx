@@ -1,5 +1,5 @@
 import { Clapperboard, Radio, Sparkles, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -38,6 +38,7 @@ import { useDrill } from './hooks/useDrill';
 import { useProgressPersistence } from './hooks/useProgressPersistence';
 import { useRecorder } from './hooks/useRecorder';
 import { useRiffTranslation } from './hooks/useRiffTranslation';
+import { useSegmentTranslations } from './hooks/useSegmentTranslations';
 import { useRiffSession } from './hooks/useRiffSession';
 import { useThemePreference } from './hooks/useThemePreference';
 import { useTranslationPreference } from './hooks/useTranslationPreference';
@@ -156,6 +157,22 @@ export default function App() {
     videoId: view.videoId,
     tabId: view.tabId,
   });
+  const [visibleIds, setVisibleIds] = useState<string[]>([]);
+  const handleVisibleChange = useCallback((ids: string[]) => {
+    setVisibleIds(ids);
+  }, []);
+  const segmentTranslations = useSegmentTranslations({
+    enabled: translationPreference.enabled,
+    source: translationPreference.source,
+    resolvedSource: translation.activeSource,
+    activeStatus: translation.status,
+    videoId: view.videoId,
+    segments: view.segments ?? [],
+    activeId: view.activeSegmentId,
+    visibleIds,
+    youtubeCues: translation.cues,
+    activeTranslation: translation.translation,
+  });
   const riffDurationMs = range ? range.endMs - range.startMs : 0;
   const drill = useDrill(view.loopPhase, view.loopDoneCount);
   const recorder = useRecorder({
@@ -211,27 +228,25 @@ export default function App() {
           ? 'Đang khởi động micro…'
           : recorder.stage === 'saving'
             ? 'Đang lưu bản ghi…'
-            : recorder.stage === 'countdown'
-              ? 'Đếm ngược — bắt đầu nói khi hết số.'
-              : recorder.stage === 'recording'
-                ? 'Đang thu — bấm Dừng khi nói xong.'
-                : aba.running
-                  ? 'Đang phát cặp A/B/A — đợi xong rồi ghi.'
-                  : drill.state.phase === 'recording' && !drill.state.recordingStarted
-                    ? 'Riff đã dừng — bấm Ghi âm để nói.'
-                    : drill.state.phase === 'take2'
-                      ? 'Lượt ghi thứ 2 — bấm Ghi âm.'
-                      : drill.state.phase === 'reviewing' && !drill.state.reviewed
-                        ? 'Nghe cặp A/B/A rồi chọn Đạt hoặc Chưa.'
-                        : drill.state.phase === 'reviewing' && drill.state.reviewed
-                          ? 'Chọn Đạt nếu ổn, Chưa nếu muốn luyện lại.'
-                          : drill.state.phase === 'rated'
-                            ? drill.state.rating === 'good'
-                              ? 'Đạt — chọn Câu tiếp trong thẻ Bản ghi.'
-                              : 'Chưa — bấm Luyện lại trong thẻ Bản ghi.'
-                            : recorder.error
-                              ? recorderErrorMessage(recorder.error)
-                              : null;
+            : recorder.stage === 'recording'
+              ? 'Đang thu — bấm Dừng khi nói xong.'
+              : aba.running
+                ? 'Đang phát cặp A/B/A — đợi xong rồi ghi.'
+                : drill.state.phase === 'recording' && !drill.state.recordingStarted
+                  ? 'Riff đã dừng — bấm Ghi âm để nói.'
+                  : drill.state.phase === 'take2'
+                    ? 'Lượt ghi thứ 2 — bấm Ghi âm.'
+                    : drill.state.phase === 'reviewing' && !drill.state.reviewed
+                      ? 'Nghe cặp A/B/A rồi chọn Đạt hoặc Chưa.'
+                      : drill.state.phase === 'reviewing' && drill.state.reviewed
+                        ? 'Chọn Đạt nếu ổn, Chưa nếu muốn luyện lại.'
+                        : drill.state.phase === 'rated'
+                          ? drill.state.rating === 'good'
+                            ? 'Đạt — chọn Câu tiếp trong thẻ Bản ghi.'
+                            : 'Chưa — bấm Luyện lại trong thẻ Bản ghi.'
+                          : recorder.error
+                            ? recorderErrorMessage(recorder.error)
+                            : null;
 
   const ratingDisabled =
     controlsDisabled ||
@@ -417,7 +432,6 @@ export default function App() {
       rating={drill.state.rating}
       recorder={{
         stage: recorder.stage,
-        countdown: recorder.countdown,
         elapsedMs: recorder.elapsedMs,
         autoStopMs: recorder.autoStopMs,
         error: recorder.error,
@@ -557,8 +571,11 @@ export default function App() {
           <SegmentList
             activeId={view.activeSegmentId}
             onSelect={handleSelectRiff}
+            onVisibleChange={handleVisibleChange}
+            pending={segmentTranslations.pending}
             progress={view.progress}
             segments={view.segments}
+            translations={segmentTranslations.translations}
           />
         ) : (
           <LoadingRiffs />
@@ -656,7 +673,6 @@ export default function App() {
           }
           canRecord={canRecord}
           compareRunning={aba.running}
-          countdown={recorder.countdown}
           disabled={controlsDisabled}
           disabledReason={disabledReason}
           drillPhase={drill.state.phase}

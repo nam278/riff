@@ -6,12 +6,12 @@
  *   - §8.2 constraints and the §8.3 recorder settings;
  *   - mime negotiation, auto-stop cap and the wall-clock take duration;
  *   - the Vietnamese duration signal and the permission/deep-link rules;
- *   - the recorder stage machine (permission -> pause -> arming -> countdown
- *     -> recording -> saving), so the hook only performs the effects.
+ *   - the recorder stage machine (permission -> pause -> arming -> recording
+ *     -> saving), so the hook only performs the effects.
  *
- * Countdown starts only after `MediaRecorder.onstart`; the video must already
- * be paused (plus a short settle) before recording begins, so repeat-after
- * never captures speaker bleed.
+ * Recording starts as soon as `MediaRecorder.onstart` fires; the video must
+ * already be paused (plus a short settle), so repeat-after never captures
+ * speaker bleed and no countdown delay is added.
  */
 
 import type {
@@ -46,8 +46,6 @@ export const AUTO_STOP_MIN_MS = 6000;
 export const AUTO_STOP_MAX_MS = 15_000;
 export const AUTO_STOP_PADDING_MS = 2000;
 
-export const COUNTDOWN_FROM = 3;
-export const COUNTDOWN_STEP_MS = 1000;
 export const RECORDER_START_TIMEOUT_MS = 2500;
 export const MAX_TAKES = 2;
 
@@ -384,7 +382,6 @@ export type RecorderStage =
   | 'permission'
   | 'waiting-pause'
   | 'arming'
-  | 'countdown'
   | 'recording'
   | 'saving';
 
@@ -398,8 +395,6 @@ export type RecorderError =
 
 export type RecorderState = {
   stage: RecorderStage;
-  /** 3 -> 2 -> 1 while counting down; 0 outside the countdown. */
-  countdown: number;
   error: RecorderError | null;
 };
 
@@ -409,7 +404,6 @@ export type RecorderEvent =
   | { type: 'MIC_DENIED'; error?: MicErrorKind }
   | { type: 'PAUSE_CONFIRMED' }
   | { type: 'RECORDER_STARTED' }
-  | { type: 'COUNTDOWN_TICK' }
   | { type: 'STOP_REQUESTED' }
   | { type: 'TAKE_SAVED' }
   | { type: 'CANCEL' }
@@ -418,7 +412,7 @@ export type RecorderEvent =
   | { type: 'RESET' };
 
 export function createRecorderState(): RecorderState {
-  return { stage: 'idle', countdown: 0, error: null };
+  return { stage: 'idle', error: null };
 }
 
 function deniedError(kind: MicErrorKind | undefined): RecorderError {
@@ -443,12 +437,12 @@ export function recorderReduce(
   switch (event.type) {
     case 'REQUEST_PERMISSION':
       return state.stage === 'idle'
-        ? { stage: 'permission', countdown: 0, error: null }
+        ? { stage: 'permission', error: null }
         : state;
 
     case 'PERMISSION_GRANTED':
       return state.stage === 'permission'
-        ? { stage: 'waiting-pause', countdown: 0, error: null }
+        ? { stage: 'waiting-pause', error: null }
         : state;
 
     case 'MIC_DENIED':
@@ -456,31 +450,22 @@ export function recorderReduce(
         ? state
         : {
             stage: 'idle',
-            countdown: 0,
             error: deniedError(event.error),
           };
 
     case 'PAUSE_CONFIRMED':
       return state.stage === 'waiting-pause'
-        ? { stage: 'arming', countdown: 0, error: null }
+        ? { stage: 'arming', error: null }
         : state;
 
     case 'RECORDER_STARTED':
       return state.stage === 'arming'
-        ? { stage: 'countdown', countdown: COUNTDOWN_FROM, error: null }
+        ? { stage: 'recording', error: null }
         : state;
-
-    case 'COUNTDOWN_TICK':
-      if (state.stage !== 'countdown') {
-        return state;
-      }
-      return state.countdown > 1
-        ? { ...state, countdown: state.countdown - 1 }
-        : { stage: 'recording', countdown: 0, error: null };
 
     case 'STOP_REQUESTED':
       return state.stage === 'recording'
-        ? { stage: 'saving', countdown: 0, error: null }
+        ? { stage: 'saving', error: null }
         : state;
 
     case 'TAKE_SAVED':
@@ -494,7 +479,7 @@ export function recorderReduce(
       return state.error === null ? state : { ...state, error: null };
 
     case 'FAILED':
-      return { stage: 'idle', countdown: 0, error: event.error };
+      return { stage: 'idle', error: event.error };
   }
 }
 
@@ -503,9 +488,9 @@ export function isRecorderActive(stage: RecorderStage): boolean {
   return stage !== 'idle';
 }
 
-/** True while audio is being captured (countdown included). */
+/** True while audio is being captured. */
 export function isRecorderCapturing(stage: RecorderStage): boolean {
-  return stage === 'countdown' || stage === 'recording';
+  return stage === 'recording';
 }
 
 export function recorderErrorMessage(error: RecorderError): string {

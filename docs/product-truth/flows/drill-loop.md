@@ -44,7 +44,7 @@ sequenceDiagram
     U->>P: bấm Record (sau khi riff dứt)
     P->>P: mic permission (nếu chưa có)
     P->>P: chờ video pause + 150ms
-    P->>P: countdown + MediaRecorder take 1
+    P->>P: MediaRecorder take 1 (thu ngay)
     P->>P: Nghe cặp (A/B/A) + take 2
     U->>P: Đạt / Chưa
     P->>S: progress:<videoId>
@@ -98,9 +98,9 @@ Toggle **Bản dịch** ở header (mặc định tắt) và select **Nguồn d�
 
 Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nên không bleed.
 
-- Lần đầu: nếu quyền mic `prompt`, mở `mic-permission.html`; user grant; đóng page.
+- Lần đầu: nếu quyền mic `prompt`, mở `mic-permission.html`; user grant; đóng tab, chờ tab YouTube active lại, rồi thu ngay — không cần bấm Ghi âm lần nữa.
 - Tắt `echoCancellation`, `noiseSuppression`, `autoGainControl`.
-- Đợi `pause` + 150ms; pre-warm stream; `MediaRecorder.start(1000)`; đợi `onstart`; countdown 3-2-1.
+- Đợi `pause` + 150ms; pre-warm stream; `MediaRecorder.start(1000)`; đợi `onstart` rồi thu ngay, không countdown.
 - Auto-stop `min(15s, max(6s, segmentDuration + 2s))`.
 - Giữ take 1 và take 2 trong session; không persist audio.
 

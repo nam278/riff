@@ -1,5 +1,5 @@
 import { Check, ChevronRight } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 
 import { formatTime } from '@/lib/format';
 import type { Segment } from '@/lib/messages';
@@ -11,6 +11,12 @@ type SegmentListProps = {
   activeId: string | null;
   progress: Progress;
   onSelect: (id: string) => void;
+  /** Vietnamese translations keyed by segment id. */
+  translations?: ReadonlyMap<string, string>;
+  /** Rows whose on-device translation is in flight. */
+  pending?: ReadonlySet<string>;
+  /** Reports the riff ids currently inside the scroll viewport. */
+  onVisibleChange?: (ids: string[]) => void;
 };
 
 const STATUS_LABEL = {
@@ -31,7 +37,59 @@ export const SegmentList = memo(function SegmentList({
   activeId,
   progress,
   onSelect,
+  translations,
+  pending,
+  onVisibleChange,
 }: SegmentListProps) {
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (!onVisibleChange) {
+      return;
+    }
+    const list = listRef.current;
+    if (!list) {
+      return;
+    }
+    const nodes = Array.from(
+      list.querySelectorAll<HTMLElement>('[data-segment-id]'),
+    );
+    if (nodes.length === 0) {
+      return;
+    }
+
+    const visible = new Set<string>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let changed = false;
+        for (const entry of entries) {
+          const id = (entry.target as HTMLElement).dataset.segmentId;
+          if (!id) {
+            continue;
+          }
+          if (entry.isIntersecting) {
+            if (!visible.has(id)) {
+              visible.add(id);
+              changed = true;
+            }
+          } else if (visible.delete(id)) {
+            changed = true;
+          }
+        }
+        if (changed) {
+          onVisibleChange([...visible]);
+        }
+      },
+      // Start a little below the fold so scrolling stays ahead of the queue.
+      { rootMargin: '0px 0px 160px 0px' },
+    );
+
+    for (const node of nodes) {
+      observer.observe(node);
+    }
+    return () => observer.disconnect();
+  }, [segments, onVisibleChange]);
+
   return (
     <section aria-labelledby="riff-list-title" className="flex flex-col gap-2">
       <div className="flex items-end justify-between px-0.5">
@@ -43,19 +101,21 @@ export const SegmentList = memo(function SegmentList({
         </p>
       </div>
 
-      <ul className="flex flex-col gap-1.5">
+      <ul className="flex flex-col gap-1.5" ref={listRef}>
         {segments.map((segment, index) => {
           const active = segment.id === activeId;
           const status = riffStatus(progress, segment.id);
           const attempts = progress.riffState[segment.id]?.attempts ?? 0;
+          const translation = translations?.get(segment.id) ?? null;
+          const translating = pending?.has(segment.id) ?? false;
 
           return (
-            <li key={segment.id}>
+            <li data-segment-id={segment.id} key={segment.id}>
               <button
                 aria-current={active ? 'true' : undefined}
                 aria-label={`Riff ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(
                   segment.endMs / 1000,
-                )}: ${segment.text}`}
+                )}: ${segment.text}${translation ? ` — ${translation}` : ''}`}
                 aria-pressed={active}
                 className={cn(
                   'group flex w-full items-start gap-2.5 rounded-lg border-2 px-2.5 py-2 text-left transition-all outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
@@ -112,6 +172,21 @@ export const SegmentList = memo(function SegmentList({
                   <span className="mt-1 block text-sm leading-snug font-bold">
                     {segment.text}
                   </span>
+                  {translation ? (
+                    <span
+                      className="mt-0.5 block text-[13px] leading-snug font-bold text-muted-foreground"
+                      lang="vi"
+                    >
+                      {translation}
+                    </span>
+                  ) : translating ? (
+                    <span
+                      className="mt-0.5 block text-[11px] font-bold text-muted-foreground italic"
+                      lang="vi"
+                    >
+                      Đang dịch…
+                    </span>
+                  ) : null}
                 </span>
 
                 <ChevronRight

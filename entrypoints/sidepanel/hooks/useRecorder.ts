@@ -9,9 +9,11 @@
  * deep link to Chrome site settings.
  *
  * Recording flow (§8.3): stop the loop, poll `GET_VIDEO_STATE` until the video
- * is paused, wait 150ms, start `MediaRecorder` with the Opus/WebM settings and
- * only then run the 3–2–1 countdown. Takes live in memory only: the hook keeps
- * at most two Blobs/object URLs and revokes the ones it drops.
+ * is paused, wait 150ms, start `MediaRecorder` with the Opus/WebM settings, and
+ * record immediately — no countdown. After a first grant the panel closes the
+ * permission tab, waits for the YouTube tab to be active, then records. Takes
+ * live in memory only: the hook keeps at most two Blobs/object URLs and revokes
+ * the ones it drops.
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -21,7 +23,6 @@ import type { DrillEvent } from '../../../lib/drill';
 import { isRouteError, isVideoState } from '../guards';
 import {
   AUTO_STOP_MIN_MS,
-  COUNTDOWN_STEP_MS,
   MAX_TAKES,
   MIC_CONSTRAINTS,
   MIC_PROMPT_TIMEOUT_MS,
@@ -67,7 +68,6 @@ type UseRecorderOptions = {
 
 export type RecorderController = {
   stage: RecorderStage;
-  countdown: number;
   elapsedMs: number;
   autoStopMs: number;
   error: RecorderError | null;
@@ -376,13 +376,6 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       return;
     }
 
-    if (stage === 'countdown') {
-      discardRun();
-      dispatch({ type: 'CANCEL' });
-      clearTimers();
-      return;
-    }
-
     if (stage === 'recording') {
       dispatch({ type: 'STOP_REQUESTED' });
       clearTimers();
@@ -455,6 +448,35 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       await sleep(PAUSE_POLL_MS);
     }
     return false;
+  }, []);
+
+  /**
+   * Wait until the YouTube tab owns the window again after the permission tab
+   * closes. First grants used to record while the permission page was still in
+   * front, so the learner missed the start of the take. The wait is short and
+   * best-effort; recording proceeds even if the tab never becomes active.
+   */
+  const waitForYouTubeTabActive = useCallback(async (): Promise<void> => {
+    const api = chromeApi();
+    const target = useRiffStore.getState().tabId;
+    if (!api?.tabs?.query || target === null) {
+      return;
+    }
+    const deadline = Date.now() + 800;
+    while (Date.now() < deadline) {
+      try {
+        const tabs = await api.tabs.query({
+          active: true,
+          currentWindow: true,
+        });
+        if (tabs.some((tab) => tab.id === target)) {
+          return;
+        }
+      } catch {
+        return;
+      }
+      await sleep(80);
+    }
   }, []);
 
   const start = useCallback(async () => {
@@ -567,8 +589,16 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         return;
       }
 
-      // The video is paused; give the speaker path 150ms to go quiet so a
-      // repeat-after take never catches the tail of the original.
+      // The video is paused; wait for the permission tab to close and the
+      // YouTube tab to come forward before the quiet settle, so the learner
+      // sees the panel when recording starts.
+      await waitForYouTubeTabActive();
+      if (runId !== runIdRef.current) {
+        return;
+      }
+
+      // Give the speaker path 150ms to go quiet so a repeat-after take never
+      // catches the tail of the original.
       await sleep(PAUSE_SETTLE_MS);
       if (runId !== runIdRef.current) {
         return;
@@ -684,8 +714,8 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
           return;
         }
         recordingStartedAtRef.current = Date.now();
-        // The drill marks recording only when speaking starts, after the
-        // countdown; cancelling the countdown leaves the riff armed.
+        // The drill marks recording as soon as the recorder is live; there is
+        // no countdown to cancel, so the take starts at the learner's voice.
         optionsRef.current.onDrillEvent({ type: 'RECORD_START' });
         setElapsedMs(0);
         const interval = window.setInterval(() => {
@@ -701,21 +731,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         timersRef.current.push(timeout);
       };
 
-      const tick = (remaining: number) => {
-        const timer = window.setTimeout(() => {
-          if (runId !== runIdRef.current) {
-            return;
-          }
-          dispatch({ type: 'COUNTDOWN_TICK' });
-          if (remaining > 1) {
-            tick(remaining - 1);
-          } else {
-            beginRecording();
-          }
-        }, COUNTDOWN_STEP_MS);
-        timersRef.current.push(timer);
-      };
-      tick(3);
+      beginRecording();
     } finally {
       busyRef.current = false;
     }
@@ -728,6 +744,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     stop,
     waitForGrant,
     waitForVideoPaused,
+    waitForYouTubeTabActive,
   ]);
 
   const openSettings = useCallback(() => {
@@ -759,10 +776,10 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       optionsRef.current.onDrillEvent({ type: 'MIC_GRANTED' });
     }
     grantWaiterRef.current?.(true);
-    // Give the permission page time to show its success state; it normally
-    // closes itself after ~900ms.
+    // Close the permission tab now instead of leaving it up for a success
+    // animation: `start()` waits for the YouTube tab, then records at once.
     if (micTabIdRef.current !== null) {
-      window.setTimeout(closePage, 1200);
+      closePage();
     }
   }, [closePage]);
 
@@ -873,7 +890,6 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
   return useMemo(
     () => ({
       stage: state.stage,
-      countdown: state.countdown,
       elapsedMs,
       autoStopMs: autoStop,
       error: state.error,
@@ -886,7 +902,6 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       active: isRecorderActive(state.stage),
       capturing: isRecorderCapturing(state.stage),
       canStop:
-        state.stage === 'countdown' ||
         state.stage === 'recording' ||
         state.stage === 'permission' ||
         state.stage === 'waiting-pause' ||
@@ -899,7 +914,6 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     }),
     [
       state.stage,
-      state.countdown,
       state.error,
       elapsedMs,
       autoStop,

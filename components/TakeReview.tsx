@@ -25,7 +25,6 @@ import { cn } from '@/lib/utils';
 
 type RecorderView = {
   stage: RecorderStage;
-  countdown: number;
   elapsedMs: number;
   autoStopMs: number;
   error: RecorderError | null;
@@ -182,7 +181,6 @@ export function TakeReview({
 
         <Recorder
           autoStopMs={recorder.autoStopMs}
-          countdown={recorder.countdown}
           elapsedMs={recorder.elapsedMs}
           error={recorder.error}
           micBlocked={recorder.micBlocked}

@@ -63,7 +63,6 @@ export function resolveTranslationSource(
 
 /** How far outside the riff a translated cue may still be a match. */
 export const TRANSLATION_NEAREST_MS = 500;
-
 function cleanCueText(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
@@ -125,6 +124,63 @@ export function translationForRange(
     }
   }
   return best?.text ?? null;
+}
+
+/**
+ * Map every riff to the Vietnamese cue that overlaps it. YouTube returns the
+ * whole `tlang=vi` track in one fetch, so the list can show all translations
+ * without waiting for scroll.
+ */
+export function segmentTranslationsFromCues(
+  segments: readonly Pick<Segment, 'id' | 'startMs' | 'endMs'>[],
+  cues: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[],
+): Map<string, string> {
+  const translations = new Map<string, string>();
+  for (const segment of segments) {
+    const text = translationForRange(cues, segment.startMs, segment.endMs);
+    if (text !== null) {
+      translations.set(segment.id, text);
+    }
+  }
+  return translations;
+}
+
+/** Session cache key for an on-device segment translation. */
+export function segmentTranslationCacheKey(
+  videoId: string,
+  segmentId: string,
+  text: string,
+): string {
+  return `${videoId}|${segmentId}|${text.replace(/\s+/g, ' ').trim()}`;
+}
+
+/**
+ * Pick the visible rows that still need an on-device translation, in document
+ * order. The active riff is the card's job, so it stays out of this queue.
+ */
+export function orderSegmentTranslationQueue(input: {
+  segments: readonly Pick<Segment, 'id' | 'text'>[];
+  activeId: string | null;
+  visibleIds: Iterable<string>;
+  translated: ReadonlySet<string>;
+  enqueued: ReadonlySet<string>;
+}): Array<{ id: string; text: string }> {
+  const visible = new Set(input.visibleIds);
+  const queue: Array<{ id: string; text: string }> = [];
+  for (const segment of input.segments) {
+    const text = segment.text.trim();
+    if (
+      text.length === 0 ||
+      segment.id === input.activeId ||
+      !visible.has(segment.id) ||
+      input.translated.has(segment.id) ||
+      input.enqueued.has(segment.id)
+    ) {
+      continue;
+    }
+    queue.push({ id: segment.id, text: segment.text });
+  }
+  return queue;
 }
 
 export type YouTubeTranslationFailure =

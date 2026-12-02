@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { TranscriptResult } from '@/lib/messages';
+import type { Segment, TranscriptResult } from '@/lib/messages';
 import {
   YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
@@ -53,6 +53,8 @@ type UseRiffTranslationInput = {
 };
 
 export type RiffTranslation = TranslationView & {
+  /** The whole `tlang=vi` track, available once YouTube translation loads. */
+  cues: Segment[] | null;
   label: string;
   hint: string | null;
   action: 'download' | 'retry' | null;
@@ -115,6 +117,10 @@ export function useRiffTranslation(
 
   const [view, setView] = useState<TranslationView>(OFF);
   const [retryCount, setRetryCount] = useState(0);
+  const [youtubeCues, setYoutubeCues] = useState<{
+    videoId: string;
+    segments: Segment[];
+  } | null>(null);
   const requestRef = useRef(0);
   /** Hides the previous riff's translation for the frame before the effect runs. */
   const translatedKeyRef = useRef<string | null>(null);
@@ -250,6 +256,8 @@ export function useRiffTranslation(
           rangeStart,
           rangeEnd,
         );
+        // One fetch already carries every cue; the riff list reuses it.
+        setYoutubeCues({ videoId, segments: outcome.result.segments });
         if (!translated) {
           setView({
             status: 'missing',
@@ -523,6 +531,7 @@ export function useRiffTranslation(
     translation,
     progress,
     failureReason,
+    cues: youtubeCues?.videoId === videoId ? youtubeCues.segments : null,
     ...copy,
     retry,
     download,
