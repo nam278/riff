@@ -21,6 +21,7 @@ const VIDEO_STATE: VideoState = {
   hasVideo: true,
   isLive: false,
   isAd: false,
+  tabVisible: true,
 };
 
 const TRANSCRIPT: TranscriptResult = {
@@ -42,6 +43,7 @@ describe('side-panel route guards', () => {
     expect(isVideoState(VIDEO_STATE)).toBe(true);
     expect(isVideoState({ ...VIDEO_STATE, tabId: '7' })).toBe(false);
     expect(isVideoState({ ...VIDEO_STATE, hasVideo: undefined })).toBe(false);
+    expect(isVideoState({ ...VIDEO_STATE, tabVisible: undefined })).toBe(false);
     expect(isVideoState(null)).toBe(false);
   });
 

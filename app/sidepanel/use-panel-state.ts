@@ -49,7 +49,6 @@ export function usePanelState() {
       segments: state.segments,
       failure: state.failure,
       routeError: state.routeError,
-      currentTimeMs: state.currentTimeMs,
       durationMs: state.durationMs,
       paused: state.paused,
       isAd: state.isAd,
@@ -107,12 +106,17 @@ export function usePanelState() {
     () => selectActiveSegment(view),
     [view.segments, view.activeSegmentId],
   );
-  const watchSegmentId = useMemo(
-    () =>
-      mode === 'watch'
-        ? playingSegmentId(view.segments, view.currentTimeMs)
-        : null,
-    [mode, view.currentTimeMs, view.segments],
+  // Subscribe to the *derived* sentence, not the raw clock. The selector runs
+  // on every store update, but the panel only re-renders when the playing riff
+  // actually changes instead of on every poll tick.
+  const watchSegmentId = useRiffStore(
+    useCallback(
+      (state) =>
+        mode === 'watch'
+          ? playingSegmentId(state.segments, state.currentTimeMs)
+          : null,
+      [mode],
+    ),
   );
   const displayActiveId =
     mode === 'watch'

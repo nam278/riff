@@ -7,10 +7,10 @@ import {
 } from '@/components/ui/alert';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { ManualAbPanel } from '@/features/drill/components/ManualAbPanel';
 import { TakeReview } from '@/features/drill/components/TakeReview';
 import { cn } from '@/lib/utils';
 
+import { LiveManualAbPanel } from './components/live-manual-ab-panel';
 import { PanelContent } from './components/panel-content';
 import { PanelDialogs } from './components/panel-dialogs';
 import { PanelFooter } from './components/panel-footer';
@@ -74,10 +74,9 @@ export function PanelView({ panel }: PanelViewProps) {
   );
 
   const manualPanel = (
-    <ManualAbPanel
+    <LiveManualAbPanel
       activeMarkId={view.activeMarkId}
       className="border-0 shadow-none"
-      currentTimeMs={view.currentTimeMs}
       disabled={view.isAd}
       draft={view.manualDraft}
       marks={view.progress.loopMarks}

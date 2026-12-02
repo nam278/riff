@@ -172,9 +172,10 @@ export const SegmentList = memo(function SegmentList({
     if (selection !== null && !selection.isCollapsed) {
       return;
     }
-    // Scroll only when the sentence changes, not on every 500ms state poll.
-    // Keeping the active row around two-fifths of the viewport leaves the
-    // previous and next lines readable instead of pinning it to an edge.
+    // Scroll only when the sentence changes, not on every clock poll. The
+    // playing row is pinned to the middle of the viewport so the learner
+    // always sees the current riff with the same amount of context above and
+    // below; the smooth scroll keeps the list from jumping.
     const list = listRef.current;
     if (!list) {
       return;
@@ -189,21 +190,18 @@ export const SegmentList = memo(function SegmentList({
       '[data-slot="scroll-area-viewport"]',
     );
     if (!viewport) {
-      row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
     const rowRect = row.getBoundingClientRect();
     const viewportRect = viewport.getBoundingClientRect();
-    const padding = 8;
-    const rowVisible =
-      rowRect.top >= viewportRect.top + padding &&
-      rowRect.bottom <= viewportRect.bottom - padding;
-    if (rowVisible) {
+    const rowCenterY = rowRect.top + rowRect.height / 2;
+    const viewportCenterY = viewportRect.top + viewportRect.height / 2;
+    const delta = rowCenterY - viewportCenterY;
+    if (Math.abs(delta) < 2) {
       return;
     }
-    const anchorY = viewportRect.top + viewportRect.height * 0.4;
-    const rowCenterY = rowRect.top + rowRect.height / 2;
-    viewport.scrollBy({ top: rowCenterY - anchorY, behavior: 'smooth' });
+    viewport.scrollBy({ top: delta, behavior: 'smooth' });
   }, [autoScroll, playingId, segments]);
 
   useEffect(() => {

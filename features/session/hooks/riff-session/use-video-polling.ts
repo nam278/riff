@@ -1,6 +1,11 @@
 /**
  * Video-state polling and loop-event messages. Keeps the store in sync with
  * the YouTube tab and triggers the transcript loader on identity/ad changes.
+ *
+ * The cadence is adaptive: the panel needs a fresh clock while the video plays
+ * in view, but a paused video or a hidden YouTube tab changes almost nothing.
+ * Backing off there keeps a long transcript from re-rendering twice a second
+ * for no visible benefit.
  */
 
 import { useCallback, useEffect, useRef } from 'react';
@@ -12,18 +17,18 @@ import {
 } from '@/app/sidepanel/guards';
 import { sendRouteMessage } from '@/app/sidepanel/messaging';
 import {
+  ACTIVE_POLL_MS,
+  PANEL_HIDDEN_POLL_MS,
+  RETRY_POLL_MS,
   loopStoppedMessage,
   pollTabId,
   shouldLoadAfterAd,
   shouldLoadVideoNow,
   useRiffStore,
+  videoPollDelayMs,
 } from '@/app/sidepanel/store';
 import { isLoopEvent } from '@/lib/background-router';
 import type { PracticeMode } from '@/lib/modes';
-
-const POLL_MS = 1000;
-/** Xem highlights the playing sentence, so it needs a tighter clock. */
-const WATCH_POLL_MS = 500;
 
 export function useVideoPolling(
   loadVideo: (videoId: string) => Promise<void>,
@@ -35,18 +40,44 @@ export function useVideoPolling(
     let disposed = false;
     let polling = false;
     let unavailable = 0;
-    let refresh: () => void = () => {};
-    const pollMs = practiceMode === 'watch' ? WATCH_POLL_MS : POLL_MS;
+    let timer: number | null = null;
+    let nextDelay = ACTIVE_POLL_MS;
+
+    const clearTimer = () => {
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    const schedule = (delayMs: number) => {
+      clearTimer();
+      nextDelay = delayMs;
+      if (disposed) {
+        return;
+      }
+      timer = window.setTimeout(() => {
+        void tick();
+      }, delayMs);
+    };
 
     const tick = async () => {
-      if (disposed || polling) {
+      if (disposed) {
+        return;
+      }
+      // `refresh()` can fire while a slow reply is still in flight; keep the
+      // timer chain alive instead of dropping the next poll.
+      if (polling) {
+        schedule(nextDelay);
         return;
       }
       if (document.visibilityState !== 'visible') {
+        schedule(PANEL_HIDDEN_POLL_MS);
         return;
       }
 
       polling = true;
+      let delay = RETRY_POLL_MS;
       try {
         // While the mic-permission tab is active, keep talking to the YouTube
         // tab this panel is bound to. Otherwise the active-tab fallback would
@@ -94,6 +125,7 @@ export function useVideoPolling(
         const previous = useRiffStore.getState();
         const wasAd = previous.isAd;
         const sync = previous.applyVideoState(response);
+        delay = videoPollDelayMs(response);
 
         if (response.isAd && !wasAd) {
           toast.info(
@@ -133,23 +165,32 @@ export function useVideoPolling(
         }
       } finally {
         polling = false;
+        schedule(delay);
       }
     };
 
-    refresh = () => {
+    const refresh = () => {
+      clearTimer();
       void tick();
     };
     refreshRef.current = refresh;
     void tick();
-    const interval = window.setInterval(() => {
-      void tick();
-    }, pollMs);
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
+        clearTimer();
         void tick();
       }
     };
+
+    const tabs = typeof chrome === 'undefined' ? null : chrome.tabs;
+    const handleActivated = () => {
+      // Switching back to the YouTube tab should catch up immediately; an
+      // activation elsewhere is also a cheap hint that the tab is now hidden.
+      clearTimer();
+      void tick();
+    };
+    tabs?.onActivated?.addListener(handleActivated);
 
     const handleMessage = (
       message: unknown,
@@ -192,7 +233,7 @@ export function useVideoPolling(
       }
       state.applyLoopEvent(message);
       state.resetForVideoChange();
-      refresh();
+      refreshRef.current();
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
@@ -201,8 +242,9 @@ export function useVideoPolling(
     return () => {
       disposed = true;
       refreshRef.current = () => {};
-      window.clearInterval(interval);
+      clearTimer();
       document.removeEventListener('visibilitychange', handleVisibility);
+      tabs?.onActivated?.removeListener(handleActivated);
       chrome.runtime.onMessage.removeListener(handleMessage);
     };
   }, [loadVideo, practiceMode]);

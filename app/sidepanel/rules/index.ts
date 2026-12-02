@@ -13,6 +13,7 @@ export { canStartTake2 } from '@/lib/drill';
 export * from './copy';
 export * from './manual-range';
 export * from './playback';
+export * from './polling';
 export * from './progress';
 export * from './transcript';
 export * from './types';

@@ -26,6 +26,7 @@ const CONTENT_STATE: ContentVideoState = {
   hasVideo: true,
   isLive: false,
   isAd: false,
+  tabVisible: true,
 };
 
 function tab(url: string | undefined = YOUTUBE_URL, id = TAB_ID): RouterTab {

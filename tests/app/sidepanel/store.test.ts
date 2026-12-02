@@ -50,6 +50,7 @@ function videoState(overrides: Partial<VideoState> = {}): VideoState {
     hasVideo: true,
     isLive: false,
     isAd: false,
+    tabVisible: true,
     ...overrides,
   };
 }

@@ -4,6 +4,7 @@
  * copy). `App.tsx` only wires the provider and renders the view.
  */
 
+import { useCallback } from 'react';
 import { toast } from 'sonner';
 
 import type { PracticeMode } from '@/lib/modes';
@@ -52,18 +53,27 @@ export function usePanelController() {
     }
   };
 
-  const handleSegmentSelect = (segmentId: string) => {
-    if (modeCapabilities.drill) {
-      handleSelectRiff(segmentId);
-      return;
-    }
-    if (recorder.active) {
-      toast.info('Đang thu — dừng bản ghi trước khi tua.');
-      return;
-    }
-    aba.cancel();
-    void session.seekToSegment(segmentId);
-  };
+  const handleSegmentSelect = useCallback(
+    (segmentId: string) => {
+      if (modeCapabilities.drill) {
+        handleSelectRiff(segmentId);
+        return;
+      }
+      if (recorder.active) {
+        toast.info('Đang thu — dừng bản ghi trước khi tua.');
+        return;
+      }
+      aba.cancel();
+      void session.seekToSegment(segmentId);
+    },
+    [
+      aba.cancel,
+      handleSelectRiff,
+      modeCapabilities.drill,
+      recorder.active,
+      session.seekToSegment,
+    ],
+  );
 
   const disabledReason = view.isAd
     ? 'Đang quảng cáo — loop tạm dừng.'

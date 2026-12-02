@@ -74,7 +74,8 @@ export function isVideoState(value: unknown): value is VideoState {
     typeof value.paused === 'boolean' &&
     typeof value.hasVideo === 'boolean' &&
     typeof value.isLive === 'boolean' &&
-    typeof value.isAd === 'boolean'
+    typeof value.isAd === 'boolean' &&
+    typeof value.tabVisible === 'boolean'
   );
 }
 

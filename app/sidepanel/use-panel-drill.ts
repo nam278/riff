@@ -3,7 +3,7 @@
  * and the transport actions that start, rate, retry or move a riff.
  */
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
 import { useAbaPlayback } from '@/features/drill/hooks/useAbaPlayback';
@@ -99,21 +99,32 @@ export function usePanelDrill(state: PanelState) {
     aba.running ||
     !(drill.state.phase === 'reviewing' && drill.state.reviewed);
 
-  const handleSelectRiff = (segmentId: string) => {
-    if (recorder.active) {
-      toast.info('Đang thu — dừng bản ghi trước khi đổi câu.');
-      return;
-    }
-    aba.cancel();
-    recorder.clearTakes();
-    if (drill.state.phase === 'recording' || drill.state.phase === 'take2') {
-      // SELECT_RIFF deliberately refuses while the recorder is armed; moving
-      // to another riff means leaving that armed attempt.
-      drill.cancel();
-    }
-    drill.startRiff(segmentId);
-    void session.selectRiff(segmentId);
-  };
+  const handleSelectRiff = useCallback(
+    (segmentId: string) => {
+      if (recorder.active) {
+        toast.info('Đang thu — dừng bản ghi trước khi đổi câu.');
+        return;
+      }
+      aba.cancel();
+      recorder.clearTakes();
+      if (drill.state.phase === 'recording' || drill.state.phase === 'take2') {
+        // SELECT_RIFF deliberately refuses while the recorder is armed; moving
+        // to another riff means leaving that armed attempt.
+        drill.cancel();
+      }
+      drill.startRiff(segmentId);
+      void session.selectRiff(segmentId);
+    },
+    [
+      aba.cancel,
+      drill.cancel,
+      drill.startRiff,
+      drill.state.phase,
+      recorder.active,
+      recorder.clearTakes,
+      session.selectRiff,
+    ],
+  );
 
   const handlePlay = () => {
     if (recorder.active || aba.running) {
