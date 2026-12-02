@@ -152,15 +152,17 @@ export function BtwDialog({
                 riêng cho từng video.
               </DialogDescription>
             </div>
-            <Button
-              aria-label="Cuộc trò chuyện mới"
-              onClick={onNewChat}
-              size="icon-sm"
-              type="button"
-              variant="ghost"
-            >
-              <RotateCcw aria-hidden="true" />
-            </Button>
+            {conversation.locked ? (
+              <Button
+                aria-label="Cuộc trò chuyện mới"
+                onClick={onNewChat}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <RotateCcw aria-hidden="true" />
+              </Button>
+            ) : null}
           </div>
         </DialogHeader>
 

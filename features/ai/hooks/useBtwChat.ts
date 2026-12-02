@@ -36,6 +36,8 @@ export type BtwConversation = {
   context: BtwContext;
   /** Built once on the first successful answer; null for `none`. */
   contextBlock: string | null;
+  /** Sentence frozen when the dialog opened, so playback cannot swap it. */
+  pinnedSegment: Segment | null;
   locked: boolean;
   /** Composer draft, kept per video. */
   draft: string;
@@ -45,7 +47,6 @@ export type BtwConversation = {
 
 type PendingTurn = {
   key: string;
-  request: number;
   controller: AbortController;
   previous: BtwConversation;
   question: string;
@@ -82,14 +83,15 @@ const EMPTY_CONVERSATION: BtwConversation = {
   messages: [],
   context: 'none',
   contextBlock: null,
+  pinnedSegment: null,
   locked: false,
   draft: '',
   status: 'idle',
   failure: null,
 };
 
-function createConversation(): BtwConversation {
-  return { ...EMPTY_CONVERSATION };
+function createConversation(activeSegment: Segment | null): BtwConversation {
+  return { ...EMPTY_CONVERSATION, pinnedSegment: activeSegment };
 }
 
 /** Never send a context the current video cannot supply. */
@@ -194,11 +196,15 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     (question: string) => {
       const seed = normalizeBtwQuestion(question);
       updateConversation(videoKey, (current) => {
-        if (current.status === 'loading' || seed.length === 0) {
+        if (current.status === 'loading' || current.locked) {
           return current;
         }
+        const base = { ...current, pinnedSegment: input.activeSegment };
+        if (seed.length === 0) {
+          return base;
+        }
         return {
-          ...current,
+          ...base,
           draft: seed,
           failure: null,
           status: current.status === 'error' ? 'idle' : current.status,
@@ -206,7 +212,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
       });
       setOpen(true);
     },
-    [updateConversation, videoKey],
+    [input.activeSegment, updateConversation, videoKey],
   );
 
   const setDraft = useCallback(
@@ -240,9 +246,9 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
 
   const newChat = useCallback(() => {
     abortPending(videoKey, false);
-    updateConversation(videoKey, () => createConversation());
+    updateConversation(videoKey, () => createConversation(input.activeSegment));
     setOpen(true);
-  }, [abortPending, updateConversation, videoKey]);
+  }, [abortPending, input.activeSegment, updateConversation, videoKey]);
 
   const send = useCallback(() => {
     const current = conversations.get(videoKey) ?? EMPTY_CONVERSATION;
@@ -255,16 +261,17 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
       return;
     }
 
+    const pinnedSegment = current.pinnedSegment;
     const activeContext = current.locked
       ? current.context
-      : effectiveContext(current.context, input.activeSegment, input.segments);
+      : effectiveContext(current.context, pinnedSegment, input.segments);
     const contextBlock = current.locked
       ? current.contextBlock
       : buildBtwContextBlock({
           context: activeContext,
           title: input.title,
           channel: input.channel,
-          activeSegment: input.activeSegment,
+          activeSegment: pinnedSegment,
           segments: input.segments,
         });
     const history = current.messages.map(({ role, content }) => ({
@@ -280,7 +287,6 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     const controller = new AbortController();
     pendingRef.current = {
       key: videoKey,
-      request,
       controller,
       previous: current,
       question,
@@ -374,7 +380,6 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     })();
   }, [
     conversations,
-    input.activeSegment,
     input.ai,
     input.channel,
     input.segments,
@@ -388,8 +393,8 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
   }, [abortPending, videoKey]);
 
   const canRiff =
-    input.activeSegment !== null &&
-    input.activeSegment.text.trim().length > 0;
+    conversation.pinnedSegment !== null &&
+    conversation.pinnedSegment.text.trim().length > 0;
   const canVideo = input.segments !== null && input.segments.length > 0;
 
   return {
