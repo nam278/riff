@@ -317,11 +317,14 @@ export function useTextLookup({
       }
 
       // Selections inside the page overlay's shadow root are collapsed in the
-      // document selection; read them from the root instead.
-      const selection =
+      // document selection; read them from the root instead. If that API is
+      // unavailable, never fall back to a stale document selection from
+      // another part of the page.
+      const shadowSelection =
         releasedCardId !== null
-          ? (readShadowSelection(shadowRootRef.current) ?? window.getSelection())
-          : window.getSelection();
+          ? readShadowSelection(shadowRootRef.current)
+          : null;
+      const selection = shadowSelection ?? window.getSelection();
       if (selection === null || selection.isCollapsed) {
         return;
       }
@@ -339,6 +342,16 @@ export function useTextLookup({
       const anchorCardId = cardIdFor(anchorElement);
       const focusCardId = cardIdFor(focusElement);
       const sourceCardId = releasedCardId ?? anchorCardId;
+
+      if (
+        releasedCardId !== null &&
+        shadowSelection === null &&
+        (anchorCardId !== releasedCardId || focusCardId !== releasedCardId)
+      ) {
+        // The document selection still points somewhere else; it is not this
+        // card gesture's selection.
+        return;
+      }
 
       if (sourceCardId !== null) {
         if (
