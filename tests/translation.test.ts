@@ -12,7 +12,6 @@ import {
   readTranslatorPort,
   resolveTranslationSource,
   segmentTranslationsFromCues,
-  sharedTranslatorClient,
   shouldRetryYouTubeTranslation,
   translationForRange,
   translationSourceLabel,
@@ -198,10 +197,6 @@ describe('segment translation helpers', () => {
     writeOnDeviceTranslation('  hello   world ', 'Xin chào thế giới');
     expect(readOnDeviceTranslation('hello world')).toBe('Xin chào thế giới');
     expect(readOnDeviceTranslation('missing')).toBeUndefined();
-  });
-
-  it('returns the same translator client for the card and the list', () => {
-    expect(sharedTranslatorClient()).toBe(sharedTranslatorClient());
   });
 
   it('queues only visible, untranslated riffs in document order', () => {

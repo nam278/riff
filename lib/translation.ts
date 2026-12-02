@@ -145,7 +145,6 @@ export function segmentTranslationsFromCues(
   return translations;
 }
 
-/** Session cache key for an on-device segment translation. */
 /**
  * Pick the visible rows that still need an on-device translation, in document
  * order. The active riff is the card's job, so it stays out of this queue.
