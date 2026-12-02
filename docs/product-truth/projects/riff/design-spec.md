@@ -36,7 +36,7 @@ Cụ thể:
 
 1. Cài unpacked là dùng được trên video YouTube watch page có caption tiếng Anh.
 2. Vòng drill hoàn chỉnh: chia câu → phát một lượt → ghi âm → nghe A/B/A → đánh dấu Đạt/Chưa → next; nghe lại bằng nút Phát lại.
-3. Không server Riff, không tài khoản, không chi phí vận hành cho các nguồn miễn phí. Transcript, bản ghi và bản dịch on-device/YouTube nằm trên máy. Ba đường text ra ngoài đều opt-in, có disclosure và nêu tên provider: tra từ gửi chữ đã chọn tới API công khai; bản dịch AI gửi text của riff tới provider BYOK (OpenCode Go trước); `/btw` gửi câu hỏi + ngữ cảnh người học chọn tới cùng provider đó.
+3. Không server Riff, không tài khoản, không chi phí vận hành cho các nguồn miễn phí. Transcript, bản ghi và bản dịch on-device/YouTube nằm trên máy. Ba đường text ra ngoài đều opt-in, có disclosure và nêu tên provider: tra từ gửi chữ đã chọn tới API công khai; bản dịch AI gửi text của riff tới provider BYOK (OpenCode Go trước); `/btw` gửi câu hỏi + ngữ cảnh người học chọn + system prompt tuỳ chỉnh (nếu có) tới cùng provider đó.
 4. Không caption vẫn drill được bằng manual A/B; đây là mode hạng nhất, không phải màn lỗi.
 5. Chế độ **Xem** phát liên tục bằng control YouTube, highlight câu đang phát, bấm câu để tua + phát; không ghi âm.
 6. Mục tiêu trải nghiệm: **time-to-first-loop < 60 giây**; người dùng tự chọn một phiên 5–8 phút (session-lite 8–10 phút ở v1.1); không chấm điểm phát âm.
@@ -431,6 +431,7 @@ type Index = {
     aiModel: string;                   // 'deepseek-v4.1-flash'
     aiEffort: string;                  // 'low' hoặc '' nếu model không có effort
     aiBtwEnabled: boolean;             // false; /btw chat AI nối tiếp theo video
+    aiBtwSystemPrompt: string;         // '' = prompt mặc định; /btw only
     practiceMode: 'practice' | 'watch'; // watch
     autoScroll: boolean;               // true; Xem tự cuộn theo câu đang phát
     lookupEnabled: boolean;            // true
@@ -693,7 +694,7 @@ riff/
 | --- | --- |
 | Giao diện | Kiểu Comic / Gọn; chế độ Sáng / Tối / Hệ thống |
 | Học | Tự cuộn transcript khi Xem (`Settings.autoScroll`) |
-| AI | Bật `/btw`, provider, key (masked/lưu/xoá), model + giá, effort, usage, disclosure, xoá cache bản dịch AI |
+| AI | Bật `/btw`, system prompt `/btw` (mặc định/lưu/khôi phục), provider, key (masked/lưu/xoá), model + giá, effort, usage, disclosure, xoá cache bản dịch AI |
 | Dịch | Bật/tắt bản dịch, nguồn Tự động/On-device/YouTube/AI, trạng thái + tải gói/thử lại |
 | Tra từ | Bật/tắt, trigger bôi đen/click đúp, tự mở kết quả, tra trên mọi trang, disclosure API ngoài |
 
@@ -704,7 +705,7 @@ riff/
 - **Card:** neo theo `Range.getBoundingClientRect()`, ưu tiên dưới vùng chọn, đổi lên trên khi thiếu chỗ; tối đa ~340px, cuộn trong card. Từ đơn hiện nghĩa VI, phiên âm, definition + ví dụ (tối đa 3 nghĩa, 2 definition/mỗi nghĩa) và nút nghe phát âm bằng TTS trên máy; cụm từ chỉ hiện nghĩa VI nhưng vẫn nghe được cả cụm. Không dùng audio CDN của dictionary (URL hiện trả 404). Card có ô nhập query tại chỗ; sửa + Enter thay query card đó, cắt card con, giữ card cha. Đóng bằng X (đóng card đó + con), click ra ngoài, scroll ngoài, Escape (đóng card trên cùng; còn card gốc thì đóng cả), đổi video hoặc đổi mode.
 - **Nguồn:** `api.dictionaryapi.dev` cho từ đơn và `api.mymemory.translated.net` cho nghĩa EN–VI/cụm từ; không key, không backend. Panel fetch trực tiếp; card trên trang nhờ background fetch hộ. Cache session 1 giờ theo text đã chuẩn hoá. Dictionary lỗi vẫn giữ nghĩa VI; translation lỗi vẫn giữ definition. Cả hai lỗi → card lỗi + Thử lại.
 - **Chuẩn hoá:** gộp whitespace, bỏ dấu câu bao ngoài, giới hạn 80 ký tự; từ đơn cho phép apostrophe/hyphen. Không tra chuỗi rỗng/quá dài. Card trên trang đóng khi click ngoài, scroll, Escape hoặc navigation (`popstate`/`yt-navigate-finish`).
-- **Riêng tư:** có ba đường text ra ngoài, đều opt-in và có disclosure. Tra từ gửi chữ đã chọn tới `dictionaryapi.dev`/MyMemory, bật/tắt trong Cài đặt; bật tra trên mọi trang nghĩa là chữ bôi đen ở bất kỳ trang nào cũng có thể được gửi khi người học chủ động tra, tắt toggle thì content script không mount UI. Bản dịch AI chỉ gửi text của riff tới provider BYOK khi người học chọn nguồn AI; `/btw` chỉ gửi câu hỏi + ngữ cảnh người học chọn khi toggle bật, chat chỉ giữ trong phiên panel; key lưu local, không sync, không log. Bản dịch on-device/YouTube và phát âm vẫn local.
+- **Riêng tư:** có ba đường text ra ngoài, đều opt-in và có disclosure. Tra từ gửi chữ đã chọn tới `dictionaryapi.dev`/MyMemory, bật/tắt trong Cài đặt; bật tra trên mọi trang nghĩa là chữ bôi đen ở bất kỳ trang nào cũng có thể được gửi khi người học chủ động tra, tắt toggle thì content script không mount UI. Bản dịch AI chỉ gửi text của riff tới provider BYOK khi người học chọn nguồn AI; `/btw` chỉ gửi câu hỏi + ngữ cảnh người học chọn + system prompt tuỳ chỉnh (nếu có) khi toggle bật, chat chỉ giữ trong phiên panel; key và prompt lưu local, không sync, không log. Bản dịch on-device/YouTube và phát âm vẫn local.
 - **Không làm trong v1.6:** lưu từ/cụm vào vocab list, Alt+click, options page, từ điển offline, đồng bộ setting giữa nhiều cửa sổ; provider AI khác trong UI, streaming token, sync key/cache.
 
 ## 17. Tra từ nhập tay + lồng nhau (v1.7, issue #39)
@@ -725,7 +726,7 @@ Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô n
 ## 18. `/btw` chat nối tiếp theo video (v1.8–v1.9, issues #41 + #42 + #44)
 
 - **Toggle:** `aiBtwEnabled` trong **Cài đặt → AI**, mặc định tắt; dùng chung provider/key/model/effort với bản dịch AI. Bật mới nhận lệnh `/btw`; tắt thì text đi đường tra từ bình thường. Tắt toggle khi chat đang mở thì đóng chat.
-- **System prompt:** ô trong **Cài đặt → AI**, mặc định `BTW_SYSTEM_PROMPT`, tối đa 4.000 ký tự, có **Lưu** + **Khôi phục mặc định**; để trống = mặc định. Giá trị lưu ở `Settings.aiBtwSystemPrompt` (local, không sync) và được gửi làm system message đầu mỗi request. Prompt đóng băng ở lượt gửi đầu của mỗi cuộc chat; sửa setting không đổi chat đã có câu trả lời, **Cuộc trò chuyện mới** mới nhận prompt mới. Không áp dụng cho bản dịch.
+- **System prompt:** ô trong **Cài đặt → AI**, mặc định `BTW_SYSTEM_PROMPT`, tối đa 4.000 ký tự, có **Lưu** + **Khôi phục mặc định**; để trống = mặc định. Giá trị lưu ở `Settings.aiBtwSystemPrompt` (local, không sync) và được gửi làm system message đầu mỗi request. Prompt đóng băng ở lượt gửi đầu của mỗi cuộc chat; sửa setting không đổi chat đã có câu trả lời, **Cuộc trò chuyện mới** mới nhận prompt mới. Lượt gửi lỗi hoặc bị huỷ trước câu trả lời không khoá prompt — lần gửi lại dùng setting hiện tại. Không áp dụng cho bản dịch.
 - **Entry point:** ô nhập panel hiện khi `lookupEnabled || aiBtwEnabled`. `/btw` hoặc `/btw <câu hỏi>` (không phân biệt hoa thường) mở chat — bottom drawer ở panel hẹp (dưới 768px), dialog ở panel rộng; câu hỏi điền sẵn vào ô nhập, `/btw` một mình giữ câu đang gõ nếu có; `/btwfoo` không phải lệnh. Tắt tra từ nhưng bật `/btw` thì submit thường bị bỏ.
 - **Phạm vi:** chat gắn với `videoId`, sống trong bộ nhớ panel (Map LRU tối đa 10 video gần nhất). Đóng chat hoặc chuyển video rồi quay lại vẫn còn tin nhắn và câu đang gõ; đóng panel/reload mất. Không ghi storage, không thành lịch sử vĩnh viễn; mỗi video một cuộc chat, không chạy song song nhiều chat.
 - **Ngữ cảnh:** **Không** (mặc định, chỉ câu hỏi), **Câu này** (title/channel + câu đang học, đóng băng lúc mở chat, kèm mốc thời gian), **Cả video** (title/channel + transcript join, cắt còn 12.000 ký tự kèm ghi chú). Chọn một lần cho cả cuộc chat; khoá sau câu trả lời đầu tiên và hiện badge; **Cuộc trò chuyện mới** mở lại chip và chụp câu hiện tại. Chip disable khi thiếu câu/transcript. Context block dựng một lần ở lượt gửi đầu và gửi kèm mọi request; các lượt sau chỉ gửi lịch sử + câu mới.

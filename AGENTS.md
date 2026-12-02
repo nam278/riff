@@ -13,7 +13,7 @@ Riff turns any YouTube video with English captions into a drill: caption → sen
 | Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop/drill state machines, AI adapter, storage types |
 | Storage | `chrome.storage.local` | Videos, progress, riff status, loop marks. No cloud. |
 
-**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02); current is v1.8 per issues #41–#42 (2026-12-02), with v1.7 per issue #39. Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
+**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01); v1.2 per issue #14 (2026-12-02); current is v1.9 per issue #44 (2026-12-02), with v1.8 per issues #41–#42 and v1.7 per issue #39. Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
