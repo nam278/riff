@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { aiFailureKind, complete, isAiAbortError } from '@/lib/ai';
+import { aiFailureKind, isAiAbortError } from '@/lib/ai';
 import type { Segment, TranscriptResult } from '@/lib/messages';
 import {
   activeSourceFor,
@@ -21,9 +21,8 @@ import {
 
 import {
   aiTranslationCacheKey,
-  buildAiTranslationMessages,
-  normalizeAiTranslation,
   readAiTranslationCache,
+  requestAiTranslation,
   writeAiTranslationCache,
 } from '../ai-translation';
 import {
@@ -208,19 +207,19 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
         }
 
         try {
-          const completion = await complete(config.provider, {
-            apiKey: config.apiKey,
+          const outcome = await requestAiTranslation({
+            provider: config.provider,
             model: config.model,
             effort: config.effort,
-            messages: buildAiTranslationMessages(currentText),
+            apiKey: config.apiKey,
             sessionId: ai.sessionId,
+            text: currentText,
             signal: controller.signal,
           });
           if (!isCurrent()) {
             return;
           }
-          const translated = normalizeAiTranslation(completion.text);
-          if (translated.length === 0) {
+          if (outcome.translation === null) {
             setView({
               status: 'error',
               activeSource: 'ai',
@@ -230,12 +229,12 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
             });
             return;
           }
-          writeAiTranslationCache(cacheKey, translated);
+          writeAiTranslationCache(outcome.cacheKey, outcome.translation);
           translatedKeyRef.current = currentKey;
           setView({
             status: 'ready',
             activeSource: 'ai',
-            translation: translated,
+            translation: outcome.translation,
             progress: null,
             failureReason: null,
           });

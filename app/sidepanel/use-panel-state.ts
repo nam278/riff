@@ -172,6 +172,7 @@ export function usePanelState() {
     source: translationPreference.source,
     resolvedSource: translation.activeSource,
     activeStatus: translation.status,
+    activeFailure: translation.failureReason,
     videoId: view.videoId,
     segments: view.segments ?? [],
     activeId: displayActiveSegment?.id ?? null,

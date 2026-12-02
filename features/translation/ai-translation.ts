@@ -7,7 +7,13 @@
  */
 
 import { aiFailureCopy } from '@/features/ai/copy';
-import type { AiFailureKind, AiMessage } from '@/lib/ai';
+import {
+  complete,
+  type AiFailureKind,
+  type AiMessage,
+  type AiModel,
+  type AiProvider,
+} from '@/lib/ai';
 
 export const AI_TRANSLATION_SYSTEM_PROMPT = [
   'Bạn là người dịch Anh–Việt cho người học tiếng Anh.',
@@ -66,6 +72,45 @@ export function aiTranslationCacheKey(input: {
     input.effort,
     fnv1a(normalizeCacheText(input.text)),
   ].join('|');
+}
+
+export type AiTranslationRequest = {
+  provider: AiProvider;
+  model: AiModel;
+  effort: string;
+  apiKey: string;
+  sessionId: string;
+  text: string;
+  signal?: AbortSignal;
+};
+
+/**
+ * One EN→VI request shared by the active riff and the row queue. Both paths
+ * must use the same prompt, cache key and cleanup or their cache entries stop
+ * matching. `translation: null` means the model returned an empty result.
+ */
+export async function requestAiTranslation(
+  input: AiTranslationRequest,
+): Promise<{ cacheKey: string; translation: string | null }> {
+  const cacheKey = aiTranslationCacheKey({
+    providerId: input.provider.id,
+    modelId: input.model.id,
+    effort: input.effort,
+    text: input.text,
+  });
+  const completion = await complete(input.provider, {
+    apiKey: input.apiKey,
+    model: input.model,
+    effort: input.effort,
+    messages: buildAiTranslationMessages(input.text),
+    sessionId: input.sessionId,
+    signal: input.signal,
+  });
+  const translation = normalizeAiTranslation(completion.text);
+  return {
+    cacheKey,
+    translation: translation.length > 0 ? translation : null,
+  };
 }
 
 /** Panel-session cache shared by the active riff and the visible rows. */

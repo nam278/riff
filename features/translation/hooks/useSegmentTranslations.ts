@@ -13,8 +13,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AiConfig } from '@/features/ai/hooks/useAiConfig';
 import {
   aiFailureKind,
-  complete,
   isAiAbortError,
+  isAiFailureKind,
   type AiFailureKind,
 } from '@/lib/ai';
 import type { Segment } from '@/lib/messages';
@@ -26,15 +26,15 @@ import {
   writeOnDeviceTranslation,
   type ResolvedTranslationSource,
   type RiffTranslationStatus,
+  type TranslationFailure,
   type TranslationSource,
   type TranslatorClient,
 } from '@/lib/translation';
 
 import {
   aiTranslationCacheKey,
-  buildAiTranslationMessages,
-  normalizeAiTranslation,
   readAiTranslationCache,
+  requestAiTranslation,
   writeAiTranslationCache,
 } from '../ai-translation';
 
@@ -44,6 +44,8 @@ type UseSegmentTranslationsInput = {
   /** What the active card actually resolved: on-device, YouTube or AI. */
   resolvedSource: ResolvedTranslationSource | null;
   activeStatus: RiffTranslationStatus;
+  /** Why the active card failed; fatal AI failures also stop row requests. */
+  activeFailure: TranslationFailure | null;
   videoId: string | null;
   segments: Segment[];
   activeId: string | null;
@@ -89,6 +91,7 @@ export function useSegmentTranslations(
     source,
     resolvedSource,
     activeStatus,
+    activeFailure,
     videoId,
     segments,
     activeId,
@@ -116,6 +119,7 @@ export function useSegmentTranslations(
   const queueRef = useRef<QueueItem[]>([]);
   const enqueuedRef = useRef(new Set<string>());
   const failedRef = useRef(new Set<string>());
+  const fatalRef = useRef(false);
   const drainingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const aiRevision = source === 'ai' ? ai.revision : 0;
@@ -127,6 +131,7 @@ export function useSegmentTranslations(
     queueRef.current = [];
     enqueuedRef.current.clear();
     failedRef.current.clear();
+    fatalRef.current = false;
     abortRef.current?.abort();
     abortRef.current = null;
     setTranslated(new Map());
@@ -169,6 +174,9 @@ export function useSegmentTranslations(
     void (async () => {
       try {
         if (resolvedSourceRef.current === 'ai') {
+          if (fatalRef.current) {
+            return;
+          }
           const config = await aiRef.current.getRequestConfig();
           if (!config) {
             queueRef.current = [];
@@ -221,26 +229,27 @@ export function useSegmentTranslations(
               return next;
             });
             try {
-              const completion = await complete(config.provider, {
-                apiKey: config.apiKey,
+              const outcome = await requestAiTranslation({
+                provider: config.provider,
                 model: config.model,
                 effort: config.effort,
-                messages: buildAiTranslationMessages(item.text),
+                apiKey: config.apiKey,
                 sessionId: aiRef.current.sessionId,
+                text: item.text,
                 signal: controller.signal,
               });
               if (generation !== generationRef.current) {
                 break;
               }
-              const text = normalizeAiTranslation(completion.text);
-              if (text.length === 0) {
+              if (outcome.translation === null) {
                 failedRef.current.add(item.id);
                 continue;
               }
-              writeAiTranslationCache(cacheKey, text);
+              const translation = outcome.translation;
+              writeAiTranslationCache(outcome.cacheKey, translation);
               setTranslated((previous) => {
                 const next = new Map(previous);
-                next.set(item.id, text);
+                next.set(item.id, translation);
                 return next;
               });
             } catch (error) {
@@ -252,6 +261,7 @@ export function useSegmentTranslations(
               }
               failedRef.current.add(item.id);
               if (AI_FATAL.has(aiFailureKind(error))) {
+                fatalRef.current = true;
                 queueRef.current = [];
                 enqueuedRef.current.clear();
                 break;
@@ -360,12 +370,21 @@ export function useSegmentTranslations(
     ) {
       return;
     }
-    // The active card goes first; wait for its result (or its error) before
-    // spending more requests on the surrounding rows.
+    // The active card goes first; wait only while it is still working. A
+    // failed active request must not freeze the list, unless the failure is
+    // fatal for every request (key, quota, server) or a row already hit one.
+    const activeFatal =
+      resolvedSource === 'ai' &&
+      activeFailure !== null &&
+      isAiFailureKind(activeFailure) &&
+      AI_FATAL.has(activeFailure);
+    if (fatalRef.current || activeFatal) {
+      return;
+    }
     if (
       resolvedSource === 'ai' &&
       activeId !== null &&
-      activeStatus !== 'ready'
+      activeStatus === 'checking'
     ) {
       return;
     }
@@ -409,6 +428,7 @@ export function useSegmentTranslations(
       drain();
     }
   }, [
+    activeFailure,
     activeId,
     activeStatus,
     drain,
