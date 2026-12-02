@@ -291,7 +291,11 @@ export function useRiffSession(
         const sync = previous.applyVideoState(response);
 
         if (response.isAd && !wasAd) {
-          toast.info('Đang quảng cáo — loop sẽ tạm dừng.');
+          toast.info(
+            practiceMode === 'watch'
+              ? 'Đang quảng cáo — video tiếp tục sau quảng cáo.'
+              : 'Đang quảng cáo — loop sẽ tạm dừng.',
+          );
         }
 
         const after = useRiffStore.getState();

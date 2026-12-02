@@ -437,7 +437,8 @@ async function seekTo(
 
 function startLoop(
   request: Extract<Msg, { type: 'PLAY_RIFF' }>,
-): CommandResponse {  if (document.hidden) {
+): CommandResponse {
+  if (document.hidden) {
     return { ok: false, error: 'hidden' };
   }
 
