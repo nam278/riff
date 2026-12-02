@@ -392,6 +392,30 @@ describe('loopTick', () => {
     ]);
   });
 
+  it('finishes a one-shot riff with gapMs 0 on the next tick', () => {
+    const reachedGap = loopTick(
+      arm({ ...CONFIG, repeats: 1, gapMs: 0 }).state,
+      100,
+      END_WITH_TAIL_MS,
+    );
+    const state = reachedGap.state;
+    expect(state.phase).toBe('gap');
+    expect(reachedGap.actions).toEqual([
+      { type: 'pause' },
+      { type: 'seek', toMs: 1000 },
+      { type: 'gap', gapMs: 0, repeatIndex: 1 },
+    ]);
+
+    const done = loopTick(state, 100, 1000);
+    expect(done.state.phase).toBe('done');
+    expect(done.state.repeatIndex).toBe(1);
+    expect(done.actions).toEqual([
+      { type: 'pause' },
+      { type: 'seek', toMs: 1000 },
+      { type: 'done' },
+    ]);
+  });
+
   it('runs all nine repeats', () => {
     let state = arm({ ...CONFIG, repeats: 9 }).state;
     let nowMs = 100;
