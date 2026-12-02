@@ -157,6 +157,47 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
   const runIdRef = useRef(0);
   const takeSeqRef = useRef(0);
 
+  // A permission tab can outlive the grant waiter: on timeout/denial the tab
+  // is intentionally left open so the learner can still grant and retry.
+  // Keep one listener for the hook's lifetime, otherwise closing that tab
+  // leaves the poll pinned to the old YouTube tab forever.
+  useEffect(() => {
+    const tabs = chromeApi()?.tabs;
+    if (!tabs?.onRemoved?.addListener) {
+      return;
+    }
+
+    const onTabRemoved = (removedId: number) => {
+      if (removedId !== micTabIdRef.current) {
+        return;
+      }
+      micTabIdRef.current = null;
+      useRiffStore.getState().setPermissionPageOpen(false);
+
+      const waiter = grantWaiterRef.current;
+      if (!waiter) {
+        return;
+      }
+      // The learner may close the tab right after granting; re-query once.
+      window.setTimeout(() => {
+        void queryMicPermission().then((permission) => {
+          if (grantWaiterRef.current === waiter) {
+            waiter(permission === 'granted');
+          }
+        });
+      }, 300);
+    };
+
+    tabs.onRemoved.addListener(onTabRemoved);
+    return () => {
+      try {
+        tabs.onRemoved.removeListener(onTabRemoved);
+      } catch {
+        // No tabs API in this context.
+      }
+    };
+  }, []);
+
   const clearTimers = useCallback(() => {
     for (const timer of timersRef.current) {
       window.clearTimeout(timer);
@@ -275,28 +316,9 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       let poll = 0;
       let timeout = 0;
 
-      const onTabRemoved = (removedId: number) => {
-        if (removedId !== micTabIdRef.current) {
-          return;
-        }
-        micTabIdRef.current = null;
-        useRiffStore.getState().setPermissionPageOpen(false);
-        // The learner may close the tab after granting; re-query once.
-        window.setTimeout(() => {
-          void queryMicPermission().then((permission) => {
-            finish(permission === 'granted');
-          });
-        }, 300);
-      };
-
       const cleanup = () => {
         window.clearInterval(poll);
         window.clearTimeout(timeout);
-        try {
-          chromeApi()?.tabs?.onRemoved.removeListener(onTabRemoved);
-        } catch {
-          // No tabs API in this context.
-        }
         if (grantWaiterRef.current === finish) {
           grantWaiterRef.current = null;
         }
@@ -312,11 +334,6 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       };
 
       grantWaiterRef.current = finish;
-      try {
-        chromeApi()?.tabs?.onRemoved.addListener(onTabRemoved);
-      } catch {
-        // Fall back to the permission poll.
-      }
       poll = window.setInterval(() => {
         void queryMicPermission().then((permission) => {
           if (permission === 'granted') {
