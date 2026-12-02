@@ -19,16 +19,7 @@ import {
   type ResolvedTranslationSource,
 } from '@/lib/translation';
 
-import {
-  aiTranslationCacheKey,
-  readAiTranslationCache,
-  requestAiTranslation,
-} from '../ai-translation';
-import {
-  ensureAiTranslationCacheLoaded,
-  getAiTranslationCacheGeneration,
-  recordAiTranslation,
-} from '../ai-translation-cache';
+import { translateWithAiCache } from '../ai-translation-cache';
 import {
   OFF,
   clampProgress,
@@ -191,34 +182,9 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
           return;
         }
 
-        // Seed the session cache from disk before deciding this is a miss.
-        await ensureAiTranslationCacheLoaded(videoId);
-        if (!isCurrent()) {
-          return;
-        }
-
-        const cacheKey = aiTranslationCacheKey({
-          providerId: config.provider.id,
-          modelId: config.model.id,
-          effort: config.effort,
-          text: currentText,
-        });
-        const cached = readAiTranslationCache(cacheKey);
-        if (cached !== undefined) {
-          translatedKeyRef.current = currentKey;
-          setView({
-            status: 'ready',
-            activeSource: 'ai',
-            translation: cached,
-            progress: null,
-            failureReason: null,
-          });
-          return;
-        }
-
         try {
-          const cacheGeneration = getAiTranslationCacheGeneration();
-          const outcome = await requestAiTranslation({
+          const translation = await translateWithAiCache({
+            videoId,
             provider: config.provider,
             model: config.model,
             effort: config.effort,
@@ -226,11 +192,12 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
             sessionId: ai.sessionId,
             text: currentText,
             signal: controller.signal,
+            shouldRecord: isCurrent,
           });
           if (!isCurrent()) {
             return;
           }
-          if (outcome.translation === null) {
+          if (translation === null) {
             setView({
               status: 'error',
               activeSource: 'ai',
@@ -240,17 +207,11 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
             });
             return;
           }
-          recordAiTranslation(
-            videoId,
-            outcome.cacheKey,
-            outcome.translation,
-            cacheGeneration,
-          );
           translatedKeyRef.current = currentKey;
           setView({
             status: 'ready',
             activeSource: 'ai',
-            translation: outcome.translation,
+            translation,
             progress: null,
             failureReason: null,
           });

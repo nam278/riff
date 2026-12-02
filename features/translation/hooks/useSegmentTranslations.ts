@@ -31,16 +31,7 @@ import {
   type TranslatorClient,
 } from '@/lib/translation';
 
-import {
-  aiTranslationCacheKey,
-  readAiTranslationCache,
-  requestAiTranslation,
-} from '../ai-translation';
-import {
-  ensureAiTranslationCacheLoaded,
-  getAiTranslationCacheGeneration,
-  recordAiTranslation,
-} from '../ai-translation-cache';
+import { translateWithAiCache } from '../ai-translation-cache';
 
 type UseSegmentTranslationsInput = {
   enabled: boolean;
@@ -224,10 +215,6 @@ export function useSegmentTranslations(
             enqueuedRef.current.clear();
             return;
           }
-          await ensureAiTranslationCacheLoaded(activeVideoId);
-          if (stale() || activeVideoId !== videoIdRef.current) {
-            return;
-          }
 
           while (queueRef.current.length > 0) {
             const itemGeneration = generationRef.current;
@@ -238,25 +225,6 @@ export function useSegmentTranslations(
             enqueuedRef.current.delete(item.id);
             if (stale() || itemGeneration !== generationRef.current) {
               break;
-            }
-
-            const cacheKey = aiTranslationCacheKey({
-              providerId: config.provider.id,
-              modelId: config.model.id,
-              effort: config.effort,
-              text: item.text,
-            });
-            const cached = readAiTranslationCache(cacheKey);
-            if (cached !== undefined) {
-              setTranslated((previous) => {
-                if (previous.get(item.id) === cached) {
-                  return previous;
-                }
-                const next = new Map(previous);
-                next.set(item.id, cached);
-                return next;
-              });
-              continue;
             }
             if (failedRef.current.has(item.id)) {
               continue;
@@ -271,8 +239,8 @@ export function useSegmentTranslations(
               return next;
             });
             try {
-              const cacheGeneration = getAiTranslationCacheGeneration();
-              const outcome = await requestAiTranslation({
+              const translation = await translateWithAiCache({
+                videoId: activeVideoId,
                 provider: config.provider,
                 model: config.model,
                 effort: config.effort,
@@ -280,21 +248,15 @@ export function useSegmentTranslations(
                 sessionId: aiRef.current.sessionId,
                 text: item.text,
                 signal: controller.signal,
+                shouldRecord: () => !stale(),
               });
               if (stale() || itemGeneration !== generationRef.current) {
                 break;
               }
-              if (outcome.translation === null) {
+              if (translation === null) {
                 failedRef.current.add(item.id);
                 continue;
               }
-              const translation = outcome.translation;
-              recordAiTranslation(
-                activeVideoId,
-                outcome.cacheKey,
-                translation,
-                cacheGeneration,
-              );
               setTranslated((previous) => {
                 const next = new Map(previous);
                 next.set(item.id, translation);

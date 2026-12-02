@@ -1,5 +1,6 @@
 /**
- * Persistent per-video AI translation cache (ticket #36).
+ * Persistent per-video AI translation cache and the request→cache seam shared
+ * by the active riff and the visible rows (ticket #36).
  *
  * The storage layer owns validation, TTL and LRU caps. This module keeps the
  * panel fast: one read per video seeds the existing session cache, and new
@@ -8,8 +9,12 @@
  */
 
 import { getRiffStorage, type AiTranslationEntry } from '@/lib/storage';
+import type { AiModel, AiProvider } from '@/lib/ai';
 
 import {
+  aiTranslationCacheKey,
+  readAiTranslationCache,
+  requestAiTranslation,
   resetAiTranslationSessionCache,
   writeAiTranslationCache,
 } from './ai-translation';
@@ -132,6 +137,60 @@ export function recordAiTranslation(
   writeAiTranslationCache(cacheKey, translation);
   queueAiTranslationWrite(videoId, cacheKey, translation);
   return true;
+}
+
+/**
+ * One load → key → session read → request → record path shared by the active
+ * riff and the visible-row queue. Keeping both on this helper prevents their
+ * cache keys or write rules from drifting apart.
+ */
+export async function translateWithAiCache(input: {
+  videoId: string;
+  provider: AiProvider;
+  model: AiModel;
+  effort: string;
+  apiKey: string;
+  sessionId: string;
+  text: string;
+  signal?: AbortSignal;
+  /** Skip persisting a result that became stale while the request was in flight. */
+  shouldRecord?: () => boolean;
+}): Promise<string | null> {
+  const generation = cacheGeneration;
+  await ensureAiTranslationCacheLoaded(input.videoId);
+
+  const cacheKey = aiTranslationCacheKey({
+    providerId: input.provider.id,
+    modelId: input.model.id,
+    effort: input.effort,
+    text: input.text,
+  });
+  const cached = readAiTranslationCache(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const outcome = await requestAiTranslation({
+    provider: input.provider,
+    model: input.model,
+    effort: input.effort,
+    apiKey: input.apiKey,
+    sessionId: input.sessionId,
+    text: input.text,
+    signal: input.signal,
+  });
+  if (
+    outcome.translation !== null &&
+    (input.shouldRecord === undefined || input.shouldRecord())
+  ) {
+    recordAiTranslation(
+      input.videoId,
+      outcome.cacheKey,
+      outcome.translation,
+      generation,
+    );
+  }
+  return outcome.translation;
 }
 
 /**

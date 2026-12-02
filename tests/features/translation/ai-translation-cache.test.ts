@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AiModel, AiProvider } from '@/lib/ai';
 import type { AiTranslationCache } from '@/lib/storage';
 
 const storage = vi.hoisted(() => ({
@@ -8,11 +9,27 @@ const storage = vi.hoisted(() => ({
   clearAiTranslations: vi.fn(),
 }));
 
+const request = vi.hoisted(() => ({
+  requestAiTranslation: vi.fn(),
+}));
+
 vi.mock('@/lib/storage', () => ({
   getRiffStorage: () => storage,
 }));
 
+vi.mock('@/features/translation/ai-translation', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('@/features/translation/ai-translation')
+    >();
+  return {
+    ...actual,
+    requestAiTranslation: request.requestAiTranslation,
+  };
+});
+
 import {
+  aiTranslationCacheKey,
   readAiTranslationCache,
 } from '@/features/translation/ai-translation';
 import {
@@ -21,6 +38,7 @@ import {
   forgetAiTranslationVideo,
   getAiTranslationCacheGeneration,
   recordAiTranslation,
+  translateWithAiCache,
 } from '@/features/translation/ai-translation-cache';
 
 function cacheWith(
@@ -29,11 +47,53 @@ function cacheWith(
   return { version: 1, updatedAt: 1_700_000_000_000, entries };
 }
 
+const provider: AiProvider = {
+  id: 'opencode-go',
+  label: 'OpenCode Go',
+  modelsUrl: 'https://opencode.ai/inference/go/v1/models',
+  chatBaseUrl: 'https://opencode.ai/inference/go/openai/v1',
+  requiresKey: true,
+};
+
+const model: AiModel = {
+  id: 'model',
+  name: 'Model',
+  providerId: provider.id,
+  efforts: [],
+  baseUrl: provider.chatBaseUrl,
+  inputPrice: null,
+  outputPrice: null,
+};
+
+const REQUEST_KEY = aiTranslationCacheKey({
+  providerId: provider.id,
+  modelId: model.id,
+  effort: 'low',
+  text: 'hello',
+});
+
+function translateInput(overrides: {
+  text?: string;
+  shouldRecord?: () => boolean;
+} = {}) {
+  return {
+    videoId: 'video-1',
+    provider,
+    model,
+    effort: 'low',
+    apiKey: 'secret',
+    sessionId: 'session',
+    text: overrides.text ?? 'hello',
+    shouldRecord: overrides.shouldRecord,
+  };
+}
+
 beforeEach(async () => {
   vi.useFakeTimers();
   storage.getAiTranslations.mockReset().mockResolvedValue(null);
   storage.putAiTranslations.mockReset().mockResolvedValue(undefined);
   storage.clearAiTranslations.mockReset().mockResolvedValue(undefined);
+  request.requestAiTranslation.mockReset();
   await clearPersistentAiTranslationCache();
 });
 
@@ -112,6 +172,64 @@ describe('AI translation persistent cache', () => {
     await forgetAiTranslationVideo('video-1');
 
     expect(readAiTranslationCache('key')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(storage.putAiTranslations).not.toHaveBeenCalled();
+  });
+
+  it('reads the session cache before requesting and records a miss', async () => {
+    request.requestAiTranslation.mockResolvedValue({
+      cacheKey: REQUEST_KEY,
+      translation: 'xin chào',
+    });
+
+    await expect(
+      translateWithAiCache(translateInput({ text: '  hello  ' })),
+    ).resolves.toBe('xin chào');
+    expect(request.requestAiTranslation).toHaveBeenCalledTimes(1);
+    expect(readAiTranslationCache(REQUEST_KEY)).toBe('xin chào');
+
+    await expect(
+      translateWithAiCache(translateInput({ text: 'hello' })),
+    ).resolves.toBe('xin chào');
+    expect(request.requestAiTranslation).toHaveBeenCalledTimes(1);
+    expect(storage.getAiTranslations).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a translation without persisting when it became stale', async () => {
+    request.requestAiTranslation.mockResolvedValue({
+      cacheKey: REQUEST_KEY,
+      translation: 'xin chào',
+    });
+
+    await expect(
+      translateWithAiCache(translateInput({ shouldRecord: () => false })),
+    ).resolves.toBe('xin chào');
+    expect(readAiTranslationCache(REQUEST_KEY)).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(storage.putAiTranslations).not.toHaveBeenCalled();
+  });
+
+  it('drops a response that resolves after a cache clear', async () => {
+    await ensureAiTranslationCacheLoaded('video-1');
+    let resolveRequest!: (value: {
+      cacheKey: string;
+      translation: string | null;
+    }) => void;
+    request.requestAiTranslation.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRequest = resolve;
+      }),
+    );
+
+    const pending = translateWithAiCache(translateInput());
+    await Promise.resolve();
+    expect(request.requestAiTranslation).toHaveBeenCalledTimes(1);
+
+    await clearPersistentAiTranslationCache();
+    resolveRequest({ cacheKey: REQUEST_KEY, translation: 'xin chào' });
+
+    await expect(pending).resolves.toBe('xin chào');
+    expect(readAiTranslationCache(REQUEST_KEY)).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1000);
     expect(storage.putAiTranslations).not.toHaveBeenCalled();
   });
