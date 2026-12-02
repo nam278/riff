@@ -15,8 +15,8 @@ import {
   siteSettingsUrl,
 } from '@/lib/recorder';
 
-import '../sidepanel/fonts.css';
-import '../sidepanel/style.css';
+import '@/app/sidepanel/fonts.css';
+import '@/app/sidepanel/style.css';
 import './page.css';
 
 type Status =

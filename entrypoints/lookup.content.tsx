@@ -13,7 +13,7 @@ import {
   type ShadowRootContentScriptUi,
 } from 'wxt/utils/content-script-ui/shadow-root';
 
-import { PageLookupOverlay } from '@/components/PageLookupOverlay';
+import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
 import {
   LOOKUP_SETTINGS_REQUEST,
   isLookupSettingsMessage,

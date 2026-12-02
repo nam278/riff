@@ -417,6 +417,7 @@ type Index = {
 ```
 riff/
 ├── wxt.config.ts
+├── vitest.config.ts             # @/ alias cho test
 ├── components.json
 ├── entrypoints/
 │   ├── background.ts            # message router + tab resolution + fallback fetch
@@ -430,19 +431,25 @@ riff/
 │   │   └── page.css
 │   └── sidepanel/
 │       ├── index.html
-│       ├── fonts.css            # @fontsource, panel only
-│       ├── main.tsx
-│       ├── App.tsx
-│       ├── store.ts             # zustand UI store (slices)
-│       ├── rules.ts             # thuần: range, drill, copy, guard
-│       ├── guards.ts            # phụ thuộc chrome: session, retry, video state
-│       ├── progress.ts          # đọc/ghi progress debounce
-│       ├── messaging.ts         # sendRouteMessage
-│       ├── apply-theme.ts       # áp .dark, mirror localStorage
-│       ├── ManualAbPanel.tsx    # đặt A/B + mark
-│       ├── SavedVideosDialog.tsx # danh sách + xoá video đã lưu
-│       ├── hooks/               # useRiffSession, useDrill, useRecorder, useAbaPlayback, useProgressPersistence, useThemePreference, usePracticeModePreference, useAutoScrollPreference, useLookupPreference, useTranslationPreference, useRiffTranslation
-│       └── style.css
+│       └── main.tsx
+├── app/sidepanel/
+│   ├── App.tsx
+│   ├── store.ts                 # một zustand store dùng chung
+│   ├── rules.ts                 # thuần: range, drill, copy, guard
+│   ├── guards.ts                # runtime reply guards
+│   ├── progress.ts              # đọc/ghi progress debounce
+│   ├── messaging.ts             # sendRouteMessage
+│   ├── apply-theme.ts           # áp .dark, mirror localStorage
+│   ├── fonts.css                # @fontsource, panel only
+│   ├── style.css
+│   └── hooks/usePracticeModePreference.ts
+├── features/
+│   ├── drill/{components,hooks} # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder, useAbaPlayback
+│   ├── lookup/{components,hooks} # LookupCard, PageLookupOverlay · useTextLookup, useLookupPreference
+│   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession, useProgressPersistence
+│   ├── settings/{components,hooks} # SettingsDialog · useThemePreference
+│   ├── transcript/{components,hooks} # SegmentList · useAutoScrollPreference
+│   └── translation/hooks/       # useRiffTranslation, useSegmentTranslations, useTranslationPreference
 ├── lib/
 │   ├── messages.ts              # contract
 │   ├── background-router.ts     # stateless command router (ports)
@@ -463,41 +470,16 @@ riff/
 │   └── utils.ts                 # cn
 ├── components/
 │   ├── ui/                      # shadcn copy-ins (Base UI, base-nova)
-│   ├── VideoHeader.tsx
-│   ├── SegmentList.tsx
+│   ├── EmptyState.tsx
 │   ├── ModeToggle.tsx
-│   ├── LoopBar.tsx
-│   ├── DrillControls.tsx
-│   ├── TakeReview.tsx
-│   ├── Rating.tsx
-│   ├── Recorder.tsx
-│   ├── LookupCard.tsx
-│   ├── PageLookupOverlay.tsx
-│   ├── useTextLookup.ts
-│   ├── SettingsDialog.tsx
-│   ├── TranslationBar.tsx
-│   └── EmptyState.tsx
+│   └── TranslationBar.tsx       # dùng chung bởi panel + SettingsDialog
 ├── public/theme-init.js         # áp theme + skin trước paint (CSP-safe)
 ├── styles/page-lookup.css       # token/utility dùng chung cho card trên trang
 ├── docs/
 └── tests/
-    ├── youtube.test.ts
-    ├── loop.test.ts
-    ├── drill.test.ts
-    ├── modes.test.ts
-    ├── lookup.test.ts
-    ├── cues.test.ts
-    ├── recorder.test.ts
-    ├── storage.test.ts
-    ├── format.test.ts
-    ├── content.test.ts
-    ├── background.test.ts
-    ├── background-router.test.ts
-    ├── sidepanel-store.test.ts
-    ├── sidepanel-theme.test.ts
-    ├── sidepanel-messaging.test.ts
-    ├── translation.test.ts
-    ├── setup.test.ts
+    ├── app/sidepanel/{apply-theme,guards,store}.test.ts
+    ├── entrypoints/content/transcript.test.ts
+    ├── lib/{youtube,loop,drill,modes,cues,lookup,lookup-settings,recorder,storage,format,background-transcript,background-router,translation,shared-translator,utils}.test.ts
     └── fixtures/youtube.ts
 ```
 
