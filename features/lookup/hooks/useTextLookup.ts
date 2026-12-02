@@ -1,11 +1,12 @@
 /**
- * Selection → lookup orchestration for the riff list (issue #28). The hook owns
- * listener wiring, request de-duplication and stale-result rejection; rendering
- * the card stays in `LookupCard`. Selection must start inside `[data-lookup-text]`
- * so timestamps and the Vietnamese translation never become the query.
+ * Selection + manual query orchestration for the lookup card (v1.7).
+ *
+ * The hook owns a capped chain of cards: a root query from the panel input or
+ * a page selection, then nested queries selected inside a card. DOM listeners
+ * classify the event source; `lib/lookup-stack.ts` owns the pure stack rules.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import {
   LookupError,
@@ -14,18 +15,28 @@ import {
   normalizeLookupText,
   type LookupAnchor,
   type LookupResult,
-  type LookupState,
 } from '@/lib/lookup';
+import {
+  activeLookupCard,
+  findLookupCard,
+  lookupStackReducer,
+  type LookupCard,
+} from '@/lib/lookup-stack';
 
 type UseTextLookupOptions = {
   enabled: boolean;
   selection: boolean;
   doubleClick: boolean;
   autoOpen: boolean;
-  /** Closes the card when it changes; panel passes the video id. */
+  /** Closes the stack when it changes; panel passes the video id. */
   videoId: string | null;
-  /** `panel` only accepts transcript text; `page` accepts any page selection. */
+  /** `panel` only accepts transcript text for a root lookup; `page` accepts any page selection. */
   scope?: 'panel' | 'page';
+  /**
+   * The overlay's Shadow DOM root. Chrome's document selection collapses
+   * inside a shadow root, so card selections must be read from the root.
+   */
+  shadowRoot?: ShadowRoot | null;
   /**
    * Page lookups inject a background relay because content-script fetches are
    * subject to the host page's CSP. The panel keeps the direct fetch.
@@ -35,7 +46,7 @@ type UseTextLookupOptions = {
 
 const TRIGGER_SCOPE = '[data-lookup-scope]';
 const TRIGGER_TEXT = '[data-lookup-text]';
-const LOOKUP_CARD = '[data-lookup-card]';
+const LOOKUP_CARD_ID = '[data-lookup-card-id]';
 const NON_TEXT_INPUT =
   'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
 const DRAG_THRESHOLD_PX = 4;
@@ -58,13 +69,50 @@ function elementForNode(node: Node | null): Element | null {
   return node instanceof Element ? node : node.parentElement;
 }
 
-/** Scroll/pointer events can originate inside the card's own scroll area. */
-function isInsideCard(event: Event): boolean {
-  return event
-    .composedPath()
-    .some(
-      (node) => node instanceof Element && node.closest(LOOKUP_CARD) !== null,
-    );
+type ShadowSelectionRoot = ShadowRoot & {
+  getSelection?: () => Selection | null;
+};
+
+/**
+ * Chrome's `window.getSelection()` collapses (or loses its range) when the
+ * selection lives in a Shadow DOM. `ShadowRoot.getSelection()` is Chromium's
+ * escape hatch and returns the real text node + client rects.
+ */
+function readShadowSelection(
+  root: ShadowRoot | null | undefined,
+): Selection | null {
+  if (!root) {
+    return null;
+  }
+  const getSelection = (root as ShadowSelectionRoot).getSelection;
+  if (typeof getSelection !== 'function') {
+    return null;
+  }
+  try {
+    const selection = getSelection.call(root);
+    return selection !== null && !selection.isCollapsed ? selection : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Deepest card id in the event's composed path, across shadow boundaries. */
+function cardIdForEvent(event: Event): string | null {
+  for (const node of event.composedPath()) {
+    if (!(node instanceof Element)) {
+      continue;
+    }
+    const card = node.closest(LOOKUP_CARD_ID);
+    if (card instanceof Element) {
+      return card.getAttribute('data-lookup-card-id');
+    }
+  }
+  return null;
+}
+
+function cardIdFor(element: Element | null): string | null {
+  const card = element?.closest(LOOKUP_CARD_ID);
+  return card instanceof Element ? card.getAttribute('data-lookup-card-id') : null;
 }
 
 export function useTextLookup({
@@ -74,84 +122,209 @@ export function useTextLookup({
   autoOpen,
   videoId,
   scope = 'panel',
+  shadowRoot = null,
   lookup = lookupDirect,
 }: UseTextLookupOptions): {
-  state: LookupState;
-  open: () => void;
-  retry: () => void;
-  close: () => void;
+  cards: LookupCard[];
+  activeCard: LookupCard | null;
+  submitRoot: (text: string, anchor: LookupAnchor, force?: boolean) => void;
+  submitChild: (parentId: string, text: string, anchor: LookupAnchor) => void;
+  replaceQuery: (id: string, text: string, anchor: LookupAnchor) => void;
+  open: (id: string) => void;
+  retry: (id: string) => void;
+  back: () => void;
+  close: (id: string) => void;
+  closeAll: () => void;
 } {
-  const [state, setState] = useState<LookupState>({ status: 'idle' });
+  const [cards, dispatch] = useReducer(lookupStackReducer, []);
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
+
+  const lookupRef = useRef(lookup);
+  lookupRef.current = lookup;
+
   const sequenceRef = useRef(0);
+  const idRef = useRef(0);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  const pointerCardRef = useRef<string | null>(null);
+  const shadowRootRef = useRef(shadowRoot);
+  shadowRootRef.current = shadowRoot;
 
-  const run = useCallback((text: string, anchor: LookupAnchor, force = false) => {
-    const sequence = ++sequenceRef.current;
-    if (force || autoOpen) {
-      setState({ status: 'loading', text, anchor });
-    } else {
-      setState({ status: 'preview', text, anchor });
-      return;
+  const fetchCard = useCallback(
+    (id: string, text: string, generation: number) => {
+      void (async () => {
+        try {
+          const result = await lookupRef.current(text);
+          dispatch({ type: 'ready', id, generation, result });
+        } catch (error) {
+          dispatch({
+            type: 'error',
+            id,
+            generation,
+            error: error instanceof LookupError ? error.code : 'failed',
+          });
+        }
+      })();
+    },
+    [],
+  );
+
+  const makeCard = useCallback(
+    (
+      parentId: string | null,
+      text: string,
+      anchor: LookupAnchor,
+      openNow: boolean,
+    ): LookupCard => {
+      const generation = ++sequenceRef.current;
+      return {
+        id: `lookup-${++idRef.current}`,
+        parentId,
+        text,
+        anchor,
+        generation,
+        status: openNow ? 'loading' : 'preview',
+      };
+    },
+    [],
+  );
+
+  const normalize = useCallback((raw: string): string | null => {
+    const text = normalizeLookupText(raw);
+    if (!text || !isLookupTextValid(text)) {
+      return null;
     }
+    return text;
+  }, []);
 
-    void (async () => {
-      try {
-        const result = await lookup(text);
-        if (sequenceRef.current === sequence) {
-          setState({ status: 'ready', text, anchor, result });
-        }
-      } catch (error) {
-        if (sequenceRef.current !== sequence) {
-          return;
-        }
-        setState({
-          status: 'error',
-          text,
-          anchor,
-          error: error instanceof LookupError ? error.code : 'failed',
-        });
+  const submitRoot = useCallback(
+    (raw: string, anchor: LookupAnchor, force = true) => {
+      const text = normalize(raw);
+      if (text === null) {
+        return;
       }
-    })();
-  }, [autoOpen, lookup]);
+      const openNow = force || autoOpen;
+      const card = makeCard(null, text, anchor, openNow);
+      dispatch({ type: 'root', card });
+      if (openNow) {
+        fetchCard(card.id, text, card.generation);
+      }
+    },
+    [autoOpen, fetchCard, makeCard, normalize],
+  );
 
-  const open = useCallback(() => {
-    if (state.status === 'preview') {
-      run(state.text, state.anchor, true);
-    }
-  }, [run, state]);
+  const submitChild = useCallback(
+    (parentId: string, raw: string, anchor: LookupAnchor) => {
+      const text = normalize(raw);
+      if (text === null) {
+        return;
+      }
+      const parent = findLookupCard(cardsRef.current, parentId);
+      if (parent === null || parent.text === text) {
+        return;
+      }
+      const card = makeCard(parentId, text, anchor, autoOpen);
+      dispatch({ type: 'push', parentId, card });
+      if (card.status === 'loading') {
+        fetchCard(card.id, text, card.generation);
+      }
+    },
+    [autoOpen, fetchCard, makeCard, normalize],
+  );
 
-  const retry = useCallback(() => {
-    if (state.status === 'error') {
-      run(state.text, state.anchor, true);
-    }
-  }, [run, state]);
+  const replaceQuery = useCallback(
+    (id: string, raw: string, anchor: LookupAnchor) => {
+      const text = normalize(raw);
+      if (text === null) {
+        return;
+      }
+      const current = findLookupCard(cardsRef.current, id);
+      if (current === null || current.text === text) {
+        return;
+      }
+      const generation = ++sequenceRef.current;
+      dispatch({ type: 'replace', id, text, anchor, generation });
+      fetchCard(id, text, generation);
+    },
+    [fetchCard, normalize],
+  );
 
-  const close = useCallback(() => {
-    sequenceRef.current += 1;
-    setState({ status: 'idle' });
+  const open = useCallback(
+    (id: string) => {
+      const current = findLookupCard(cardsRef.current, id);
+      if (current === null || current.status !== 'preview') {
+        return;
+      }
+      const generation = ++sequenceRef.current;
+      dispatch({ type: 'start', id, generation });
+      fetchCard(id, current.text, generation);
+    },
+    [fetchCard],
+  );
+
+  const retry = useCallback(
+    (id: string) => {
+      const current = findLookupCard(cardsRef.current, id);
+      if (current === null || current.status !== 'error') {
+        return;
+      }
+      const generation = ++sequenceRef.current;
+      dispatch({ type: 'start', id, generation });
+      fetchCard(id, current.text, generation);
+    },
+    [fetchCard],
+  );
+
+  const back = useCallback(() => {
+    dispatch({ type: 'back' });
+  }, []);
+
+  const close = useCallback((id: string) => {
+    dispatch({ type: 'close', id });
+  }, []);
+
+  const closeAll = useCallback(() => {
+    dispatch({ type: 'closeAll' });
   }, []);
 
   useEffect(() => {
     if (!enabled) {
-      close();
+      closeAll();
       return;
     }
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (isInsideCard(event)) {
+      const cardId = cardIdForEvent(event);
+      pointerRef.current = { x: event.clientX, y: event.clientY };
+      pointerCardRef.current = cardId;
+      if (cardId !== null) {
         return;
       }
-      pointerRef.current = { x: event.clientX, y: event.clientY };
-      // Bump the sequence too, so an in-flight lookup cannot reopen the card.
-      close();
+      // Bump the stack too, so an in-flight lookup cannot reopen a card.
+      closeAll();
     };
 
     const handleMouseUp = (event: MouseEvent) => {
-      if (event.button !== 0 || isInsideCard(event)) {
+      if (event.button !== 0) {
         return;
       }
 
-      const selection = window.getSelection();
+      const pressedCardId = pointerCardRef.current;
+      const releasedCardId = cardIdForEvent(event);
+      if (pressedCardId !== releasedCardId) {
+        // A gesture that starts or ends outside its card is ambiguous.
+        return;
+      }
+
+      // Selections inside the page overlay's shadow root are collapsed in the
+      // document selection; read them from the root instead. If that API is
+      // unavailable, never fall back to a stale document selection from
+      // another part of the page.
+      const shadowSelection =
+        releasedCardId !== null
+          ? readShadowSelection(shadowRootRef.current)
+          : null;
+      const selection = shadowSelection ?? window.getSelection();
       if (selection === null || selection.isCollapsed) {
         return;
       }
@@ -161,21 +334,63 @@ export function useTextLookup({
       }
 
       const anchorElement = elementForNode(selection.anchorNode);
+      const focusElement = elementForNode(selection.focusNode);
       if (anchorElement === null) {
         return;
       }
-      if (scope === 'panel') {
+
+      const anchorCardId = cardIdFor(anchorElement);
+      const focusCardId = cardIdFor(focusElement);
+      const sourceCardId = releasedCardId ?? anchorCardId;
+
+      if (
+        releasedCardId !== null &&
+        shadowSelection === null &&
+        (anchorCardId !== releasedCardId || focusCardId !== releasedCardId)
+      ) {
+        // The document selection still points somewhere else; it is not this
+        // card gesture's selection.
+        return;
+      }
+
+      if (sourceCardId !== null) {
         if (
-          anchorElement.closest(TRIGGER_SCOPE) === null ||
-          anchorElement.closest(TRIGGER_TEXT) === null
+          (focusCardId !== null && focusCardId !== sourceCardId) ||
+          (anchorCardId !== null && anchorCardId !== sourceCardId)
+        ) {
+          // A selection that crosses a card boundary would be ambiguous.
+          return;
+        }
+        if (anchorElement.closest(NON_TEXT_INPUT) !== null) {
+          return;
+        }
+        // Only definitions/examples are lookup sources, not the Vietnamese
+        // gloss, labels or card buttons.
+        if (
+          anchorElement.closest(TRIGGER_TEXT) === null ||
+          focusElement === null ||
+          focusElement.closest(TRIGGER_TEXT) === null
         ) {
           return;
         }
-      } else if (
-        anchorElement.closest(LOOKUP_CARD) !== null ||
-        anchorElement.closest(NON_TEXT_INPUT) !== null
-      ) {
-        return;
+      } else {
+        if (focusCardId !== null) {
+          return;
+        }
+        if (
+          anchorElement.closest(NON_TEXT_INPUT) !== null ||
+          focusElement?.closest(NON_TEXT_INPUT) !== null
+        ) {
+          return;
+        }
+        if (scope === 'panel') {
+          if (
+            anchorElement.closest(TRIGGER_SCOPE) === null ||
+            anchorElement.closest(TRIGGER_TEXT) === null
+          ) {
+            return;
+          }
+        }
       }
 
       const pointerStart = pointerRef.current;
@@ -198,20 +413,25 @@ export function useTextLookup({
       if (anchor.right - anchor.left <= 0 && anchor.bottom - anchor.top <= 0) {
         return;
       }
-      run(text, anchor);
+
+      if (sourceCardId !== null) {
+        submitChild(sourceCardId, text, anchor);
+      } else {
+        submitRoot(text, anchor, false);
+      }
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        close();
+        back();
       }
     };
 
     const handleScroll = (event: Event) => {
-      if (isInsideCard(event)) {
+      if (cardIdForEvent(event) !== null) {
         return;
       }
-      close();
+      closeAll();
     };
 
     document.addEventListener('pointerdown', handlePointerDown);
@@ -225,11 +445,31 @@ export function useTextLookup({
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [close, doubleClickTrigger, enabled, run, scope, selectionTrigger]);
+  }, [
+    back,
+    closeAll,
+    doubleClickTrigger,
+    enabled,
+    scope,
+    selectionTrigger,
+    submitChild,
+    submitRoot,
+  ]);
 
   useEffect(() => {
-    close();
-  }, [close, videoId]);
+    closeAll();
+  }, [closeAll, videoId]);
 
-  return { state, open, retry, close };
+  return {
+    cards,
+    activeCard: activeLookupCard(cards),
+    submitRoot,
+    submitChild,
+    replaceQuery,
+    open,
+    retry,
+    back,
+    close,
+    closeAll,
+  };
 }

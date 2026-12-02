@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { LookupCard } from '@/features/lookup/components/LookupCard';
+import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import {
   LookupError,
@@ -26,8 +26,10 @@ const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 export function PageLookupOverlay({
   settings,
+  shadowRoot,
 }: {
   settings: PageLookupSettings;
+  shadowRoot?: ShadowRoot | null;
 }) {
   const [prefersDark, setPrefersDark] = useState(
     () => window.matchMedia(DARK_QUERY).matches,
@@ -69,19 +71,20 @@ export function PageLookupOverlay({
     autoOpen: settings.lookupAutoOpen,
     videoId: null,
     scope: 'page',
+    shadowRoot,
     lookup: lookupViaBackground,
   });
 
-  const { close } = lookup;
+  const { closeAll } = lookup;
   useEffect(() => {
-    window.addEventListener('popstate', close);
+    window.addEventListener('popstate', closeAll);
     // YouTube SPA navigation keeps the document alive.
-    document.addEventListener('yt-navigate-finish', close);
+    document.addEventListener('yt-navigate-finish', closeAll);
     return () => {
-      window.removeEventListener('popstate', close);
-      document.removeEventListener('yt-navigate-finish', close);
+      window.removeEventListener('popstate', closeAll);
+      document.removeEventListener('yt-navigate-finish', closeAll);
     };
-  }, [close]);
+  }, [closeAll]);
 
   return (
     <div
@@ -89,11 +92,12 @@ export function PageLookupOverlay({
       data-theme-style={settings.themeStyle}
       style={{ colorScheme: resolved }}
     >
-      <LookupCard
+      <LookupStack
+        cards={lookup.cards}
         onClose={lookup.close}
         onOpen={lookup.open}
         onRetry={lookup.retry}
-        state={lookup.state}
+        onSubmitQuery={lookup.replaceQuery}
       />
     </div>
   );

@@ -39,7 +39,7 @@ export function usePanelController() {
     aba.cancel();
     recorder.reset();
     drillState.cancel();
-    lookup.close();
+    lookup.closeAll();
     setManualOpen(false);
     modePreference.setMode(next);
 

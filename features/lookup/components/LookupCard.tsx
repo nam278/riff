@@ -3,24 +3,30 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import type {
-  LookupAnchor,
-  LookupErrorCode,
-  LookupState,
+import {
+  MAX_LOOKUP_LENGTH,
+  normalizeLookupText,
+  type LookupAnchor,
+  type LookupErrorCode,
 } from '@/lib/lookup';
+import type { LookupCard as LookupCardNode } from '@/lib/lookup-stack';
 import { cn } from '@/lib/utils';
 
 type LookupCardProps = {
-  state: LookupState;
-  onOpen: () => void;
-  onRetry: () => void;
-  onClose: () => void;
+  card: LookupCardNode;
+  depth?: number;
+  onOpen: (id: string) => void;
+  onRetry: (id: string) => void;
+  onClose: (id: string) => void;
+  onSubmitQuery: (id: string, text: string, anchor: LookupAnchor) => void;
 };
 
 const CARD_MARGIN = 8;
 const CARD_WIDTH = 320;
 const MIN_CARD_HEIGHT = 160;
+const DEPTH_OFFSET = 12;
 
 const ERROR_COPY: Record<LookupErrorCode, string> = {
   empty: 'Chọn một từ hoặc cụm ngắn.',
@@ -30,13 +36,17 @@ const ERROR_COPY: Record<LookupErrorCode, string> = {
   failed: 'Không tra được. Thử lại.',
 };
 
-function positionFor(anchor: LookupAnchor): {
+function positionFor(
+  anchor: LookupAnchor,
+  depth: number,
+): {
   style: CSSProperties;
   maxHeight: number;
 } {
   const width = Math.min(CARD_WIDTH, window.innerWidth - CARD_MARGIN * 2);
+  const shift = depth * DEPTH_OFFSET;
   const left = Math.min(
-    Math.max(CARD_MARGIN, anchor.left),
+    Math.max(CARD_MARGIN, anchor.left + shift),
     Math.max(CARD_MARGIN, window.innerWidth - width - CARD_MARGIN),
   );
   const spaceBelow = window.innerHeight - anchor.bottom - CARD_MARGIN;
@@ -50,8 +60,18 @@ function positionFor(anchor: LookupAnchor): {
   return {
     maxHeight,
     style: below
-      ? { left, top: anchor.bottom + CARD_MARGIN, width }
-      : { left, bottom: window.innerHeight - anchor.top + CARD_MARGIN, width },
+      ? {
+          left,
+          top: anchor.bottom + CARD_MARGIN,
+          width,
+          zIndex: 50 + depth,
+        }
+      : {
+          left,
+          bottom: window.innerHeight - anchor.top + CARD_MARGIN,
+          width,
+          zIndex: 50 + depth,
+        },
   };
 }
 
@@ -120,8 +140,61 @@ function SpeakButton({ text }: { text: string }) {
   );
 }
 
-function LookupBody({ state, onRetry }: Pick<LookupCardProps, 'state' | 'onRetry'>) {
-  if (state.status === 'loading') {
+function QueryInput({
+  card,
+  onSubmit,
+}: {
+  card: LookupCardNode;
+  onSubmit: (text: string) => void;
+}) {
+  const [draft, setDraft] = useState(card.text);
+
+  useEffect(() => {
+    setDraft(card.text);
+  }, [card.text]);
+
+  const submit = () => {
+    const text = normalizeLookupText(draft);
+    if (!text || text === card.text) {
+      setDraft(card.text);
+      return;
+    }
+    onSubmit(text);
+  };
+
+  return (
+    <Input
+      aria-label="Tra từ khác"
+      autoComplete="off"
+      className="h-7 min-w-0 flex-1 border-2 border-foreground px-1.5 text-sm font-black"
+      maxLength={MAX_LOOKUP_LENGTH}
+      onChange={(event) => setDraft(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          submit();
+          return;
+        }
+        // Keep typing from triggering the host page's keyboard shortcuts.
+        if (event.key !== 'Escape') {
+          event.stopPropagation();
+        }
+      }}
+      spellCheck={false}
+      value={draft}
+    />
+  );
+}
+
+function LookupBody({
+  card,
+  onRetry,
+}: {
+  card: LookupCardNode;
+  onRetry: () => void;
+}) {
+  if (card.status === 'loading') {
     return (
       <div aria-busy="true" className="flex flex-col gap-1.5">
         <p className="text-[11px] font-black tracking-[0.12em] text-muted-foreground uppercase">
@@ -134,10 +207,10 @@ function LookupBody({ state, onRetry }: Pick<LookupCardProps, 'state' | 'onRetry
     );
   }
 
-  if (state.status === 'error') {
+  if (card.status === 'error') {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-bold">{ERROR_COPY[state.error]}</p>
+        <p className="text-sm font-bold">{ERROR_COPY[card.error]}</p>
         <Button
           className="self-start"
           onClick={onRetry}
@@ -152,11 +225,11 @@ function LookupBody({ state, onRetry }: Pick<LookupCardProps, 'state' | 'onRetry
     );
   }
 
-  if (state.status !== 'ready') {
+  if (card.status !== 'ready') {
     return null;
   }
 
-  const { result } = state;
+  const { result } = card;
 
   return (
     <div className="flex min-h-0 flex-col gap-2">
@@ -185,9 +258,14 @@ function LookupBody({ state, onRetry }: Pick<LookupCardProps, 'state' | 'onRetry
               <span className="text-[10px] font-black tracking-[0.1em] text-muted-foreground uppercase">
                 {definition.partOfSpeech}
               </span>
-              <span className="font-bold">{definition.definition}</span>
+              <span className="font-bold" data-lookup-text="">
+                {definition.definition}
+              </span>
               {definition.example ? (
-                <span className="text-[11px] text-muted-foreground italic">
+                <span
+                  className="text-[11px] text-muted-foreground italic"
+                  data-lookup-text=""
+                >
                   “{definition.example}”
                 </span>
               ) : null}
@@ -209,50 +287,56 @@ function LookupBody({ state, onRetry }: Pick<LookupCardProps, 'state' | 'onRetry
   );
 }
 
-/** Selection-anchored lookup card. Rendered with fixed coordinates so it
- * follows the text instead of taking over the transcript column. */
-export function LookupCard({ state, onOpen, onRetry, onClose }: LookupCardProps) {
-  if (state.status === 'idle') {
-    return null;
-  }
+/** Stack-aware lookup card. Fixed coordinates keep it near the selection;
+ * `depth` offsets nested cards so the parent stays visible. */
+export function LookupCard({
+  card,
+  depth = 0,
+  onOpen,
+  onRetry,
+  onClose,
+  onSubmitQuery,
+}: LookupCardProps) {
+  const { style, maxHeight } = positionFor(card.anchor, depth);
 
-  const { style, maxHeight } = positionFor(state.anchor);
-
-  if (state.status === 'preview') {
+  if (card.status === 'preview') {
     return (
       <Button
         className="pointer-events-auto fixed z-50 max-w-[240px] justify-start truncate"
         data-lookup-card=""
-        onClick={onOpen}
+        data-lookup-card-id={card.id}
+        onClick={() => onOpen(card.id)}
         size="xs"
         style={style}
         type="button"
         variant="default"
       >
         <Search aria-hidden="true" />
-        Tra “{state.text}”
+        Tra “{card.text}”
       </Button>
     );
   }
 
   return (
     <Card
-      aria-label={`Tra từ: ${state.text}`}
+      aria-label={`Tra từ: ${card.text}`}
       className="pointer-events-auto fixed z-50 gap-2 border-2 border-foreground py-2 shadow-[4px_4px_0_0_var(--foreground)]"
       data-lookup-card=""
+      data-lookup-card-id={card.id}
       role="dialog"
       size="sm"
       style={{ ...style, maxHeight }}
     >
       <div className="flex items-start justify-between gap-2 px-2.5">
-        <p className="min-w-0 flex-1 text-sm leading-snug font-black break-words">
-          {state.text}
-        </p>
-        {state.status === 'ready' ? <SpeakButton text={state.text} /> : null}
+        <QueryInput
+          card={card}
+          onSubmit={(text) => onSubmitQuery(card.id, text, card.anchor)}
+        />
+        {card.status === 'ready' ? <SpeakButton text={card.text} /> : null}
         <Button
           aria-label="Đóng tra từ"
           className="shrink-0"
-          onClick={onClose}
+          onClick={() => onClose(card.id)}
           size="icon-xs"
           type="button"
           variant="ghost"
@@ -263,10 +347,10 @@ export function LookupCard({ state, onOpen, onRetry, onClose }: LookupCardProps)
       <div
         className={cn(
           'min-h-0 overflow-y-auto px-2.5',
-          state.status === 'loading' && 'pb-1',
+          card.status === 'loading' && 'pb-1',
         )}
       >
-        <LookupBody onRetry={onRetry} state={state} />
+        <LookupBody card={card} onRetry={() => onRetry(card.id)} />
       </div>
     </Card>
   );

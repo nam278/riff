@@ -46,9 +46,11 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **tự cuộn** | Ở chế độ Xem, danh sách tự cuộn mượt để giữ câu đang phát ở giữa viewport khi câu đổi. Bật/tắt trong **Cài đặt → Học**, lưu `Settings.autoScroll`, mặc định bật. |
 | **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header; gom giao diện, tự cuộn, bản dịch, AI provider và trigger tra từ. Không phải trang options riêng. |
 | **kiểu giao diện** | Skin thị giác độc lập sáng/tối: **Comic** (mặc định, viền mực/shadow cứng/font Bangers) hoặc **Gọn** (neutral, border mảnh, shadow mềm). Lưu `Settings.themeStyle`. |
-| **tra từ** | Bôi đen từ/cụm tiếng Anh trong transcript hoặc trên bất kỳ trang web (hoặc click đúp nếu bật) để mở card nghĩa. Dùng API ngoài, cache session; không lưu vào vocab. |
+| **tra từ** | Bôi đen từ/cụm tiếng Anh trong transcript, trên bất kỳ trang web, hoặc gõ tay vào ô tra ở panel (click đúp nếu bật) để mở card nghĩa. Dùng API ngoài, cache session; không lưu vào vocab. |
 | **page lookup** | Content script riêng chạy trên mọi trang, dựng card trong Shadow DOM khi bôi đen; tắt bằng `Settings.lookupPage`. |
-| **lookup card** | Card nổi neo gần vùng chọn, hiện nghĩa VI và (với từ đơn) phiên âm/definition/ví dụ; nút loa đọc bằng TTS trên máy. Đóng khi click ra ngoài, scroll, Escape, đổi video/mode/navigation. |
+| **lookup card** | Card nổi neo gần vùng chọn/ô nhập, hiện nghĩa VI và (với từ đơn) phiên âm/definition/ví dụ; có ô sửa query tại chỗ và nút loa đọc bằng TTS trên máy. Đóng bằng X/click ngoài/scroll/Escape/đổi video/mode/navigation theo luật stack. |
+| **lookup stack** | Chuỗi card tra từ cùng nhánh: card gốc từ ô nhập tay/selection ngoài card, rồi card con khi tra tiếp trong card trước. Tối đa 3 card; quá 3 thì query mới thay card trên cùng. Chỉ sống trong session, không lưu storage. |
+| **card con (lookup)** | Card mở từ bôi đen/click đúp trong definition/example của card cha, neo vào vùng chọn và lệch 12px/lớp. Panel và page đều giữ card cha bên dưới; X đóng card hiện tại và các card con. |
 | **on-device translation** | Dịch EN→VI bằng Chrome Translator API ngay trên máy; không gửi text/audio lên server. Gói ngôn ngữ do Chrome quản lý. |
 | **lookup API** | Hai dịch vụ công khai cho tra từ: `dictionaryapi.dev` (definition/phát âm) và MyMemory (EN–VI). Không key; chỉ nhận chữ đã chọn khi người học chủ động tra. |
 
