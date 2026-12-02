@@ -95,7 +95,7 @@ export type RiffSession = {
 };
 
 export function useRiffSession(
-  practiceMode: PracticeMode = 'practice',
+  practiceMode: PracticeMode = 'watch',
 ): RiffSession {
   const loadSeq = useRef(0);
   const loadingFor = useRef<string | null>(null);
