@@ -4,12 +4,12 @@
 
 ## Project
 
-Riff turns any YouTube video with English captions into a drill: caption → sentence segments → play one riff (4–12s, target 4–8) once → replay by button → record yourself → compare with the original. An optional EN–VI translation card can be toggled on. V1 drills **Nhắc lại (repeat-after)**; nói đuổi (shadow đồng thời) is v1.1.
+Riff turns any YouTube video with English captions into a drill: caption → sentence segments → play one riff (4–12s, target 4–8) once → replay by button → record yourself → compare with the original. **Luyện** drills **Nhắc lại (repeat-after)**; **Xem** plays the video continuously with transcript highlight + click-to-seek. Optional EN–VI translation appears under each riff (session-only). True simultaneous Shadowing comes later.
 
 | Layer | Stack | Role |
 |---|---|---|
 | Extension shell | WXT 0.21 · Manifest V3 · TypeScript | Side panel, content script, background service worker, manifest generation |
-| UI | React 18 · Tailwind CSS v4 · shadcn/ui (Base UI, copy-in) · zustand · zod · sonner | Side panel only, single column, ~400px |
+| UI | React 18 · Tailwind CSS v4 · shadcn/ui (Base UI, copy-in) · zustand · zod · sonner | Side panel only, single column, fluid width |
 | Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop/drill state machines, storage types |
 | Storage | `chrome.storage.local` | Videos, progress, riff status, loop marks. No cloud. |
 
@@ -17,7 +17,7 @@ Riff turns any YouTube video with English captions into a drill: caption → sen
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
-**Status:** v1.2 implemented on `spec/v1.2` (one-shot riff + EN–VI translation); full lane green, reviews passed, pending merge.
+**Status:** v1.3 implemented on `feat/practice-modes` (Luyện/Xem, transcript-first translation bar, fluid panel width, MIT license); full lane + review pending, merge pending.
 
 ## Workflow — MANDATORY
 
@@ -94,11 +94,12 @@ Rules:
 4. **No long-lived state in the service worker.** State lives in `chrome.storage.local` and the side panel; zustand store is UI glue.
 5. **Transcript is best-effort.** Capture via MAIN world/runtime `pot`, fallback ANDROID 20.x; `no-captions`/`blocked` still allows drilling via manual A/B. This fallback is mandatory.
 6. **Default drill mode `repeat-after` pauses the video before recording.** Never capture speaker bleed.
-7. **Side panel is one column, ~400px.** Design mobile-first; no desktop dashboard layout.
+7. **Side panel is one column and fluid width.** Chrome owns the panel width; the layout stretches when the learner drags it wider. Design mobile-first; no desktop dashboard layout.
 8. **No pronunciation scoring, no cloud, no account, no API key in v1.**
 9. **All UI primitives come from shadcn copy-ins** (Base UI, `base-nova`); no custom design system.
 10. **Microphone permission is granted from `mic-permission.html`**, not directly from the side panel.
 11. **Translation is optional and session-only.** On-device translation never sends text/audio off-device; YouTube translation reuses the caption fetch with `tlang=vi` and never overwrites the English transcript, cache, or drill state.
+12. **Luyện and Xem are usage modes, not drills.** Capabilities live in `lib/modes.ts`; Xem never starts a loop or records, only polls state and sends `SEEK_TO`. New techniques add a mode entry, not layout forks.
 
 ### File layout
 
@@ -112,11 +113,11 @@ riff/
 │   ├── youtube-main.content.ts    # MAIN world: player response + getAudioTrack
 │   ├── mic-permission/{index.html,main.tsx,page.css}
 │   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,rules.ts,guards.ts,progress.ts,messaging.ts,apply-theme.ts,ManualAbPanel.tsx,SavedVideosDialog.tsx,style.css,hooks/}
-├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,cues,translation,recorder,storage,theme,format,utils}.ts
-├── components/{VideoHeader,SegmentList,LoopBar,DrillControls,TakeReview,Rating,Recorder,ThemeToggle,TranslationCard,EmptyState}.tsx
+├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,modes,cues,translation,recorder,storage,theme,format,utils}.ts
+├── components/{VideoHeader,SegmentList,ModeToggle,LoopBar,DrillControls,TakeReview,Rating,Recorder,ThemeToggle,TranslationBar,EmptyState}.tsx
 ├── components/ui/                 # shadcn copy-ins (Base UI, base-nova)
 ├── public/theme-init.js           # áp theme trước paint (CSP-safe)
-└── tests/{youtube,loop,drill,cues,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,translation,setup}.test.ts + fixtures/youtube.ts
+└── tests/{youtube,loop,drill,modes,cues,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,translation,setup}.test.ts + fixtures/youtube.ts
 ```
 
 ## Commands

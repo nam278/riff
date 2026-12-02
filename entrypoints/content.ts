@@ -160,6 +160,10 @@ function handleRuntimeMessage(
       );
       return undefined;
 
+    case 'SEEK_TO':
+      void seekTo(msg).then(sendResponse);
+      return true;
+
     default:
       return undefined;
   }
@@ -175,6 +179,7 @@ function readMessage(value: unknown): Msg | null {
     case 'PLAY_RIFF':
     case 'STOP':
     case 'SET_RATE':
+    case 'SEEK_TO':
     case 'FETCH_TRANSCRIPT':
       return value as Msg;
     default:
@@ -368,10 +373,71 @@ function isAdShowing(): boolean {
 // Loop controller
 // ---------------------------------------------------------------------------
 
+/**
+ * Xem mode seeks without starting a riff loop. A stale loop is stopped first
+ * so its pause/safety logic cannot fire at the new position; the video is not
+ * paused unless the loop already paused it.
+ */
+async function seekTo(
+  request: Extract<Msg, { type: 'SEEK_TO' }>,
+): Promise<CommandResponse> {
+  if (document.hidden) {
+    return { ok: false, error: 'hidden' };
+  }
+
+  const video = findVideo();
+  if (!video) {
+    return { ok: false, error: 'no-video' };
+  }
+  if (isLiveVideo(video)) {
+    return { ok: false, error: 'live-unsupported' };
+  }
+  if (isAdShowing()) {
+    return { ok: false, error: 'ad' };
+  }
+  if (!Number.isFinite(request.timeMs) || request.timeMs < 0) {
+    return { ok: false, error: 'invalid-seek' };
+  }
+
+  const durationMs = Number.isFinite(video.duration)
+    ? video.duration * 1000
+    : null;
+  const targetMs = Math.max(
+    0,
+    clampLoopEndMs(Math.round(request.timeMs), durationMs),
+  );
+
+  cancelAdResume();
+  if (loopState) {
+    stopLoop('user', { pauseVideo: false });
+  } else {
+    cancelLoop();
+  }
+
+  try {
+    video.currentTime = targetMs / 1000;
+  } catch {
+    return { ok: false, error: 'invalid-seek' };
+  }
+
+  if (request.play === false) {
+    return { ok: true };
+  }
+
+  try {
+    await video.play();
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'NotAllowedError') {
+      return { ok: false, error: 'autoplay-blocked' };
+    }
+    return { ok: false, error: 'play-failed' };
+  }
+  return { ok: true };
+}
+
 function startLoop(
   request: Extract<Msg, { type: 'PLAY_RIFF' }>,
-): CommandResponse {
-  if (document.hidden) {
+): CommandResponse {  if (document.hidden) {
     return { ok: false, error: 'hidden' };
   }
 

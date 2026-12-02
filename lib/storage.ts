@@ -25,6 +25,7 @@
 import { z } from 'zod';
 
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
+import type { PracticeMode } from './modes';
 import {
   DEFAULT_TRANSLATION_SOURCE,
   type TranslationSource,
@@ -90,6 +91,8 @@ export type Settings = {
   translationEnabled: boolean;
   /** v1.2 translation source; `auto` uses on-device only when ready. */
   translationSource: TranslationSource;
+  /** v1.3 usage mode; `practice` keeps the repeat-after drill. */
+  practiceMode: PracticeMode;
 };
 
 export type Index = {
@@ -109,6 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   translationEnabled: false,
   translationSource: DEFAULT_TRANSLATION_SOURCE,
+  practiceMode: 'practice',
 };
 
 export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -268,6 +272,8 @@ const settingsSchema = z
     // Optional so indexes written before v1.2 default translation off/auto.
     translationEnabled: z.boolean().default(false),
     translationSource: z.enum(['auto', 'on-device', 'youtube']).default('auto'),
+    // Optional so indexes written before v1.3 keep the practice mode.
+    practiceMode: z.enum(['practice', 'watch']).default('practice'),
   })
   .strict();
 

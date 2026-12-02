@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils';
 type SegmentListProps = {
   segments: Segment[];
   activeId: string | null;
+  /** Xem: the sentence under the video clock; falls back to `activeId`. */
+  playingId?: string | null;
   progress: Progress;
   onSelect: (id: string) => void;
   /** Vietnamese translations keyed by segment id. */
@@ -31,10 +33,11 @@ const STATUS_CLASS = {
   good: 'border-foreground bg-accent text-accent-foreground',
 } as const;
 
-/** Scrollable riff list: click a riff to select and loop it immediately. */
+/** Scrollable riff list. Luyện selects and loops a riff; Xem seeks to it. */
 export const SegmentList = memo(function SegmentList({
   segments,
   activeId,
+  playingId,
   progress,
   onSelect,
   translations,
@@ -103,7 +106,7 @@ export const SegmentList = memo(function SegmentList({
 
       <ul className="flex flex-col gap-1.5" ref={listRef}>
         {segments.map((segment, index) => {
-          const active = segment.id === activeId;
+          const active = segment.id === (playingId ?? activeId);
           const status = riffStatus(progress, segment.id);
           const attempts = progress.riffState[segment.id]?.attempts ?? 0;
           const translation = translations?.get(segment.id) ?? null;

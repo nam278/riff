@@ -16,6 +16,7 @@ import { toast } from 'sonner';
 
 import { isLoopEvent } from '@/lib/background-router';
 import type { Msg, TranscriptResult } from '@/lib/messages';
+import type { PracticeMode } from '@/lib/modes';
 import type { VideoRecord } from '@/lib/storage';
 import {
   classifyTranscriptResponse,
@@ -49,6 +50,8 @@ import {
 } from '../store';
 
 const POLL_MS = 1000;
+/** Xem highlights the playing sentence, so it needs a tighter clock. */
+const WATCH_POLL_MS = 500;
 
 function toVideoRecord(result: Extract<TranscriptResult, { ok: true }>): VideoRecord {
   return {
@@ -75,9 +78,13 @@ export type RiffSession = {
   stopRiff: () => Promise<void>;
   stopLoopIfNeeded: () => Promise<void>;
   selectRiff: (segmentId: string) => Promise<void>;
+  /** Xem: select a sentence, persist it, then seek + play from its start. */
+  seekToSegment: (segmentId: string) => Promise<void>;
   rateRiff: (riffId: string, rating: 'good' | 'again') => void;
   setRate: (rate: number) => void;
   commitRate: (rate: number) => void;
+  /** Change the video rate without changing the saved riff-speed setting. */
+  setVideoRate: (rate: number) => void;
   setPointA: () => Promise<void>;
   setPointB: () => Promise<void>;
   nudgePoint: (which: 'a' | 'b', deltaMs: number) => void;
@@ -87,7 +94,9 @@ export type RiffSession = {
   deleteMark: (markId: string) => Promise<void>;
 };
 
-export function useRiffSession(): RiffSession {
+export function useRiffSession(
+  practiceMode: PracticeMode = 'practice',
+): RiffSession {
   const loadSeq = useRef(0);
   const loadingFor = useRef<string | null>(null);
   const refreshRef = useRef<() => void>(() => {});
@@ -222,6 +231,7 @@ export function useRiffSession(): RiffSession {
     let polling = false;
     let unavailable = 0;
     let refresh: () => void = () => {};
+    const pollMs = practiceMode === 'watch' ? WATCH_POLL_MS : POLL_MS;
 
     const tick = async () => {
       if (disposed || polling) {
@@ -324,7 +334,7 @@ export function useRiffSession(): RiffSession {
     void tick();
     const interval = window.setInterval(() => {
       void tick();
-    }, POLL_MS);
+    }, pollMs);
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
@@ -386,7 +396,7 @@ export function useRiffSession(): RiffSession {
       document.removeEventListener('visibilitychange', handleVisibility);
       chrome.runtime.onMessage.removeListener(handleMessage);
     };
-  }, [loadVideo]);
+  }, [loadVideo, practiceMode]);
 
   const stopRiff = useCallback(async () => {
     const state = useRiffStore.getState();
@@ -522,6 +532,58 @@ export function useRiffSession(): RiffSession {
     [playRiff, stopRiff],
   );
 
+  const seekToSegment = useCallback(
+    async (segmentId: string) => {
+      const state = useRiffStore.getState();
+      const segment = state.segments?.find((item) => item.id === segmentId);
+      if (!segment) {
+        return;
+      }
+
+      if (state.loopPhase !== 'idle') {
+        await stopRiff();
+      }
+      useRiffStore.getState().selectRiff(segmentId);
+      await persistProgressNow();
+
+      const after = useRiffStore.getState();
+      // The video may have changed while progress was being written; never
+      // seek a stale timestamp in the new video.
+      if (
+        after.videoId !== state.videoId ||
+        !after.segments?.some((item) => item.id === segmentId)
+      ) {
+        return;
+      }
+      const response = await sendRouteMessage({
+        type: 'SEEK_TO',
+        tabId: after.tabId ?? undefined,
+        timeMs: segment.startMs,
+        play: true,
+      });
+      if (response === null) {
+        toast.error('Không kết nối được tab YouTube — tải lại tab rồi thử lại.');
+        return;
+      }
+      if (isRouteError(response)) {
+        if (response.error === 'no-youtube-tab') {
+          useRiffStore.getState().markNoYouTubeTab();
+        } else {
+          toast.error('Không gửi được lệnh — tải lại tab YouTube rồi thử lại.');
+        }
+        return;
+      }
+      if (!isCommandResponse(response)) {
+        toast.error('Phản hồi lạ từ content script.');
+        return;
+      }
+      if (!response.ok) {
+        toast.error(commandErrorMessage(response.error));
+      }
+    },
+    [stopRiff],
+  );
+
   const setRate = useCallback((rate: number) => {
     useRiffStore.getState().setRate(rate);
   }, []);
@@ -537,6 +599,26 @@ export function useRiffSession(): RiffSession {
       type: 'SET_RATE',
       tabId: state.tabId,
       rate: state.rate,
+    }).then((response) => {
+      if (response === null || isRouteError(response)) {
+        return;
+      }
+      if (isCommandResponse(response) && !response.ok) {
+        toast.error(commandErrorMessage(response.error));
+      }
+    });
+  }, []);
+
+  const setVideoRate = useCallback((rate: number) => {
+    const state = useRiffStore.getState();
+    if (state.tabId === null) {
+      return;
+    }
+
+    void sendRouteMessage({
+      type: 'SET_RATE',
+      tabId: state.tabId,
+      rate,
     }).then((response) => {
       if (response === null || isRouteError(response)) {
         return;
@@ -657,9 +739,11 @@ export function useRiffSession(): RiffSession {
       stopRiff,
       stopLoopIfNeeded,
       selectRiff,
+      seekToSegment,
       rateRiff,
       setRate,
       commitRate,
+      setVideoRate,
       setPointA,
       setPointB,
       nudgePoint,
@@ -674,9 +758,11 @@ export function useRiffSession(): RiffSession {
       stopRiff,
       stopLoopIfNeeded,
       selectRiff,
+      seekToSegment,
       rateRiff,
       setRate,
       commitRate,
+      setVideoRate,
       setPointA,
       setPointB,
       nudgePoint,

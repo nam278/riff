@@ -33,8 +33,9 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 | --- | --- | --- |
 | **transcript** | Capture caption (runtime pot/ANDROID fallback), parse srv3/json3, gộp event thành segment, chọn track | Loop, recording |
 | **playback** | Đồng bộ video state, phát một riff một lượt, phát lại thủ công, tốc độ phát, ads/visibility/SPA | Nội dung câu, lưu trữ |
+| **modes** | Chế độ Luyện/Xem: capability, chuyển mode sạch, seek/highlight khi Xem | Parse transcript, recorder |
 | **drill** | Repeat-after, recording, A/B/A, rating Đạt/Chưa | Transcript, playback timing |
-| **translation** | Bản dịch EN–VI: source resolution, on-device Translator, YouTube `tlang=vi`, căn cue, card EN+VI | Loop, drill state |
+| **translation** | Bản dịch EN–VI: source resolution, on-device Translator, YouTube `tlang=vi`, căn cue, danh sách EN+VI + thanh dịch | Loop, drill state |
 | **library** | `chrome.storage.local`: video, progress, loop mark, riff status | UI, playback |
 
 ## 4. Nguyên tắc
@@ -49,7 +50,7 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 
 ## 5. Trạng thái
 
-V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 (issue #14, nhánh `spec/v1.2`) chuyển riff sang phát một lượt + phát lại thủ công và thêm bản dịch EN–VI bật/tắt với ba nguồn; đã review, đang chờ merge. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
+V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Luyện / Xem**, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
 
 ## 6. Đọc tiếp
 

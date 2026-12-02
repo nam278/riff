@@ -49,6 +49,7 @@ const COMMAND_TYPES = new Set<Msg['type']>([
   'PLAY_RIFF',
   'STOP',
   'SET_RATE',
+  'SEEK_TO',
   'FETCH_TRANSCRIPT',
 ]);
 
@@ -178,6 +179,21 @@ function readCommand(value: unknown): Msg | null {
     value.type === 'FETCH_TRANSCRIPT' &&
     value.translateTo !== undefined &&
     value.translateTo !== 'vi'
+  ) {
+    return null;
+  }
+  if (
+    value.type === 'SEEK_TO' &&
+    (typeof value.timeMs !== 'number' ||
+      !Number.isFinite(value.timeMs) ||
+      value.timeMs < 0)
+  ) {
+    return null;
+  }
+  if (
+    value.type === 'SEEK_TO' &&
+    value.play !== undefined &&
+    typeof value.play !== 'boolean'
   ) {
     return null;
   }

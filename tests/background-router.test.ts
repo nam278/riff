@@ -80,6 +80,15 @@ describe('routeMessage', () => {
     await expect(
       routeMessage({ type: 'STOP', tabId: 'seven' }, ports),
     ).resolves.toEqual({ ok: false, error: 'invalid-message' });
+    await expect(
+      routeMessage({ type: 'SEEK_TO', timeMs: -1 }, ports),
+    ).resolves.toEqual({ ok: false, error: 'invalid-message' });
+    await expect(
+      routeMessage({ type: 'SEEK_TO', timeMs: Number.NaN }, ports),
+    ).resolves.toEqual({ ok: false, error: 'invalid-message' });
+    await expect(
+      routeMessage({ type: 'SEEK_TO', timeMs: 1000, play: 'yes' }, ports),
+    ).resolves.toEqual({ ok: false, error: 'invalid-message' });
     expect(ports.sendToTab).not.toHaveBeenCalled();
   });
 
@@ -160,6 +169,25 @@ describe('routeMessage', () => {
     await expect(routeMessage({ type: 'STOP' }, empty)).resolves.toEqual({
       ok: false,
       error: 'content-unavailable',
+    });
+  });
+
+  it('routes a SEEK_TO command to the resolved YouTube tab', async () => {
+    const sendToTab = vi.fn(async () => ({ ok: true }));
+    const ports = createPorts({ sendToTab });
+
+    await expect(
+      routeMessage(
+        { type: 'SEEK_TO', tabId: TAB_ID, timeMs: 12_500, play: false },
+        ports,
+      ),
+    ).resolves.toEqual({ ok: true });
+
+    expect(sendToTab).toHaveBeenCalledWith(TAB_ID, {
+      type: 'SEEK_TO',
+      tabId: TAB_ID,
+      timeMs: 12_500,
+      play: false,
     });
   });
 

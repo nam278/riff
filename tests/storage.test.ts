@@ -536,6 +536,41 @@ describe('index migration', () => {
     expect(settings.translationSource).toBe('youtube');
   });
 
+  it('defaults practice mode to practice for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.practiceMode;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.practiceMode).toBe('practice');
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the practice mode and rejects an unknown mode', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ practiceMode: 'watch' });
+    expect((await storage.getIndex()).settings.practiceMode).toBe('watch');
+
+    await expect(
+      storage.updateSettings({
+        practiceMode: 'shadow' as never,
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.practiceMode).toBe('watch');
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');
