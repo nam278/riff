@@ -51,7 +51,7 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 9. Chuyển **Xem / Luyện**: Xem phát liên tục, highlight câu đang phát, tự cuộn theo câu (bật/tắt), bấm câu để tua (mặc định); Luyện giữ drill repeat-after; đổi mode dừng sạch loop/ghi âm và giữ vị trí video.
 10. **Cài đặt** trong panel, chia tab Giao diện/Học/AI/Dịch/Tra từ: kiểu giao diện (Comic/Gọn), sáng/tối, tự cuộn, bản dịch, AI và trigger tra từ; áp dụng ngay, lưu local.
 11. **Tra từ/cụm từ**: bôi đen text EN trong transcript hoặc trên bất kỳ trang web (click đúp một từ là tuỳ chọn) → card nghĩa VI; từ đơn có phiên âm/definition/ví dụ từ `dictionaryapi.dev`, nghĩa VI từ MyMemory, phát âm TTS trên máy; cache session, lỗi có Thử lại.
-12. **`/btw` chat hỏi AI**: bật trong Cài đặt → AI; gõ `/btw` trong ô tra từ để mở chat (drawer ở panel hẹp, dialog ở panel rộng), chọn ngữ cảnh Không/Câu này/Cả video một lần, hỏi nối tiếp tối đa 12 lượt theo từng video trong phiên panel; không lưu storage, dùng key/model/effort AI hiện tại.
+12. **`/btw` chat hỏi AI**: bật trong Cài đặt → AI; gõ `/btw` trong ô tra từ để mở chat (drawer ở panel hẹp, dialog ở panel rộng), chọn ngữ cảnh Không/Câu này/Cả video một lần, hỏi nối tiếp tối đa 12 lượt theo từng video trong phiên panel; system prompt tuỳ chỉnh được trong Cài đặt → AI (mặc định + khôi phục mặc định, đóng băng theo cuộc chat); không lưu storage, dùng key/model/effort AI hiện tại.
 
 ## 5. V1 không làm gì
 

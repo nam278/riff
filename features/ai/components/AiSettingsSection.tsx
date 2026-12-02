@@ -482,10 +482,11 @@ export function AiSettingsSection({
       </div>
 
       <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
-        Key chỉ lưu trong chrome.storage.local trên máy này, không đồng bộ và
-        không được mã hoá — ai mở được profile Chrome có thể đọc key. Chỉ khi
-        bật nguồn dịch AI, câu đang chọn và các câu đang thấy mới được gửi tới{' '}
-        {ai.providerLabel}.
+        Key và system prompt tuỳ chỉnh chỉ lưu trong chrome.storage.local trên
+        máy này, không đồng bộ và không được mã hoá — ai mở được profile Chrome
+        có thể đọc chúng. Chỉ khi bật nguồn dịch AI, câu đang chọn và các câu
+        đang thấy mới được gửi tới {ai.providerLabel}; prompt `/btw` tuỳ chỉnh
+        được gửi cùng mỗi request `/btw`.
         {ai.providerNote ? ` ${ai.providerNote}` : ''}
       </p>
     </div>

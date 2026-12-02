@@ -153,6 +153,7 @@ export function usePanelState() {
     channel: view.video?.channel ?? null,
     activeSegment: displayActiveSegment,
     segments: view.segments,
+    systemPrompt: btwPreference.systemPrompt,
   });
   useEffect(() => {
     if (!btwPreference.enabled) {
@@ -228,6 +229,9 @@ export function usePanelState() {
     btw: {
       enabled: btwPreference.enabled,
       setEnabled: btwPreference.setEnabled,
+      systemPrompt: btwPreference.systemPrompt,
+      setSystemPrompt: btwPreference.setSystemPrompt,
+      resetSystemPrompt: btwPreference.resetSystemPrompt,
       ...btwChat,
     },
     session,

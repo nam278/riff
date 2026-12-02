@@ -13,6 +13,7 @@ import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TranslationBar } from '@/components/TranslationBar';
 import { AiSettingsSection } from '@/features/ai/components/AiSettingsSection';
+import { BtwPromptField } from '@/features/ai/components/BtwPromptField';
 import type { LookupPreference } from '@/lib/lookup';
 import {
   isThemeMode,
@@ -56,6 +57,9 @@ type SettingsDialogProps = {
   btw: {
     enabled: boolean;
     setEnabled: (enabled: boolean) => void;
+    systemPrompt: string;
+    setSystemPrompt: (prompt: string) => void;
+    resetSystemPrompt: () => void;
   };
   onClearAiCache: () => Promise<void>;
 };
@@ -260,6 +264,11 @@ export function SettingsDialog({
                 hint="Gõ /btw trong ô tra từ để hỏi AI nối tiếp theo video. Chỉ gửi câu hỏi và ngữ cảnh bạn chọn; chat chỉ trong phiên panel, không lưu lịch sử."
                 label="Bật /btw hỏi AI"
                 onChange={btw.setEnabled}
+              />
+              <BtwPromptField
+                onChange={btw.setSystemPrompt}
+                onReset={btw.resetSystemPrompt}
+                value={btw.systemPrompt}
               />
               <Separator />
               <AiSettingsSection onClearCache={onClearAiCache} />

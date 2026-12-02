@@ -93,7 +93,13 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Không lưu câu hỏi/trả lời vào storage, không cache, không markdown/streaming; không đụng tra từ/bản dịch/drill.
 - Ô nhập vẫn hiện khi tra từ tắt nhưng `/btw` bật; submit thường bị bỏ.
 
-## 9. Nền tảng sau v1.8
+## 9. V1.9 — System prompt tuỳ chỉnh cho `/btw`
+
+- Ô **System prompt /btw** trong **Cài đặt → AI**, mặc định là prompt tiếng Việt hiện tại, tối đa 4.000 ký tự, có **Lưu** + **Khôi phục mặc định**; để trống = mặc định.
+- Prompt lưu local ở `Index.settings.aiBtwSystemPrompt`, gửi làm system message đầu mỗi request; đóng băng ở lượt gửi đầu, **Cuộc trò chuyện mới** mới nhận prompt mới.
+- Chỉ áp dụng `/btw`; prompt dịch, cache bản dịch và lịch sử chat (panel memory) không đổi.
+
+## 10. Nền tảng sau v1.9
 
 - **AI lookup:** tra từ/cụm theo ngữ cảnh bằng provider BYOK; vẫn giữ dictionary cho phiên âm/definition, AI thay phần nghĩa VI khi bật.
 - **Nói đuổi (shadow đồng thời):** run 20–60s, cần tai nghe, không thu hoặc thu có cảnh báo.
@@ -107,7 +113,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **Virtual list** (`@tanstack/react-virtual`) nếu transcript > 200–300 dòng.
 - **Offscreen recording** nếu cần sống sót khi đóng panel.
 
-## 10. Sau nền tảng
+## 11. Sau nền tảng
 
 - Drill dictation: nghe riff rồi gõ lại.
 - Drill ngữ điệu: so contour cao độ với bản gốc.
@@ -116,7 +122,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Đồng bộ tiến độ qua tài khoản.
 - Bản web/mobile dùng chung `lib/`.
 
-## 11. Ngoài phạm vi
+## 12. Ngoài phạm vi
 
 - Tải video hoặc tách audio khỏi YouTube.
 - Dịch sang ngôn ngữ đích khác tiếng Việt.
