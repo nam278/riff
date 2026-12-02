@@ -115,8 +115,7 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const [tab, setTab] = useState('appearance');
   // Keep the AI tab mounted after its first visit so an unsaved key or
-  // manually typed model ID survives switching tabs without loading the
-  // catalog on every Settings open.
+  // manually typed model ID survives switching tabs while Settings is open.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<string>>(
     () => new Set(['appearance']),
   );

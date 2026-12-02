@@ -319,7 +319,7 @@ export function BtwDialog({
         <Textarea
           aria-label="Câu hỏi"
           autoFocus
-          className="max-h-28 min-h-10 resize-none border-2 border-foreground text-sm font-bold"
+          className="max-h-40 min-h-10 resize-none border-2 border-foreground text-sm font-bold"
           disabled={loading}
           maxLength={BTW_QUESTION_MAX_LENGTH}
           onChange={(event) => onDraftChange(event.target.value)}

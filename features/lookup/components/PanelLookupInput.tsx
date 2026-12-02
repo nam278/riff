@@ -1,5 +1,9 @@
 import { Search, Sparkles } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import {
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+} from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,11 +38,23 @@ export function PanelLookupInput({
   const isBtw = btw !== null;
   const actionLabel = isBtw ? 'Hỏi AI' : 'Tra từ';
   // `/btw` questions are allowed to be much longer than a dictionary query.
-  // Keep the larger cap whenever the command is available so a pasted
-  // `/btw …` is not truncated before the parser sees it.
-  const inputMaxLength = btwEnabled
+  // Raise the cap as soon as the command is typed, and intercept a pasted
+  // `/btw …` so the browser cannot truncate it at the lookup limit first.
+  const inputMaxLength = isBtw
     ? BTW_QUESTION_MAX_LENGTH + '/btw '.length
     : MAX_LOOKUP_LENGTH;
+
+  const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    if (!btwEnabled) {
+      return;
+    }
+    const pasted = event.clipboardData.getData('text');
+    if (!/^\/btw(\s|$)/i.test(pasted)) {
+      return;
+    }
+    event.preventDefault();
+    setText(pasted.slice(0, BTW_QUESTION_MAX_LENGTH + '/btw '.length));
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -86,6 +102,7 @@ export function PanelLookupInput({
         className="h-8 border-2 border-foreground text-sm font-bold"
         maxLength={inputMaxLength}
         onChange={(event) => setText(event.target.value)}
+        onPaste={handlePaste}
         placeholder={placeholder}
         spellCheck={false}
         value={text}
