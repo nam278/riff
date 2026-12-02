@@ -62,6 +62,8 @@ describe('AI settings copy', () => {
   });
 
   it('labels known efforts and leaves unknown levels untouched', () => {
+    expect(effortLabel('none')).toBe('Tắt');
+    expect(effortLabel('minimal')).toBe('Tối thiểu');
     expect(effortLabel('low')).toBe('Thấp');
     expect(effortLabel('high')).toBe('Cao');
     expect(effortLabel('max')).toBe('Tối đa');

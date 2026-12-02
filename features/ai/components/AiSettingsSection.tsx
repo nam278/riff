@@ -371,7 +371,7 @@ export function AiSettingsSection({
       {efforts.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <Label className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-            Effort
+            Mức suy luận
           </Label>
           <ToggleGroup
             aria-label="AI effort"
@@ -394,6 +394,11 @@ export function AiSettingsSection({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
+          {efforts.includes('none') ? (
+            <p className="text-[10px] font-bold text-muted-foreground">
+              Tắt = không thinking, dịch nhanh hơn; chất lượng có thể giảm.
+            </p>
+          ) : null}
         </div>
       ) : null}
 

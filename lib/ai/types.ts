@@ -16,6 +16,11 @@ export type AiProvider = {
   usageUrl?: string;
   /** Header used for routing/prompt-cache affinity, when the provider needs it. */
   sessionHeader?: string;
+  /**
+   * Models that accept `reasoning_effort: "none"` even though their catalog
+   * omits it. Enables an explicit "off" level for latency-sensitive features.
+   */
+  reasoningOffModels?: readonly string[];
   /** Provider-specific disclosure or policy line shown in Settings. */
   note?: string;
   requiresKey: boolean;
