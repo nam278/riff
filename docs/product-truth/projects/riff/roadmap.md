@@ -85,11 +85,11 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 ## 8. V1.8 — `/btw` chat nối tiếp theo video
 
 - Toggle **Bật /btw hỏi AI** trong Cài đặt → AI, mặc định tắt; dùng chung key/model/effort với bản dịch AI.
-- Gõ `/btw` hoặc `/btw <câu hỏi>` trong ô tra từ để mở dialog chat; `/btw` một mình mở ô câu hỏi rỗng, `/btwfoo` không phải lệnh.
-- Chat gắn theo từng video, sống trong phiên panel (Map tối đa 10 video): đóng dialog hoặc chuyển video rồi quay lại vẫn còn; đóng panel/reload mất. Không lưu storage.
+- Gõ `/btw` hoặc `/btw <câu hỏi>` trong ô tra từ để mở chat (bottom drawer ở panel hẹp, dialog ở panel rộng); `/btw` một mình giữ câu đang gõ, `/btwfoo` không phải lệnh.
+- Chat gắn theo từng video, sống trong phiên panel (Map tối đa 10 video): đóng chat hoặc chuyển video rồi quay lại vẫn còn; đóng panel/reload mất. Không lưu storage.
 - Ngữ cảnh **Không / Câu này / Cả video** chọn một lần, khoá sau câu trả lời đầu; transcript cắt còn 12.000 ký tự kèm ghi chú; **Cuộc trò chuyện mới** để đổi ngữ cảnh.
 - Hỏi nối tiếp tối đa 12 lượt gần nhất; context block gửi kèm mọi request, các lượt sau không lặp transcript.
-- Bong bóng Bạn/AI, Enter gửi, Shift+Enter xuống dòng; đang chờ có Dừng, lỗi có Thử lại. Đóng dialog không huỷ request; Dừng, New chat hoặc đổi video thì huỷ.
+- Bong bóng Bạn/AI, Enter gửi, Shift+Enter xuống dòng; đang chờ có Dừng, lỗi có Thử lại. Đóng chat không huỷ request; Dừng, New chat hoặc đổi video thì huỷ.
 - Không lưu câu hỏi/trả lời vào storage, không cache, không markdown/streaming; không đụng tra từ/bản dịch/drill.
 - Ô nhập vẫn hiện khi tra từ tắt nhưng `/btw` bật; submit thường bị bỏ.
 

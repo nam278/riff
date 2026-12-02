@@ -1,5 +1,10 @@
 import { Loader2, RotateCcw, Send, Sparkles, Square, X } from 'lucide-react';
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  type ElementType,
+  type KeyboardEvent,
+} from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -60,6 +65,9 @@ const CONTEXT_HINTS: Record<BtwContext, string> = {
     'Gửi thêm tiêu đề và toàn bộ transcript; video dài có thể được rút gọn.',
 };
 
+const BTW_DESCRIPTION =
+  'Hỏi nối tiếp theo video. Chat chỉ nằm trong phiên panel và giữ riêng cho từng video.';
+
 function ChatBubble({ message }: { message: BtwChatMessage }) {
   const user = message.role === 'user';
   return (
@@ -89,6 +97,29 @@ function NewChatButton({ onClick }: { onClick: () => void }) {
     >
       <RotateCcw aria-hidden="true" />
     </Button>
+  );
+}
+
+/** Same header copy for the drawer title and the dialog title. */
+function BtwHeader({
+  Title,
+  Description,
+  locked,
+  onNewChat,
+}: {
+  Title: ElementType;
+  Description: ElementType;
+  locked: boolean;
+  onNewChat: () => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-2 text-left">
+      <div className="flex flex-col gap-2">
+        <Title className="comic-title text-2xl">Hỏi AI</Title>
+        <Description className="text-sm">{BTW_DESCRIPTION}</Description>
+      </div>
+      {locked ? <NewChatButton onClick={onNewChat} /> : null}
+    </div>
   );
 }
 
@@ -350,17 +381,13 @@ export function BtwDialog({
             <X aria-hidden="true" />
           </DrawerClose>
 
-          <DrawerHeader className="flex-row items-start justify-between gap-2 pr-12 pb-0 text-left">
-            <div className="flex flex-col gap-1.5">
-              <DrawerTitle className="comic-title text-2xl">Hỏi AI</DrawerTitle>
-              <DrawerDescription className="text-sm">
-                Hỏi nối tiếp theo video. Chat chỉ nằm trong phiên panel và giữ
-                riêng cho từng video.
-              </DrawerDescription>
-            </div>
-            {conversation.locked ? (
-              <NewChatButton onClick={onNewChat} />
-            ) : null}
+          <DrawerHeader className="pr-12 pb-0">
+            <BtwHeader
+              Description={DrawerDescription}
+              Title={DrawerTitle}
+              locked={conversation.locked}
+              onNewChat={onNewChat}
+            />
           </DrawerHeader>
 
           <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pt-2 pb-4">
@@ -374,19 +401,13 @@ export function BtwDialog({
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">
-        <DialogHeader>
-          <div className="flex items-start justify-between gap-2 pr-8">
-            <div className="flex flex-col gap-2">
-              <DialogTitle className="comic-title text-2xl">Hỏi AI</DialogTitle>
-              <DialogDescription className="text-sm">
-                Hỏi nối tiếp theo video. Chat chỉ nằm trong phiên panel và giữ
-                riêng cho từng video.
-              </DialogDescription>
-            </div>
-            {conversation.locked ? (
-              <NewChatButton onClick={onNewChat} />
-            ) : null}
-          </div>
+        <DialogHeader className="pr-8">
+          <BtwHeader
+            Description={DialogDescription}
+            Title={DialogTitle}
+            locked={conversation.locked}
+            onNewChat={onNewChat}
+          />
         </DialogHeader>
 
         {body}
