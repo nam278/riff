@@ -79,6 +79,31 @@ export type LookupErrorCode =
   | 'rate-limit'
   | 'failed';
 
+/**
+ * Page lookups are relayed through the background because a content script's
+ * `fetch` inherits the host page's CSP (`connect-src`). Keeping the request
+ * shape here lets both ends share one guard.
+ */
+export type LookupRequest = { type: 'LOOKUP_TEXT'; text: string };
+
+export type LookupResponse =
+  | { ok: true; result: LookupResult }
+  | { ok: false; error: LookupErrorCode };
+
+const LOOKUP_ERROR_CODES = new Set<LookupErrorCode>([
+  'empty',
+  'not-found',
+  'network',
+  'rate-limit',
+  'failed',
+]);
+
+const LOOKUP_SOURCES = new Set<LookupSource>([
+  'dictionary+translation',
+  'dictionary',
+  'translation',
+]);
+
 export class LookupError extends Error {
   readonly code: LookupErrorCode;
 
@@ -117,6 +142,50 @@ export function clearLookupCache(): void {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object';
+}
+
+export function isLookupRequest(value: unknown): value is LookupRequest {
+  return (
+    isRecord(value) &&
+    value.type === 'LOOKUP_TEXT' &&
+    typeof value.text === 'string'
+  );
+}
+
+export function isLookupResponse(value: unknown): value is LookupResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.ok === true) {
+    return isLookupResult(value.result);
+  }
+  return (
+    value.ok === false &&
+    typeof value.error === 'string' &&
+    LOOKUP_ERROR_CODES.has(value.error as LookupErrorCode)
+  );
+}
+
+function isLookupResult(value: unknown): value is LookupResult {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.text === 'string' &&
+    (value.translation === null || typeof value.translation === 'string') &&
+    (value.phonetic === null || typeof value.phonetic === 'string') &&
+    typeof value.source === 'string' &&
+    LOOKUP_SOURCES.has(value.source as LookupSource) &&
+    Array.isArray(value.definitions) &&
+    value.definitions.every(
+      (definition) =>
+        isRecord(definition) &&
+        typeof definition.partOfSpeech === 'string' &&
+        typeof definition.definition === 'string' &&
+        (definition.example === null ||
+          typeof definition.example === 'string'),
+    )
+  );
 }
 
 async function fetchJson(url: string): Promise<unknown> {

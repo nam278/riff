@@ -136,7 +136,7 @@
  * Minimal skin: neutral surfaces, thin borders, soft shadows, no display face.
  * It keeps the same semantic tokens so components do not fork.
  */
-:root[data-theme-style="minimal"] {
+[data-theme-style="minimal"] {
   --radius: 0.625rem;
 
   --background: oklch(0.985 0.002 260);
@@ -175,7 +175,7 @@
   --sidebar-ring: oklch(0.55 0.17 255);
 }
 
-:root[data-theme-style="minimal"].dark {
+[data-theme-style="minimal"].dark {
   --background: oklch(0.16 0.005 260);
   --foreground: oklch(0.96 0.004 260);
   --card: oklch(0.2 0.005 260);
@@ -212,41 +212,41 @@
   --sidebar-ring: oklch(0.7 0.14 255);
 }
 
-:root[data-theme-style="minimal"] body {
+[data-theme-style="minimal"] body {
   background-image: none;
 }
 
-:root[data-theme-style="minimal"] .comic-title {
+[data-theme-style="minimal"] .comic-title {
   font-family: var(--font-sans);
   letter-spacing: -0.01em;
 }
 
-:root[data-theme-style="minimal"] .comic-panel {
+[data-theme-style="minimal"] .comic-panel {
   border-width: 1px;
   box-shadow: 0 1px 2px oklch(0 0 0 / 0.06);
 }
 
-:root[data-theme-style="minimal"] .comic-shadow {
+[data-theme-style="minimal"] .comic-shadow {
   box-shadow: 0 4px 12px oklch(0 0 0 / 0.08);
 }
 
-:root[data-theme-style="minimal"] .comic-shadow-sm {
+[data-theme-style="minimal"] .comic-shadow-sm {
   box-shadow: 0 1px 2px oklch(0 0 0 / 0.08);
 }
 
-:root[data-theme-style="minimal"] .comic-shadow-lg {
+[data-theme-style="minimal"] .comic-shadow-lg {
   box-shadow: 0 8px 24px oklch(0 0 0 / 0.12);
 }
 
-:root[data-theme-style="minimal"] [class*="border-2"] {
+[data-theme-style="minimal"] [class*="border-2"] {
   border-width: 1px;
 }
 
-:root[data-theme-style="minimal"] [class*="border-foreground"] {
+[data-theme-style="minimal"] [class*="border-foreground"] {
   border-color: var(--border);
 }
 
-:root[data-theme-style="minimal"] [class*="shadow-["] {
+[data-theme-style="minimal"] [class*="shadow-["] {
   box-shadow: 0 1px 2px oklch(0 0 0 / 0.07);
 }
 

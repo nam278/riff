@@ -1,81 +1,37 @@
 /**
  * Lookup overlay for any web page (v1.5). It shares the card and selection
  * hook with the side panel, but reads the outer page's selection instead of
- * transcript text. Mounted inside a Shadow DOM by `lookup.content.ts`.
+ * transcript text. Settings arrive as props because content scripts cannot
+ * read the access-restricted `chrome.storage.local`.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { LookupCard } from '@/components/LookupCard';
 import { useTextLookup } from '@/components/useTextLookup';
-import { getRiffStorage, DEFAULT_SETTINGS, type Settings } from '@/lib/storage';
+import {
+  LookupError,
+  isLookupResponse,
+  type LookupRequest,
+  type LookupResult,
+} from '@/lib/lookup';
+import {
+  isPageLookupEnabled,
+  type PageLookupSettings,
+} from '@/lib/lookup-settings';
 import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
-
-type LookupSettings = Pick<
-  Settings,
-  | 'lookupEnabled'
-  | 'lookupSelection'
-  | 'lookupDoubleClick'
-  | 'lookupAutoOpen'
-  | 'lookupPage'
-  | 'theme'
-  | 'themeStyle'
->;
+import { cn } from '@/lib/utils';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
-function pickSettings(settings: Settings): LookupSettings {
-  return {
-    lookupEnabled: settings.lookupEnabled,
-    lookupSelection: settings.lookupSelection,
-    lookupDoubleClick: settings.lookupDoubleClick,
-    lookupAutoOpen: settings.lookupAutoOpen,
-    lookupPage: settings.lookupPage,
-    theme: settings.theme,
-    themeStyle: settings.themeStyle,
-  };
-}
-
-const INITIAL_SETTINGS = pickSettings(DEFAULT_SETTINGS);
-
-export function PageLookupOverlay({ host }: { host: HTMLElement }) {
-  const [settings, setSettings] = useState<LookupSettings>(INITIAL_SETTINGS);
+export function PageLookupOverlay({
+  settings,
+}: {
+  settings: PageLookupSettings;
+}) {
   const [prefersDark, setPrefersDark] = useState(
     () => window.matchMedia(DARK_QUERY).matches,
   );
-
-  useEffect(() => {
-    let alive = true;
-
-    const load = () => {
-      void getRiffStorage()
-        .getIndex()
-        .then((index) => {
-          if (alive) {
-            setSettings(pickSettings(index.settings));
-          }
-        })
-        .catch(() => {
-          // Keep the defaults; the card simply stays off if storage fails.
-        });
-    };
-
-    const handleChange = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      areaName: string,
-    ) => {
-      if (areaName === 'local' && changes.index) {
-        load();
-      }
-    };
-
-    load();
-    chrome.storage.onChanged.addListener(handleChange);
-    return () => {
-      alive = false;
-      chrome.storage.onChanged.removeListener(handleChange);
-    };
-  }, []);
 
   useEffect(() => {
     const media = window.matchMedia(DARK_QUERY);
@@ -85,19 +41,35 @@ export function PageLookupOverlay({ host }: { host: HTMLElement }) {
   }, []);
 
   const resolved: ResolvedTheme = resolveTheme(settings.theme, prefersDark);
-  useEffect(() => {
-    host.dataset.themeStyle = settings.themeStyle;
-    host.classList.toggle('dark', resolved === 'dark');
-    host.style.colorScheme = resolved;
-  }, [host, resolved, settings.themeStyle]);
+
+  const lookupViaBackground = useCallback(
+    async (text: string): Promise<LookupResult> => {
+      const request: LookupRequest = { type: 'LOOKUP_TEXT', text };
+      let response: unknown;
+      try {
+        response = await chrome.runtime.sendMessage(request);
+      } catch {
+        throw new LookupError('network');
+      }
+      if (!isLookupResponse(response)) {
+        throw new LookupError('failed');
+      }
+      if (!response.ok) {
+        throw new LookupError(response.error);
+      }
+      return response.result;
+    },
+    [],
+  );
 
   const lookup = useTextLookup({
-    enabled: settings.lookupEnabled && settings.lookupPage,
+    enabled: isPageLookupEnabled(settings),
     selection: settings.lookupSelection,
     doubleClick: settings.lookupDoubleClick,
     autoOpen: settings.lookupAutoOpen,
     videoId: null,
     scope: 'page',
+    lookup: lookupViaBackground,
   });
 
   const { close } = lookup;
@@ -112,11 +84,17 @@ export function PageLookupOverlay({ host }: { host: HTMLElement }) {
   }, [close]);
 
   return (
-    <LookupCard
-      onClose={lookup.close}
-      onOpen={lookup.open}
-      onRetry={lookup.retry}
-      state={lookup.state}
-    />
+    <div
+      className={cn('font-sans', resolved === 'dark' && 'dark')}
+      data-theme-style={settings.themeStyle}
+      style={{ colorScheme: resolved }}
+    >
+      <LookupCard
+        onClose={lookup.close}
+        onOpen={lookup.open}
+        onRetry={lookup.retry}
+        state={lookup.state}
+      />
+    </div>
   );
 }

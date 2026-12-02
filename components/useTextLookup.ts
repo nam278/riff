@@ -10,9 +10,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   LookupError,
   isLookupTextValid,
-  lookupText,
+  lookupText as lookupDirect,
   normalizeLookupText,
   type LookupAnchor,
+  type LookupResult,
   type LookupState,
 } from '@/lib/lookup';
 
@@ -25,6 +26,11 @@ type UseTextLookupOptions = {
   videoId: string | null;
   /** `panel` only accepts transcript text; `page` accepts any page selection. */
   scope?: 'panel' | 'page';
+  /**
+   * Page lookups inject a background relay because content-script fetches are
+   * subject to the host page's CSP. The panel keeps the direct fetch.
+   */
+  lookup?: (text: string) => Promise<LookupResult>;
 };
 
 const TRIGGER_SCOPE = '[data-lookup-scope]';
@@ -68,6 +74,7 @@ export function useTextLookup({
   autoOpen,
   videoId,
   scope = 'panel',
+  lookup = lookupDirect,
 }: UseTextLookupOptions): {
   state: LookupState;
   open: () => void;
@@ -89,7 +96,7 @@ export function useTextLookup({
 
     void (async () => {
       try {
-        const result = await lookupText(text);
+        const result = await lookup(text);
         if (sequenceRef.current === sequence) {
           setState({ status: 'ready', text, anchor, result });
         }
@@ -105,7 +112,7 @@ export function useTextLookup({
         });
       }
     })();
-  }, [autoOpen]);
+  }, [autoOpen, lookup]);
 
   const open = useCallback(() => {
     if (state.status === 'preview') {
@@ -140,7 +147,7 @@ export function useTextLookup({
     };
 
     const handleMouseUp = (event: MouseEvent) => {
-      if (isInsideCard(event)) {
+      if (event.button !== 0 || isInsideCard(event)) {
         return;
       }
 

@@ -92,7 +92,11 @@ function SpeakButton({ text }: { text: string }) {
     };
     utteranceRef.current = utterance;
     setFailed(false);
-    synth.speak(utterance);
+    try {
+      synth.speak(utterance);
+    } catch {
+      setFailed(true);
+    }
   };
 
   return (

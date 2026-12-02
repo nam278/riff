@@ -1,13 +1,28 @@
 /**
  * Page-wide lookup UI (v1.5). It lives in its own Shadow DOM so the host page
  * cannot style the card and the card cannot leak styles into the page.
+ *
+ * The content script cannot read `chrome.storage.local` (the storage area is
+ * restricted to trusted extension contexts), so the background sends the
+ * lookup settings over runtime messages.
  */
 
-import { createRoot } from 'react-dom/client';
-import { createShadowRootUi } from 'wxt/utils/content-script-ui/shadow-root';
+import { createRoot, type Root } from 'react-dom/client';
+import {
+  createShadowRootUi,
+  type ShadowRootContentScriptUi,
+} from 'wxt/utils/content-script-ui/shadow-root';
 
 import { PageLookupOverlay } from '@/components/PageLookupOverlay';
-import { getRiffStorage } from '@/lib/storage';
+import {
+  LOOKUP_SETTINGS_REQUEST,
+  isLookupSettingsMessage,
+  isLookupSettingsResponse,
+  isPageLookupEnabled,
+  pickPageLookupSettings,
+  type PageLookupSettings,
+} from '@/lib/lookup-settings';
+import { DEFAULT_SETTINGS } from '@/lib/storage';
 
 import '@/styles/page-lookup.css';
 
@@ -20,60 +35,96 @@ export default defineContentScript({
       return;
     }
 
+    let settings = pickPageLookupSettings(DEFAULT_SETTINGS);
+    let ui: ShadowRootContentScriptUi<Root> | null = null;
+    let uiPromise: Promise<ShadowRootContentScriptUi<Root>> | null = null;
+    let root: Root | null = null;
     let mounted = false;
-    const mount = async () => {
-      if (mounted) {
-        return;
+    let renderVersion = 0;
+
+    const render = () => {
+      root?.render(<PageLookupOverlay settings={settings} />);
+    };
+
+    const ensureUi = async () => {
+      if (ui !== null) {
+        return ui;
       }
-      mounted = true;
-      try {
-        const ui = await createShadowRootUi(ctx, {
+      if (uiPromise === null) {
+        uiPromise = createShadowRootUi<Root>(ctx, {
           name: 'riff-page-lookup',
           position: 'overlay',
           zIndex: 2_147_483_647,
           anchor: 'body',
-          onMount(container, _shadow, host) {
-            const root = createRoot(container);
-            root.render(<PageLookupOverlay host={host} />);
+          onMount(container) {
+            root = createRoot(container);
+            render();
             return root;
           },
-          onRemove(root) {
-            root?.unmount();
+          onRemove() {
+            root = null;
           },
         });
-        ui.mount();
-      } catch {
-        mounted = false;
+      }
+      try {
+        ui = await uiPromise;
+        return ui;
+      } catch (error) {
+        uiPromise = null;
+        throw error;
       }
     };
 
-    const enabled = (settings: {
-      lookupEnabled: boolean;
-      lookupPage: boolean;
-    }) => settings.lookupEnabled && settings.lookupPage;
+    const applySettings = async (next: PageLookupSettings) => {
+      settings = next;
+      const version = ++renderVersion;
 
-    const initial = await getRiffStorage()
-      .getIndex()
-      .catch(() => null);
-    if (initial !== null && enabled(initial.settings)) {
-      await mount();
-    }
-
-    // Let a settings toggle take effect on already-open pages without a reload.
-    chrome.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName !== 'local' || !changes.index) {
+      if (!isPageLookupEnabled(next)) {
+        if (mounted) {
+          ui?.remove();
+          mounted = false;
+        }
         return;
       }
-      void getRiffStorage()
-        .getIndex()
-        .then((index) => {
-          if (enabled(index.settings)) {
-            void mount();
-          }
-        })
-        .catch(() => {
-          // Keep the current state if storage is temporarily unavailable.
-        });
+
+      try {
+        const mountedUi = await ensureUi();
+        if (version !== renderVersion) {
+          return;
+        }
+        if (!mounted) {
+          mountedUi.mount();
+          mounted = true;
+          return;
+        }
+        render();
+      } catch {
+        // The next settings update retries; the page stays untouched.
+      }
+    };
+
+    const requestSettings = async (): Promise<PageLookupSettings | null> => {
+      try {
+        const response: unknown = await chrome.runtime.sendMessage(
+          LOOKUP_SETTINGS_REQUEST,
+        );
+        return isLookupSettingsResponse(response) && response.ok
+          ? response.settings
+          : null;
+      } catch {
+        return null;
+      }
+    };
+
+    chrome.runtime.onMessage.addListener((message: unknown) => {
+      if (isLookupSettingsMessage(message)) {
+        void applySettings(message.settings);
+      }
     });
+
+    const initial = await requestSettings();
+    if (initial !== null) {
+      await applySettings(initial);
+    }
   },
 });

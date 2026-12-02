@@ -15,6 +15,7 @@ import {
   siteSettingsUrl,
 } from '@/lib/recorder';
 
+import '../sidepanel/fonts.css';
 import '../sidepanel/style.css';
 import './page.css';
 

@@ -90,6 +90,16 @@ export const SegmentList = memo(function SegmentList({
     event: MouseEvent<HTMLElement>,
     segmentId: string,
   ) => {
+    // If pointerup happened outside the row, compare the click with the
+    // pointer-down origin before treating it as a plain click.
+    const start = pointerStartRef.current;
+    if (start !== null) {
+      pointerStartRef.current = null;
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 4) {
+        draggedRef.current = false;
+        return;
+      }
+    }
     // A drag selected text and only released on this row: don't seek/play.
     if (draggedRef.current) {
       draggedRef.current = false;
@@ -137,9 +147,18 @@ export const SegmentList = memo(function SegmentList({
 
   const playRow = (event: MouseEvent<HTMLButtonElement>, segmentId: string) => {
     event.stopPropagation();
+    if (event.detail > 1) {
+      return;
+    }
     if (draggedRef.current) {
       draggedRef.current = false;
       return;
+    }
+    // A text click may have queued the deferred row action; the explicit Play
+    // button owns playback now, so the queued action must not fire again.
+    if (clickTimerRef.current !== null) {
+      window.clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
     }
     onSelect(segmentId);
   };

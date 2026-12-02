@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LookupError,
   clearLookupCache,
+  isLookupRequest,
+  isLookupResponse,
   isLookupTextValid,
   isSingleWord,
   lookupText,
@@ -231,5 +233,42 @@ describe('lookupText', () => {
     await lookupText('try');
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('lookup bridge messages', () => {
+  it('accepts only well-formed requests', () => {
+    expect(isLookupRequest({ type: 'LOOKUP_TEXT', text: 'try' })).toBe(true);
+    expect(isLookupRequest({ type: 'LOOKUP_TEXT' })).toBe(false);
+    expect(isLookupRequest({ type: 'GET_LOOKUP_SETTINGS' })).toBe(false);
+  });
+
+  it('guards results from the background relay', () => {
+    expect(
+      isLookupResponse({
+        ok: true,
+        result: {
+          text: 'try',
+          translation: 'thử',
+          phonetic: '/traɪ/',
+          definitions: [
+            {
+              partOfSpeech: 'verb',
+              definition: 'make an attempt',
+              example: 'try again',
+            },
+          ],
+          source: 'dictionary+translation',
+        },
+      }),
+    ).toBe(true);
+    expect(
+      isLookupResponse({
+        ok: true,
+        result: { text: 'try', definitions: [] },
+      }),
+    ).toBe(false);
+    expect(isLookupResponse({ ok: false, error: 'rate-limit' })).toBe(true);
+    expect(isLookupResponse({ ok: false, error: 'boom' })).toBe(false);
   });
 });

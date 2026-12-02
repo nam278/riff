@@ -7,22 +7,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { LookupPreference } from '@/lib/lookup';
+import type { PageLookupSettings } from '@/lib/lookup-settings';
 import { DEFAULT_SETTINGS, getRiffStorage } from '@/lib/storage';
-
-type LookupSettings = {
-  lookupEnabled: boolean;
-  lookupSelection: boolean;
-  lookupDoubleClick: boolean;
-  lookupAutoOpen: boolean;
-  lookupPage: boolean;
-};
 
 type LookupValues = Omit<
   LookupPreference,
   'setEnabled' | 'setSelection' | 'setDoubleClick' | 'setAutoOpen' | 'setPage'
 >;
 
-function fromSettings(settings: LookupSettings): LookupValues {
+function fromSettings(settings: PageLookupSettings): LookupValues {
   return {
     enabled: settings.lookupEnabled,
     selection: settings.lookupSelection,
@@ -34,13 +27,7 @@ function fromSettings(settings: LookupSettings): LookupValues {
 
 export function useLookupPreference(): LookupPreference {
   const [preference, setPreference] = useState(() =>
-    fromSettings({
-      lookupEnabled: DEFAULT_SETTINGS.lookupEnabled,
-      lookupSelection: DEFAULT_SETTINGS.lookupSelection,
-      lookupDoubleClick: DEFAULT_SETTINGS.lookupDoubleClick,
-      lookupAutoOpen: DEFAULT_SETTINGS.lookupAutoOpen,
-      lookupPage: DEFAULT_SETTINGS.lookupPage,
-    }),
+    fromSettings(DEFAULT_SETTINGS),
   );
   /** A user click wins over the slower mount-time index read. */
   const pickedRef = useRef(false);
@@ -65,7 +52,7 @@ export function useLookupPreference(): LookupPreference {
     };
   }, []);
 
-  const persist = useCallback((partial: Partial<LookupSettings>) => {
+  const persist = useCallback((partial: Partial<PageLookupSettings>) => {
     pickedRef.current = true;
     setPreference((previous) => ({
       enabled: partial.lookupEnabled ?? previous.enabled,
