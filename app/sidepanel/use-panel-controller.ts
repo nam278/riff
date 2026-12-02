@@ -42,6 +42,11 @@ export function usePanelController() {
     const nextCapabilities = PRACTICE_MODE_CAPABILITIES[next];
     const leavingDictation =
       modeCapabilities.dictation && !nextCapabilities.dictation;
+    if (leavingDictation) {
+      // Invalidate queued/in-flight one-pass playback before the STOP below,
+      // so a late dictation PLAY cannot restart after the mode change.
+      dictation.cancel();
+    }
     // A mode switch is a context change: drop any armed/recording take, stop
     // A/B/A audio and reset the drill, but never seek the video.
     aba.cancel();
@@ -53,8 +58,8 @@ export function usePanelController() {
     modePreference.setMode(next);
 
     if (nextCapabilities.dictation) {
-      // Its activation effect owns the one-pass autoplay, so a STOP here could
-      // race that command. Only stop when there is nothing to play yet.
+      // The dictation hook owns the STOP-then-PLAY handshake (it also cancels
+      // a pending Luyện ad resume), so only stop when it has nothing to play.
       if (!view.segments || view.segments.length === 0) {
         void session.stopRiff();
       }

@@ -6,9 +6,20 @@
  * closing the panel drops them. The hook owns one-pass auto-play, replay, the
  * local 0.75x/1x rate and previous/next/skip; it never touches the
  * drill/recorder path, `useRiffStore.state.rate` or storage.
+ *
+ * Playback is serialized: every request queues a STOP before its PLAY so a
+ * pending Luyện ad resume or an older loop can never restart behind the new
+ * pass, and a superseded request can never send a late STOP over a newer PLAY.
  */
 
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   DEFAULT_DICTATION_RATE,
@@ -45,6 +56,8 @@ export type DictationController = {
   previous: () => void;
   skip: () => void;
   setRate: (rate: DictationRate) => void;
+  /** Invalidate queued/in-flight playback before leaving the mode. */
+  cancel: () => void;
 };
 
 export type UseDictationInput = {
@@ -52,24 +65,66 @@ export type UseDictationInput = {
   active: boolean;
   videoId: string | null;
   segments: Segment[] | null;
-  activeSegmentId: string | null;
+  /**
+   * Sentence to start a *new* session at: the playing sentence, falling back
+   * to the selected one. Existing sessions always resume their own id.
+   */
+  preferredSegmentId: string | null;
   /** One-pass playback with an optional rate override (never the saved rate). */
   playRangeOnce: (
     startMs: number,
     endMs: number,
     rateOverride?: number,
   ) => Promise<boolean>;
+  /** Cancel old playback and any pending ad resume before a new pass. */
+  stopRiff: () => Promise<void>;
+  /** Apply a rate to the current audio without changing the saved Luyện rate. */
+  setVideoRate: (rate: number) => void;
+  /** True while an ad owns the player; auto-play retries when it clears. */
+  isAd: boolean;
 };
 
 const NO_VIDEO_KEY = 'no-video';
 const EMPTY_SKIPPED: ReadonlySet<string> = new Set();
 
+function resolveSegment(
+  target: DictationSession,
+  list: Segment[],
+): Segment | null {
+  if (target.currentSegmentId === null) {
+    return null;
+  }
+  const index = dictationCurrentIndex(target, list);
+  return (
+    list.find((item) => item.id === target.currentSegmentId) ??
+    (index >= 0 ? (list[index] ?? null) : null)
+  );
+}
+
 export function useDictation(input: UseDictationInput): DictationController {
-  const { active, activeSegmentId, playRangeOnce, segments, videoId } = input;
+  const {
+    active,
+    isAd,
+    playRangeOnce,
+    preferredSegmentId,
+    segments,
+    setVideoRate,
+    stopRiff,
+    videoId,
+  } = input;
   const videoKey = videoId ?? NO_VIDEO_KEY;
   const sessionsRef = useRef<Map<string, DictationSession>>(new Map());
   const autoPlayedRef = useRef<string | null>(null);
+  const pendingPlayRef = useRef<string | null>(null);
+  /** Monotonic request id; a newer request supersedes every older one. */
+  const requestRef = useRef(0);
+  /** Serialized STOP→PLAY chain. Tasks re-check the request id when they run. */
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const lastVideoKeyRef = useRef(videoKey);
   const [, bump] = useReducer((version: number) => version + 1, 0);
+  const [visibilityEpoch, setVisibilityEpoch] = useState(0);
 
   const stored = sessionsRef.current.get(videoKey) ?? null;
   // Render the first frame with the same session the effect is about to store,
@@ -77,7 +132,7 @@ export function useDictation(input: UseDictationInput): DictationController {
   const session =
     stored ??
     (active && segments !== null && segments.length > 0
-      ? createDictationSession(segments, activeSegmentId)
+      ? createDictationSession(segments, preferredSegmentId)
       : null);
 
   const writeSession = useCallback(
@@ -92,31 +147,123 @@ export function useDictation(input: UseDictationInput): DictationController {
     [bump],
   );
 
-  const playCurrent = useCallback(
-    (target: DictationSession, list: Segment[]) => {
-      if (!active || target.currentSegmentId === null) {
-        return;
-      }
-      const index = dictationCurrentIndex(target, list);
-      const segment =
-        list.find((item) => item.id === target.currentSegmentId) ??
-        (index >= 0 ? list[index] : undefined);
+  const cancel = useCallback(() => {
+    requestRef.current += 1;
+    pendingPlayRef.current = null;
+    autoPlayedRef.current = null;
+  }, []);
+
+  /** Queue a task behind any earlier STOP/PLAY without blocking the caller. */
+  const enqueue = useCallback((task: () => Promise<void>) => {
+    const run = queueRef.current.then(task, task);
+    queueRef.current = run.catch(() => {});
+  }, []);
+
+  /**
+   * Stop any old playback (this also cancels a pending Luyện ad resume), then
+   * play the requested sentence once. The key is marked only after PLAY
+   * succeeds, so ad/hidden/autoplay failures retry from the activation effect.
+   */
+  const playSessionSegment = useCallback(
+    (playKey: string, target: DictationSession, list: Segment[]) => {
+      const segment = resolveSegment(target, list);
       if (!segment) {
         return;
       }
-      void playRangeOnce(segment.startMs, segment.endMs, target.rate);
+
+      const request = ++requestRef.current;
+      pendingPlayRef.current = playKey;
+      enqueue(async () => {
+        if (request !== requestRef.current || !activeRef.current) {
+          return;
+        }
+        try {
+          await stopRiff();
+          if (request !== requestRef.current || !activeRef.current) {
+            return;
+          }
+          // A rate toggle may have landed while this request was queued; the
+          // latest session rate is what the pass should use.
+          const latest = sessionsRef.current.get(videoKey) ?? target;
+          const ok = await playRangeOnce(
+            segment.startMs,
+            segment.endMs,
+            latest.rate,
+          );
+          if (request !== requestRef.current) {
+            return;
+          }
+          pendingPlayRef.current = null;
+          autoPlayedRef.current = ok ? playKey : null;
+        } catch {
+          if (request === requestRef.current) {
+            pendingPlayRef.current = null;
+            autoPlayedRef.current = null;
+          }
+        }
+      });
     },
-    [active, playRangeOnce],
+    [enqueue, playRangeOnce, stopRiff, videoKey],
   );
+
+  /** Cancel old playback even when there is nothing new to play yet (ad). */
+  const stopPlayback = useCallback(() => {
+    const request = ++requestRef.current;
+    // This request supersedes any older PLAY, so it also owns the pending key.
+    pendingPlayRef.current = null;
+    enqueue(async () => {
+      if (request !== requestRef.current || !activeRef.current) {
+        return;
+      }
+      try {
+        await stopRiff();
+      } catch {
+        // The next PLAY attempt sends its own STOP.
+      }
+    });
+  }, [enqueue, stopRiff]);
+
+  // A video switch is a hard boundary for in-flight playback; the session map
+  // itself is preserved and the activation effect resumes the new video.
+  useEffect(() => {
+    if (lastVideoKeyRef.current === videoKey) {
+      return;
+    }
+    lastVideoKeyRef.current = videoKey;
+    cancel();
+  }, [cancel, videoKey]);
+
+  // Returning to a visible panel or activating the YouTube tab retries an
+  // auto-play that failed while hidden.
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    const retry = () => {
+      setVisibilityEpoch((epoch) => epoch + 1);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        retry();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    const tabs = typeof chrome === 'undefined' ? null : chrome.tabs;
+    tabs?.onActivated?.addListener(retry);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      tabs?.onActivated?.removeListener(retry);
+    };
+  }, [active]);
 
   /**
    * Entering Nghe chép (including after a video switch or a persisted-mode
-   * load) starts at the active/first sentence and plays exactly one pass.
+   * load) starts at the playing/active sentence and plays exactly one pass.
    * Re-entering resumes the existing session at its current sentence.
    */
   useEffect(() => {
     if (!active) {
-      autoPlayedRef.current = null;
+      cancel();
       return;
     }
     if (segments === null || segments.length === 0) {
@@ -125,7 +272,7 @@ export function useDictation(input: UseDictationInput): DictationController {
 
     let target = sessionsRef.current.get(videoKey) ?? null;
     if (target === null) {
-      target = createDictationSession(segments, activeSegmentId);
+      target = createDictationSession(segments, preferredSegmentId);
       sessionsRef.current = writeDictationSession(
         sessionsRef.current,
         videoKey,
@@ -138,20 +285,42 @@ export function useDictation(input: UseDictationInput): DictationController {
     }
 
     const playKey = `${videoKey}|${target.currentSegmentId}`;
-    if (autoPlayedRef.current === playKey) {
+    if (
+      autoPlayedRef.current === playKey ||
+      pendingPlayRef.current === playKey
+    ) {
       return;
     }
-    autoPlayedRef.current = playKey;
-    playCurrent(target, segments);
-  }, [active, activeSegmentId, bump, playCurrent, segments, videoKey]);
+    if (isAd) {
+      // Keep the key unmarked so the effect retries when the ad clears, but
+      // still cancel the old loop and its pending ad resume now.
+      stopPlayback();
+      return;
+    }
+    playSessionSegment(playKey, target, segments);
+  }, [
+    active,
+    bump,
+    cancel,
+    isAd,
+    playSessionSegment,
+    preferredSegmentId,
+    segments,
+    stopPlayback,
+    videoKey,
+    visibilityEpoch,
+  ]);
 
   const play = useCallback(() => {
     if (!active || segments === null || session === null) {
       return;
     }
-    autoPlayedRef.current = `${videoKey}|${session.currentSegmentId}`;
-    playCurrent(session, segments);
-  }, [active, playCurrent, segments, session, videoKey]);
+    playSessionSegment(
+      `${videoKey}|${session.currentSegmentId}`,
+      session,
+      segments,
+    );
+  }, [active, playSessionSegment, segments, session, videoKey]);
 
   const select = useCallback(
     (segmentId: string) => {
@@ -163,10 +332,13 @@ export function useDictation(input: UseDictationInput): DictationController {
         writeSession(videoKey, next);
       }
       // A row click replays the sentence even when it is already current.
-      autoPlayedRef.current = `${videoKey}|${next.currentSegmentId}`;
-      playCurrent(next, segments);
+      playSessionSegment(
+        `${videoKey}|${next.currentSegmentId}`,
+        next,
+        segments,
+      );
     },
-    [active, playCurrent, segments, session, videoKey, writeSession],
+    [active, playSessionSegment, segments, session, videoKey, writeSession],
   );
 
   const step = useCallback(
@@ -175,14 +347,17 @@ export function useDictation(input: UseDictationInput): DictationController {
         return;
       }
       const next = moveDictation(session, segments, delta);
-      autoPlayedRef.current = `${videoKey}|${next.currentSegmentId}`;
       if (next === session) {
         return;
       }
       writeSession(videoKey, next);
-      playCurrent(next, segments);
+      playSessionSegment(
+        `${videoKey}|${next.currentSegmentId}`,
+        next,
+        segments,
+      );
     },
-    [active, playCurrent, segments, session, videoKey, writeSession],
+    [active, playSessionSegment, segments, session, videoKey, writeSession],
   );
 
   const next = useCallback(() => step(1), [step]);
@@ -194,12 +369,15 @@ export function useDictation(input: UseDictationInput): DictationController {
     }
     const next = skipDictationSegment(session, segments);
     writeSession(videoKey, next);
-    autoPlayedRef.current = `${videoKey}|${next.currentSegmentId}`;
     // Skipping the last sentence marks it but has nowhere to advance to.
     if (next.currentSegmentId !== session.currentSegmentId) {
-      playCurrent(next, segments);
+      playSessionSegment(
+        `${videoKey}|${next.currentSegmentId}`,
+        next,
+        segments,
+      );
     }
-  }, [active, playCurrent, segments, session, videoKey, writeSession]);
+  }, [active, playSessionSegment, segments, session, videoKey, writeSession]);
 
   const setRate = useCallback(
     (rate: DictationRate) => {
@@ -207,11 +385,15 @@ export function useDictation(input: UseDictationInput): DictationController {
         return;
       }
       const next = setDictationRate(session, rate);
-      if (next !== session) {
-        writeSession(videoKey, next);
+      if (next === session) {
+        return;
       }
+      writeSession(videoKey, next);
+      // The toggle affects the audio already playing; the saved Luyện rate is
+      // untouched and the next pass reads the session rate.
+      setVideoRate(rate);
     },
-    [active, session, videoKey, writeSession],
+    [active, session, setVideoRate, videoKey, writeSession],
   );
 
   const currentIndex = dictationCurrentIndex(session, segments ?? []);
@@ -244,5 +426,6 @@ export function useDictation(input: UseDictationInput): DictationController {
     previous,
     skip,
     setRate,
+    cancel,
   };
 }

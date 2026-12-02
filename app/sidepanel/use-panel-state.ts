@@ -85,6 +85,17 @@ export function usePanelState() {
     })),
   );
 
+  // The sentence actually under the video clock, independent of the active
+  // mode. A new Nghe chép session starts here, so entering from Xem does not
+  // miss the sentence the learner is watching. The selector returns a string,
+  // so the panel re-renders only when the playing sentence changes.
+  const playingId = useRiffStore(
+    useCallback(
+      (state) => playingSegmentId(state.segments, state.currentTimeMs),
+      [],
+    ),
+  );
+
   useEffect(() => {
     if (view.videoId === null || view.status !== 'ready') {
       setManualOpen(false);
@@ -95,8 +106,11 @@ export function usePanelState() {
     active: modeCapabilities.dictation,
     videoId: view.videoId,
     segments: view.segments,
-    activeSegmentId: view.activeSegmentId,
+    preferredSegmentId: playingId ?? view.activeSegmentId,
     playRangeOnce: session.playRangeOnce,
+    stopRiff: session.stopRiff,
+    setVideoRate: session.setVideoRate,
+    isAd: view.isAd,
   });
 
   const range = useMemo(
@@ -134,18 +148,9 @@ export function usePanelState() {
     () => selectActiveSegment(view),
     [view.segments, view.activeSegmentId],
   );
-  // Subscribe to the *derived* sentence, not the raw clock. The selector runs
-  // on every store update, but the panel only re-renders when the playing riff
-  // actually changes instead of on every poll tick.
-  const watchSegmentId = useRiffStore(
-    useCallback(
-      (state) =>
-        modeCapabilities.continuousPlayback
-          ? playingSegmentId(state.segments, state.currentTimeMs)
-          : null,
-      [modeCapabilities.continuousPlayback],
-    ),
-  );
+  // Xem's view of the playing sentence. Nghe chép uses the same id to seed a
+  // new session, but its concealed queue never renders it as playing text.
+  const watchSegmentId = modeCapabilities.continuousPlayback ? playingId : null;
   const displayActiveId = modeCapabilities.continuousPlayback
     ? (watchSegmentId ?? view.activeSegmentId)
     : view.activeSegmentId;

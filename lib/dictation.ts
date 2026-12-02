@@ -8,6 +8,7 @@
  */
 
 import { formatTime } from './format';
+import { lruSet } from './lru';
 import type { Segment } from './messages';
 
 export const DICTATION_RATES = [0.75, 1] as const;
@@ -177,22 +178,12 @@ export function dictationRowLabel(
 
 /**
  * Insert or refresh one video's session, moving it to the newest slot and
- * evicting the oldest session above the cap. Mirrors the `/btw` LRU.
+ * evicting the oldest session above the cap. Shares the `/btw` LRU order.
  */
 export function writeDictationSession(
   store: ReadonlyMap<string, DictationSession>,
   videoKey: string,
   session: DictationSession,
 ): Map<string, DictationSession> {
-  const next = new Map(store);
-  next.delete(videoKey);
-  next.set(videoKey, session);
-  while (next.size > MAX_DICTATION_SESSIONS) {
-    const oldest = next.keys().next().value;
-    if (oldest === undefined) {
-      break;
-    }
-    next.delete(oldest);
-  }
-  return next;
+  return lruSet(store, videoKey, session, MAX_DICTATION_SESSIONS);
 }
