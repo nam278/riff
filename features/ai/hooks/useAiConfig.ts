@@ -97,13 +97,6 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
 
   const getRequestConfig = useCallback(async (): Promise<AiRequestConfig | null> => {
     try {
-      // The catalog gives the model's real base URL and effort list. Wait for
-      // it so the first request after enabling AI does not drop the effort.
-      const catalog = catalogRef.current;
-      if (catalog !== null) {
-        await catalog;
-      }
-
       const storage = getRiffStorage();
       const index = await storage.getIndex();
       const provider =
@@ -111,6 +104,14 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       const apiKey = await storage.getAiKey(provider.id);
       if (apiKey === null) {
         return null;
+      }
+
+      // The catalog gives the model's real base URL and effort list. Wait for
+      // it so the first request after enabling AI does not drop the effort.
+      // Only wait when a request will actually be made.
+      const catalog = catalogRef.current;
+      if (catalog !== null) {
+        await catalog;
       }
 
       const model =

@@ -51,14 +51,12 @@ export function useRiffTranslation(
     activeSource === 'ai' && isAiFailureKind(failureReason)
       ? aiTranslationFailureCopy(failureReason)
       : null;
-  const copy = translationStatusCopy(
-    status,
-    activeSource,
+  const copy = translationStatusCopy(status, activeSource, {
     progress,
     failureReason,
     aiHint,
-    aiConfig.providerLabel,
-  );
+    aiLabel: aiConfig.providerLabel,
+  });
 
   return {
     status,

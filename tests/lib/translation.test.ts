@@ -264,10 +264,12 @@ describe('translationStatusCopy', () => {
       'YouTube',
     );
     expect(
-      translationStatusCopy('not-translatable', 'youtube', null),
+      translationStatusCopy('not-translatable', 'youtube'),
     ).toMatchObject({ label: 'Không có bản dịch', action: 'retry' });
     expect(
-      translationStatusCopy('error', 'youtube', null, 'fetch-failed').hint,
+      translationStatusCopy('error', 'youtube', {
+        failureReason: 'fetch-failed',
+      }).hint,
     ).toContain('Không tải được');
     expect(translationStatusCopy('missing', 'youtube').action).toBeNull();
   });
@@ -277,7 +279,8 @@ describe('translationStatusCopy', () => {
       action: 'download',
     });
     expect(
-      translationStatusCopy('downloading', 'on-device', 0.5).label,
+      translationStatusCopy('downloading', 'on-device', { progress: 0.5 })
+        .label,
     ).toBe('Đang tải 50%');
   });
 
@@ -288,8 +291,7 @@ describe('translationStatusCopy', () => {
       action: null,
     });
     expect(
-      translationStatusCopy('checking', 'ai', null, null, null, 'Provider X')
-        .hint,
+      translationStatusCopy('checking', 'ai', { aiLabel: 'Provider X' }).hint,
     ).toBe('Đang dịch bằng Provider X…');
     expect(translationStatusCopy('ready', 'ai')).toEqual({
       label: 'AI',
@@ -300,13 +302,10 @@ describe('translationStatusCopy', () => {
 
   it('keeps AI errors specific and retryable', () => {
     expect(
-      translationStatusCopy(
-        'error',
-        'ai',
-        null,
-        'unauthorized',
-        'API key không hợp lệ hoặc đã bị thu hồi.',
-      ),
+      translationStatusCopy('error', 'ai', {
+        failureReason: 'unauthorized',
+        aiHint: 'API key không hợp lệ hoặc đã bị thu hồi.',
+      }),
     ).toEqual({
       label: 'Lỗi dịch',
       hint: 'API key không hợp lệ hoặc đã bị thu hồi.',

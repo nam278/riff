@@ -8,13 +8,20 @@
  * create/translate. No text leaves the device.
  */
 
-import type { AiFailureKind } from './ai';
+import { OPENCODE_GO_PROVIDER, type AiFailureKind } from './ai';
 import type { Segment, TranscriptFailureReason } from './messages';
 
 export const TRANSLATION_SOURCE_LANG = 'en';
 export const TRANSLATION_TARGET_LANG = 'vi';
 
-export type TranslationSource = 'auto' | 'on-device' | 'youtube' | 'ai';
+export const TRANSLATION_SOURCES = [
+  'auto',
+  'on-device',
+  'youtube',
+  'ai',
+] as const;
+
+export type TranslationSource = (typeof TRANSLATION_SOURCES)[number];
 export const DEFAULT_TRANSLATION_SOURCE: TranslationSource = 'auto';
 export const YOUTUBE_TRANSLATION_LANG = 'vi' as const;
 
@@ -22,10 +29,8 @@ export function isTranslationSource(
   value: unknown,
 ): value is TranslationSource {
   return (
-    value === 'auto' ||
-    value === 'on-device' ||
-    value === 'youtube' ||
-    value === 'ai'
+    typeof value === 'string' &&
+    (TRANSLATION_SOURCES as readonly string[]).includes(value)
   );
 }
 
@@ -77,18 +82,21 @@ export function resolveTranslationSource(
   }
 }
 
+const PENDING_SOURCE: Record<
+  TranslationSource,
+  ResolvedTranslationSource | null
+> = {
+  auto: null,
+  'on-device': 'on-device',
+  youtube: 'youtube',
+  ai: 'ai',
+};
+
 /** The source shown while a request is pending; auto resolves later. */
 export function activeSourceFor(
   source: TranslationSource,
 ): ResolvedTranslationSource | null {
-  if (
-    source === 'youtube' ||
-    source === 'on-device' ||
-    source === 'ai'
-  ) {
-    return source;
-  }
-  return null;
+  return PENDING_SOURCE[source];
 }
 
 /** How far outside the riff a translated cue may still be a match. */
@@ -244,13 +252,22 @@ export type RiffTranslationStatus =
  * Badge label, hint and action for the card. On-device statuses keep the
  * ticket #16 copy; YouTube failures use the reason-specific hint.
  */
+export type TranslationStatusInput = {
+  progress?: number | null;
+  failureReason?: TranslationFailure | null;
+  aiHint?: string | null;
+  aiLabel?: string | null;
+};
+
 export function translationStatusCopy(
   status: RiffTranslationStatus,
   activeSource: ResolvedTranslationSource | null,
-  progress: number | null = null,
-  failureReason: TranslationFailure | null = null,
-  aiHint: string | null = null,
-  aiLabel: string | null = null,
+  {
+    progress = null,
+    failureReason = null,
+    aiHint = null,
+    aiLabel = null,
+  }: TranslationStatusInput = {},
 ): TranslationStatusCopy {
   if (activeSource === 'ai') {
     switch (status) {
@@ -261,7 +278,7 @@ export function translationStatusCopy(
       case 'checking':
         return {
           label: 'AI',
-          hint: `Đang dịch bằng ${aiLabel ?? 'OpenCode Go'}…`,
+          hint: `Đang dịch bằng ${aiLabel ?? OPENCODE_GO_PROVIDER.label}…`,
           action: null,
         };
       case 'error':
