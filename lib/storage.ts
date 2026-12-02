@@ -82,6 +82,8 @@ export type Settings = {
   gapMode: GapMode;
   uiLang: UiLang;
   theme: ThemeMode;
+  /** v1.2 translation card; off by default. */
+  translationEnabled: boolean;
 };
 
 export type Index = {
@@ -99,6 +101,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gapMode: 'normal',
   uiLang: 'vi',
   theme: 'system',
+  translationEnabled: false,
 };
 
 export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -255,6 +258,8 @@ const settingsSchema = z
     uiLang: z.enum(['vi', 'en']),
     // Optional so indexes written before the theme setting keep their values.
     theme: z.enum(['light', 'dark', 'system']).default('system'),
+    // Optional so indexes written before v1.2 default translation off.
+    translationEnabled: z.boolean().default(false),
   })
   .strict();
 

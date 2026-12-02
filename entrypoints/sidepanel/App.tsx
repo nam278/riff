@@ -7,6 +7,8 @@ import { DrillControls } from '@/components/DrillControls';
 import { EmptyState } from '@/components/EmptyState';
 import { SegmentList } from '@/components/SegmentList';
 import { TakeReview } from '@/components/TakeReview';
+import { TranslationCard } from '@/components/TranslationCard';
+import { TranslationToggle } from '@/components/TranslationToggle';
 import { VideoHeader } from '@/components/VideoHeader';
 import {
   Alert,
@@ -34,9 +36,11 @@ import { SavedVideosDialog } from './SavedVideosDialog';
 import { useAbaPlayback } from './hooks/useAbaPlayback';
 import { useDrill } from './hooks/useDrill';
 import { useProgressPersistence } from './hooks/useProgressPersistence';
+import { useOnDeviceTranslation } from './hooks/useOnDeviceTranslation';
 import { useRecorder } from './hooks/useRecorder';
 import { useRiffSession } from './hooks/useRiffSession';
 import { useThemePreference } from './hooks/useThemePreference';
+import { useTranslationPreference } from './hooks/useTranslationPreference';
 import {
   canStartRecording,
   canStartTake2,
@@ -68,6 +72,7 @@ export default function App() {
   const session = useRiffSession();
   useProgressPersistence();
   const { theme, resolved, setTheme } = useThemePreference();
+  const translationPreference = useTranslationPreference();
   const [manualOpen, setManualOpen] = useState(false);
 
   const view = useRiffStore(
@@ -134,6 +139,16 @@ export default function App() {
   const activeSegment = useMemo(
     () => selectActiveSegment(view),
     [view.segments, view.activeSegmentId],
+  );
+  const translationText =
+    translationPreference.enabled &&
+    view.rangeSource === 'segment' &&
+    activeSegment
+      ? activeSegment.text
+      : null;
+  const translation = useOnDeviceTranslation(
+    translationText,
+    translationPreference.enabled,
   );
   const riffDurationMs = range ? range.endMs - range.startMs : 0;
   const drill = useDrill(view.loopPhase, view.loopDoneCount);
@@ -564,6 +579,12 @@ export default function App() {
                 Nhắc lại
               </span>
               <SavedVideosDialog />
+              <TranslationToggle
+                enabled={translationPreference.enabled}
+                onToggle={() =>
+                  translationPreference.setEnabled(!translationPreference.enabled)
+                }
+              />
               <ThemeToggle
                 onChange={setTheme}
                 resolved={resolved}
@@ -582,6 +603,17 @@ export default function App() {
               riffCount={riffCount}
               thumbnailUrl={thumbnailUrl}
               title={view.video?.title ?? null}
+            />
+          ) : null}
+
+          {translationText !== null && activeSegment ? (
+            <TranslationCard
+              english={activeSegment.text}
+              onDownload={translation.download}
+              onRetry={translation.retry}
+              progress={translation.progress}
+              status={translation.status}
+              translation={translation.translation}
             />
           ) : null}
         </header>
