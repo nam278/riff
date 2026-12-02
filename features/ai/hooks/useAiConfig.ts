@@ -121,7 +121,7 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       controller.abort();
       catalogRef.current = null;
     };
-  }, [enabled]);
+  }, [enabled, revision]);
 
   useEffect(() => {
     if (
