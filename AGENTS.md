@@ -17,7 +17,7 @@ Riff turns any YouTube video with English captions into a drill: caption → sen
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
-**Status:** v1.3 implemented on `feat/practice-modes` (Luyện/Xem, transcript-first translation bar, fluid panel width, MIT license); full lane + review pending, merge pending.
+**Status:** v1.3 merged to `main` at `f03b349` (Xem/Luyện, Xem mặc định, tự cuộn transcript có toggle, thanh dịch mảnh, panel fluid width, MIT license); issue #25 closed.
 
 ## Workflow — MANDATORY
 
