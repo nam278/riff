@@ -124,7 +124,7 @@ export type Settings = {
   aiBtwEnabled: boolean;
   /** v1.9 custom `/btw` system prompt; empty uses the built-in default. */
   aiBtwSystemPrompt: string;
-  /** v1.3 usage mode; `practice` keeps the repeat-after drill. */
+  /** v1.3 usage mode; v1.10 adds `dictation`. */
   practiceMode: PracticeMode;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
   autoScroll: boolean;
@@ -374,7 +374,7 @@ const settingsSchema = z
     // Optional so indexes written before v1.9 use the built-in prompt.
     aiBtwSystemPrompt: z.string().default(''),
     // Optional so indexes written before v1.3 default to watch mode.
-    practiceMode: z.enum(['practice', 'watch']).default('watch'),
+    practiceMode: z.enum(['practice', 'watch', 'dictation']).default('watch'),
     // Optional so indexes written before watch auto-scroll existed keep it on.
     autoScroll: z.boolean().default(true),
     // Optional so indexes written before v1.4 default lookup on with drag select.

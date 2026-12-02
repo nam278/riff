@@ -670,19 +670,37 @@ describe('index migration', () => {
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
   });
 
-  it('persists the practice mode and rejects an unknown mode', async () => {
+  it('persists every practice mode and rejects an unknown mode', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
 
     await storage.updateSettings({ practiceMode: 'practice' });
     expect((await storage.getIndex()).settings.practiceMode).toBe('practice');
 
+    await storage.updateSettings({ practiceMode: 'dictation' });
+    expect((await storage.getIndex()).settings.practiceMode).toBe('dictation');
+
     await expect(
       storage.updateSettings({
         practiceMode: 'shadow' as never,
       }),
     ).rejects.toBeInstanceOf(StorageValidationError);
-    expect((await storage.getIndex()).settings.practiceMode).toBe('practice');
+    expect((await storage.getIndex()).settings.practiceMode).toBe('dictation');
+  });
+
+  it('keeps dictation results out of progress', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    expect(() =>
+      storage.enqueueProgress(VIDEO_A, {
+        ...progress(),
+        dictation: { entries: {}, currentSegmentId: 'seg_0' },
+      } as unknown as Progress),
+    ).toThrow(StorageValidationError);
+    await storage.flush();
+
+    expect(area.data.has(progressKey(VIDEO_A))).toBe(false);
   });
 
   it('defaults watch auto-scroll on for older indexes', async () => {

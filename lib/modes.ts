@@ -1,16 +1,17 @@
 /**
- * Practice modes (issue #25). A mode is how the learner uses the panel, not
- * which drill technique runs inside it: Luyện is the repeat-after drill,
- * Xem is continuous watching with the transcript.
+ * Practice modes (issues #25, #47). A mode is how the learner uses the panel,
+ * not which drill technique runs inside it: Luyện is the repeat-after drill,
+ * Xem is continuous watching with the transcript, Nghe chép is sentence
+ * dictation.
  *
- * Future techniques (shadowing, dictation) add a mode here plus a picker
- * option and their own playback branch; UI that only cares whether drill
- * controls exist reads `drill`.
+ * Future techniques (shadowing) add a mode here plus a picker option and their
+ * own playback branch; UI branches read the capability flags (`drill`,
+ * `continuousPlayback`, `dictation`) instead of the mode string.
  */
 
 import type { Segment } from './messages';
 
-export const PRACTICE_MODES = ['watch', 'practice'] as const;
+export const PRACTICE_MODES = ['watch', 'practice', 'dictation'] as const;
 
 export type PracticeMode = (typeof PRACTICE_MODES)[number];
 
@@ -21,6 +22,8 @@ export type PracticeModeCapabilities = {
   drill: boolean;
   /** The video plays continuously; Riff never owns the loop. */
   continuousPlayback: boolean;
+  /** Show the sentence dictation card instead of the drill transcript UI. */
+  dictation: boolean;
 };
 
 export const PRACTICE_MODE_CAPABILITIES: Record<
@@ -32,17 +35,28 @@ export const PRACTICE_MODE_CAPABILITIES: Record<
     hint: 'Nghe một câu rồi nhắc lại',
     drill: true,
     continuousPlayback: false,
+    dictation: false,
   },
   watch: {
     label: 'Xem',
     hint: 'Phát liên tục · bấm câu để tua',
     drill: false,
     continuousPlayback: true,
+    dictation: false,
+  },
+  dictation: {
+    label: 'Nghe chép',
+    hint: 'Nghe một câu rồi gõ lại',
+    drill: false,
+    continuousPlayback: false,
+    dictation: true,
   },
 };
 
 export function isPracticeMode(value: unknown): value is PracticeMode {
-  return value === 'practice' || value === 'watch';
+  return (
+    value === 'practice' || value === 'watch' || value === 'dictation'
+  );
 }
 
 /**

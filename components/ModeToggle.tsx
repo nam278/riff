@@ -2,6 +2,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   PRACTICE_MODE_CAPABILITIES,
   PRACTICE_MODES,
+  isPracticeMode,
   type PracticeMode,
 } from '@/lib/modes';
 
@@ -10,7 +11,7 @@ type ModeToggleProps = {
   onChange: (mode: PracticeMode) => void;
 };
 
-/** Segmented Luyện / Xem control in the panel header (issue #25). */
+/** Segmented Xem / Luyện / Nghe chép control in the panel header. */
 export function ModeToggle({ mode, onChange }: ModeToggleProps) {
   return (
     <ToggleGroup
@@ -18,7 +19,7 @@ export function ModeToggle({ mode, onChange }: ModeToggleProps) {
       className="comic-shadow-sm gap-0 rounded-lg border-2 border-foreground bg-card p-0.5"
       onValueChange={(values) => {
         const next = values[0];
-        if (next === 'practice' || next === 'watch') {
+        if (isPracticeMode(next)) {
           onChange(next);
         }
       }}

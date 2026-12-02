@@ -28,6 +28,11 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     view,
   } = panel;
 
+  // Dictation owns its own card; no transport, recorder or rating footer.
+  if (modeCapabilities.dictation) {
+    return null;
+  }
+
   if (!modeCapabilities.drill) {
     return (
       <div className="shrink-0 border-t-2 border-foreground bg-card px-3 py-2">

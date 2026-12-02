@@ -128,16 +128,15 @@ export function usePanelState() {
   const watchSegmentId = useRiffStore(
     useCallback(
       (state) =>
-        mode === 'watch'
+        modeCapabilities.continuousPlayback
           ? playingSegmentId(state.segments, state.currentTimeMs)
           : null,
-      [mode],
+      [modeCapabilities.continuousPlayback],
     ),
   );
-  const displayActiveId =
-    mode === 'watch'
-      ? (watchSegmentId ?? view.activeSegmentId)
-      : view.activeSegmentId;
+  const displayActiveId = modeCapabilities.continuousPlayback
+    ? (watchSegmentId ?? view.activeSegmentId)
+    : view.activeSegmentId;
   const displayActiveSegment = useMemo(
     () =>
       view.segments && displayActiveId

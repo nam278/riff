@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { DictationEmptyState } from '@/features/dictation/components/DictationEmptyState';
+import { DictationPlaceholderCard } from '@/features/dictation/components/DictationPlaceholderCard';
 import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput';
 import { SegmentList } from '@/features/transcript/components/SegmentList';
 
@@ -30,7 +32,6 @@ export function PanelContent({
     handleVisibleChange,
     lookup,
     lookupPreference,
-    mode,
     modeCapabilities,
     segmentTranslations,
     session,
@@ -77,6 +78,13 @@ export function PanelContent({
       return <LoadingRiffs />;
     }
     if (view.status === 'manual') {
+      if (modeCapabilities.dictation) {
+        return (
+          <DictationEmptyState
+            onSwitchToPractice={() => panel.handleModeChange('practice')}
+          />
+        );
+      }
       if (!modeCapabilities.drill) {
         return (
           <Alert className="comic-panel border-2 border-foreground bg-secondary/50">
@@ -100,6 +108,15 @@ export function PanelContent({
       );
     }
 
+    if (modeCapabilities.dictation) {
+      return (
+        <>
+          {failureAlert}
+          <DictationPlaceholderCard />
+        </>
+      );
+    }
+
     return (
       <>
         {failureAlert}
@@ -117,7 +134,9 @@ export function PanelContent({
             onSelect={handleSegmentSelect}
             onVisibleChange={handleVisibleChange}
             pending={segmentTranslations.pending}
-            playingId={mode === 'watch' ? watchSegmentId : null}
+            playingId={
+              modeCapabilities.continuousPlayback ? watchSegmentId : null
+            }
             progress={view.progress}
             segments={view.segments}
             translations={segmentTranslations.translations}

@@ -7,7 +7,10 @@
 import { useCallback } from 'react';
 import { toast } from 'sonner';
 
-import type { PracticeMode } from '@/lib/modes';
+import {
+  PRACTICE_MODE_CAPABILITIES,
+  type PracticeMode,
+} from '@/lib/modes';
 import { transcriptFailureCopy } from './rules';
 import { usePanelDrill } from './use-panel-drill';
 import { usePanelState } from './use-panel-state';
@@ -45,12 +48,12 @@ export function usePanelController() {
     setManualOpen(false);
     modePreference.setMode(next);
 
-    if (next === 'watch') {
+    if (PRACTICE_MODE_CAPABILITIES[next].continuousPlayback) {
       void session.stopLoopIfNeeded();
       // Xem should feel like YouTube, not inherit the riff practice speed.
       session.setVideoRate(1);
     } else {
-      // Luyện owns the video while the learner picks a sentence.
+      // Luyện and Nghe chép own the video while the learner works.
       void session.stopRiff();
     }
   };
