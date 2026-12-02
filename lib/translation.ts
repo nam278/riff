@@ -8,7 +8,7 @@
  * create/translate. No text leaves the device.
  */
 
-import { OPENCODE_GO_PROVIDER, type AiFailureKind } from './ai';
+import type { AiFailureKind } from './ai';
 import type { Segment, TranscriptFailureReason } from './messages';
 
 export const TRANSLATION_SOURCE_LANG = 'en';
@@ -278,7 +278,7 @@ export function translationStatusCopy(
       case 'checking':
         return {
           label: 'AI',
-          hint: `Đang dịch bằng ${aiLabel ?? OPENCODE_GO_PROVIDER.label}…`,
+          hint: `Đang dịch bằng ${aiLabel ?? 'AI'}…`,
           action: null,
         };
       case 'error':

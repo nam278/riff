@@ -287,7 +287,7 @@ describe('translationStatusCopy', () => {
   it('shows the AI translating state without starting a fallback', () => {
     expect(translationStatusCopy('checking', 'ai')).toEqual({
       label: 'AI',
-      hint: 'Đang dịch bằng OpenCode Go…',
+      hint: 'Đang dịch bằng AI…',
       action: null,
     });
     expect(
