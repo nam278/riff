@@ -59,6 +59,12 @@ export type DictationController = {
   revealedIds: ReadonlySet<string>;
   skipped: boolean;
   entry: DictationEntry | null;
+  /**
+   * True when the current entry is checked or revealed, so its sentence may be
+   * translated or looked up. Completion never closes it: the last answered
+   * sentence stays visible beside the summary.
+   */
+  exposed: boolean;
   /** End-of-queue counts; revealed entries never contribute accuracy. */
   summary: DictationSummary;
   /** True once every current sentence has an entry. */
@@ -319,12 +325,17 @@ export function useDictation(input: UseDictationInput): DictationController {
 
     const playKey = `${videoKey}|${target.currentSegmentId}`;
 
-    // A finished queue shows the summary instead of the card. Entering/resuming
-    // it must silence whatever the previous mode was playing, but never start a
-    // new dictation pass behind the summary.
+    // A finished queue keeps its last card visible with the summary below.
+    // Entering/resuming it must silence whatever the previous mode was playing,
+    // but never start a new dictation pass behind the recap — and never stop a
+    // replay or queue-row pass the learner explicitly asked for.
     if (isDictationComplete(target, segments)) {
       const quietKey = `complete|${playKey}`;
-      if (autoPlayedRef.current !== quietKey) {
+      if (
+        autoPlayedRef.current !== quietKey &&
+        autoPlayedRef.current !== playKey &&
+        pendingPlayRef.current !== playKey
+      ) {
         autoPlayedRef.current = quietKey;
         stopPlayback();
       }
@@ -626,6 +637,11 @@ export function useDictation(input: UseDictationInput): DictationController {
     () => (currentSegmentId !== null ? (entries?.[currentSegmentId] ?? null) : null),
     [currentSegmentId, entries],
   );
+  // Thử lại clears the answer so the learner can type again; only an answered
+  // sentence may reach translation or lookup. Completion never closes it: the
+  // last checked/revealed answer stays visible beside the summary.
+  const exposed =
+    currentEntry?.status === 'checked' || currentEntry?.status === 'revealed';
   const draft = useMemo(
     () =>
       currentSegmentId !== null
@@ -648,6 +664,7 @@ export function useDictation(input: UseDictationInput): DictationController {
     revealedIds,
     skipped: currentEntry?.status === 'skipped',
     entry: currentEntry,
+    exposed,
     summary,
     complete,
     draft,

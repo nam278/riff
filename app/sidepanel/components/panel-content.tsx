@@ -118,19 +118,6 @@ export function PanelContent({
     }
 
     if (modeCapabilities.dictation) {
-      if (dictation.complete) {
-        return (
-          <>
-            {failureAlert}
-            <DictationSummary
-              disabled={controlsDisabled}
-              onRestart={dictation.restart}
-              summary={dictation.summary}
-            />
-          </>
-        );
-      }
-
       const currentSegment = dictation.currentSegment;
       const translating =
         translation.status === 'checking' ||
@@ -180,6 +167,13 @@ export function PanelContent({
               revealedIds={dictation.revealedIds}
               segments={view.segments}
               skippedIds={dictation.skippedIds}
+            />
+          ) : null}
+          {dictation.complete ? (
+            <DictationSummary
+              disabled={controlsDisabled}
+              onRestart={dictation.restart}
+              summary={dictation.summary}
             />
           ) : null}
         </>

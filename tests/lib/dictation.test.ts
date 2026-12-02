@@ -15,6 +15,7 @@ import {
   dictationSkippedIds,
   dictationSummary,
   dictationWordCount,
+  idsByStatus,
   isDictationComplete,
   isDictationRate,
   moveDictation,
@@ -501,6 +502,42 @@ describe('dictation drafts and checks in a session', () => {
     expect(label).toContain('đã kiểm tra');
     expect(label).not.toContain(SEGMENTS[0]!.text);
     expect(label).not.toContain('Hello');
+  });
+});
+
+describe('dictation id sets', () => {
+  it('indexes entry ids by status through one shared helper', () => {
+    let session = createDictationSession(SEGMENTS, 'seg_0');
+    session = checkDictationSegment(
+      session,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'Hello there',
+    );
+    session = revealDictationSegment(
+      session,
+      'seg_1',
+      SEGMENTS[1]!.text,
+      '',
+    );
+    session = selectDictationSegment(session, 'seg_2', SEGMENTS);
+    session = skipDictationSegment(session, SEGMENTS);
+
+    expect(idsByStatus(session, 'checked')).toEqual(new Set(['seg_0']));
+    expect(idsByStatus(session, 'revealed')).toEqual(new Set(['seg_1']));
+    expect(idsByStatus(session, 'skipped')).toEqual(new Set(['seg_2']));
+    expect(dictationCheckedIds(session)).toEqual(
+      idsByStatus(session, 'checked'),
+    );
+    expect(dictationRevealedIds(session)).toEqual(
+      idsByStatus(session, 'revealed'),
+    );
+    expect(dictationSkippedIds(session)).toEqual(
+      idsByStatus(session, 'skipped'),
+    );
+    expect(idsByStatus(session, 'checked')).not.toEqual(
+      idsByStatus(session, 'skipped'),
+    );
   });
 });
 

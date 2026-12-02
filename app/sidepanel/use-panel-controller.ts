@@ -140,13 +140,10 @@ export function usePanelController() {
     (view.videoId ? `https://i.ytimg.com/vi/${view.videoId}/mqdefault.jpg` : null);
 
   const failureCopy = view.failure ? transcriptFailureCopy(view.failure) : null;
-  // The stale-bar copy is useful only once the sentence is visible; the
-  // summary has no sentence to translate.
+  // The translation status bar follows the same exposure rule as the card: the
+  // last checked/revealed answer stays visible beside the summary.
   const dictationExposed =
-    modeCapabilities.dictation &&
-    !dictation.complete &&
-    (dictation.entry?.status === 'checked' ||
-      dictation.entry?.status === 'revealed');
+    modeCapabilities.dictation && dictation.exposed;
   const showTranslationStatus =
     (!modeCapabilities.dictation || dictationExposed) &&
     translationPreference.enabled &&

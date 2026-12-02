@@ -389,40 +389,41 @@ export function dictationDraft(
   return session.drafts[segmentId] ?? '';
 }
 
+export type DictationStatus = DictationEntry['status'];
+
+/**
+ * Ids whose entry has the given status. The concealed queue needs one set per
+ * status; this is the single pure filter they all delegate to.
+ */
+export function idsByStatus(
+  session: Pick<DictationSession, 'entries'>,
+  status: DictationStatus,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const [segmentId, entry] of Object.entries(session.entries)) {
+    if (entry.status === status) {
+      ids.add(segmentId);
+    }
+  }
+  return ids;
+}
+
 export function dictationSkippedIds(
   session: Pick<DictationSession, 'entries'>,
 ): ReadonlySet<string> {
-  const skipped = new Set<string>();
-  for (const [segmentId, entry] of Object.entries(session.entries)) {
-    if (entry.status === 'skipped') {
-      skipped.add(segmentId);
-    }
-  }
-  return skipped;
+  return idsByStatus(session, 'skipped');
 }
 
 export function dictationCheckedIds(
   session: Pick<DictationSession, 'entries'>,
 ): ReadonlySet<string> {
-  const checked = new Set<string>();
-  for (const [segmentId, entry] of Object.entries(session.entries)) {
-    if (entry.status === 'checked') {
-      checked.add(segmentId);
-    }
-  }
-  return checked;
+  return idsByStatus(session, 'checked');
 }
 
 export function dictationRevealedIds(
   session: Pick<DictationSession, 'entries'>,
 ): ReadonlySet<string> {
-  const revealed = new Set<string>();
-  for (const [segmentId, entry] of Object.entries(session.entries)) {
-    if (entry.status === 'revealed') {
-      revealed.add(segmentId);
-    }
-  }
-  return revealed;
+  return idsByStatus(session, 'revealed');
 }
 
 /** Update one sentence's draft without touching other sentences' text. */

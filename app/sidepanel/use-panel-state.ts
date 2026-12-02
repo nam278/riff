@@ -105,13 +105,11 @@ export function usePanelState() {
   });
 
   // Nghe chép hides every sentence until it is checked or revealed. Only that
-  // exposed sentence may reach translation or selection lookup; the summary
-  // replaces the answer card, so it disables them too. /btw never runs here.
+  // exposed sentence may reach translation or selection lookup; the last
+  // answered sentence stays exposed beside the summary, but /btw never runs
+  // here.
   const dictationExposed =
-    modeCapabilities.dictation &&
-    !dictation.complete &&
-    (dictation.entry?.status === 'checked' ||
-      dictation.entry?.status === 'revealed');
+    modeCapabilities.dictation && dictation.exposed;
   const aiConfig = useAiConfig({
     enabled:
       (!modeCapabilities.dictation || dictationExposed) &&

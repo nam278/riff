@@ -11,9 +11,10 @@ type DictationSummaryProps = {
 };
 
 /**
- * End-of-queue summary (v1.10, issue #50). Shown instead of the dictation card
- * and concealed queue once every sentence has an entry. Only checked entries
- * feed the accuracy line; revealed and skipped sentences are reported apart.
+ * End-of-queue summary (v1.10, issue #50). Rendered below the dictation card
+ * and concealed queue once every sentence has an entry, so the last checked or
+ * revealed answer (with Thử lại) stays visible. The summary is a terminal
+ * recap; only checked entries feed the accuracy line.
  */
 export function DictationSummary({
   summary,
