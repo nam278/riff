@@ -26,6 +26,31 @@ type Status =
   | 'not-found'
   | 'failed';
 
+/**
+ * Close the permission tab. `window.close()` only works for script-opened
+ * windows, so a tab created by `chrome.tabs.create` must be removed through
+ * the tabs API; keep `window.close()` as the fallback for a popup/window.
+ */
+function closeThisPage(): void {
+  const api = typeof chrome === 'undefined' ? null : chrome;
+  if (!api?.tabs?.getCurrent || !api.tabs.remove) {
+    window.close();
+    return;
+  }
+  try {
+    api.tabs.getCurrent((tab) => {
+      const id = tab?.id;
+      if (typeof id !== 'number') {
+        window.close();
+        return;
+      }
+      api.tabs.remove(id).catch(() => window.close());
+    });
+  } catch {
+    window.close();
+  }
+}
+
 function settingsSummary(settings: MediaTrackSettings | undefined): string {
   if (!settings) {
     return '';
@@ -85,7 +110,7 @@ function MicPermissionPage() {
       } catch {
         // The panel also re-queries on focus; the message is best-effort.
       }
-      window.setTimeout(() => window.close(), 900);
+      window.setTimeout(closeThisPage, 900);
     } catch (caught) {
       const kind = classifyMicError(
         caught instanceof Error ? caught : { name: undefined },
@@ -293,7 +318,7 @@ function MicPermissionPage() {
 
       <Button
         className="h-9 w-full text-[11px] font-black tracking-[0.08em] uppercase"
-        onClick={() => window.close()}
+        onClick={closeThisPage}
         type="button"
         variant="outline"
       >

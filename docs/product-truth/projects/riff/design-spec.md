@@ -269,7 +269,7 @@ idle → playing → gap → playing → … → done
 Side panel có thể bị Chrome suppress prompt và trả `Permission dismissed`. Luồng đúng:
 
 1. Lần đầu bấm Record → `navigator.permissions.query({ name: 'microphone' })`.
-2. Nếu `prompt`, mở `mic-permission.html` (extension page/popup) với nút “Cho phép micro”; page gọi `getUserMedia`, `track.stop()`, đóng.
+2. Nếu `prompt`, mở `mic-permission.html` trong **tab thường** (không dùng `windows.create` popup) với nút “Cho phép micro”; page gọi `getUserMedia`, `track.stop()`, đóng tab. Implementation fact 2026-12-02: Chrome 145 đóng popup `windows.create` ngay sau khi mở, trước khi người học kịp Allow; tab giữ prompt ổn định.
 3. Nếu `denied`, deep-link `chrome://settings/content/siteDetails?site=chrome-extension://<id>/`.
 4. Sau khi grant, side panel mới gọi `getUserMedia`; quyền bền theo extension origin.
 

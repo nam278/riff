@@ -2,9 +2,11 @@
  * Microphone permission + take recorder (design spec §8).
  *
  * Permission flow (§8.1): the side panel never prompts directly. It queries
- * `navigator.permissions`, and on `prompt` opens `mic-permission.html` once,
- * waiting for either the `MIC_PERMISSION_GRANTED` runtime message or a focus
- * re-query. Denied stays blocked with a deep link to Chrome site settings.
+ * `navigator.permissions`, and on `prompt` opens `mic-permission.html` once in
+ * a normal tab, waiting for either the `MIC_PERMISSION_GRANTED` runtime message
+ * or a focus re-query. A tab, not a `windows.create` popup: Chrome 145 closes
+ * the popup before the learner can press Allow. Denied stays blocked with a
+ * deep link to Chrome site settings.
  *
  * Recording flow (§8.3): stop the loop, poll `GET_VIDEO_STATE` until the video
  * is paused, wait 150ms, start `MediaRecorder` with the Opus/WebM settings and
@@ -109,16 +111,16 @@ function chromeApi(): typeof chrome | null {
   return typeof chrome === 'undefined' ? null : chrome;
 }
 
-function closeMicWindow(windowIdRef: { current: number | null }): void {
-  const id = windowIdRef.current;
-  windowIdRef.current = null;
+function closeMicPage(tabIdRef: { current: number | null }): void {
+  const id = tabIdRef.current;
+  tabIdRef.current = null;
   if (id === null) {
     return;
   }
   try {
-    void chromeApi()?.windows?.remove(id).catch(() => undefined);
+    void chromeApi()?.tabs?.remove(id).catch(() => undefined);
   } catch {
-    // The learner may have closed the popup already.
+    // The learner may have closed the tab already.
   }
 }
 
@@ -150,7 +152,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
   const timersRef = useRef<number[]>([]);
   const grantWaiterRef = useRef<((granted: boolean) => void) | null>(null);
   const pageDenialRef = useRef<MicErrorKind | null>(null);
-  const micWindowIdRef = useRef<number | null>(null);
+  const micTabIdRef = useRef<number | null>(null);
   const busyRef = useRef(false);
   const runIdRef = useRef(0);
   const takeSeqRef = useRef(0);
@@ -237,34 +239,23 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
   const openMicPage = useCallback(async (): Promise<boolean> => {
     // A page left open by an earlier attempt can still report a denial after
     // this run installs its waiter; close it before opening a new one.
-    closeMicWindow(micWindowIdRef);
+    closeMicPage(micTabIdRef);
     const api = chromeApi();
     const url = api?.runtime?.getURL?.('mic-permission.html');
-    if (!api || !url) {
+    if (!api || !url || !api.tabs?.create) {
       return false;
     }
 
     try {
-      const created = await api.windows.create({
-        url,
-        type: 'popup',
-        width: 460,
-        height: 640,
-      });
+      const created = await api.tabs.create({ url, active: true });
       if (typeof created?.id === 'number') {
-        micWindowIdRef.current = created.id;
+        micTabIdRef.current = created.id;
         return true;
       }
     } catch {
-      // A popup window can be blocked; fall back to a tab.
+      // A restricted profile/window can refuse the tab.
     }
-
-    try {
-      await api.tabs.create({ url });
-      return true;
-    } catch {
-      return false;
-    }
+    return false;
   }, []);
 
   const waitForGrant = useCallback(async (): Promise<boolean> => {
@@ -274,12 +265,12 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       let poll = 0;
       let timeout = 0;
 
-      const onWindowRemoved = (removedId: number) => {
-        if (removedId !== micWindowIdRef.current) {
+      const onTabRemoved = (removedId: number) => {
+        if (removedId !== micTabIdRef.current) {
           return;
         }
-        micWindowIdRef.current = null;
-        // The learner may close the popup after granting; re-query once.
+        micTabIdRef.current = null;
+        // The learner may close the tab after granting; re-query once.
         window.setTimeout(() => {
           void queryMicPermission().then((permission) => {
             finish(permission === 'granted');
@@ -291,9 +282,9 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         window.clearInterval(poll);
         window.clearTimeout(timeout);
         try {
-          chromeApi()?.windows?.onRemoved.removeListener(onWindowRemoved);
+          chromeApi()?.tabs?.onRemoved.removeListener(onTabRemoved);
         } catch {
-          // No windows API in this context.
+          // No tabs API in this context.
         }
         if (grantWaiterRef.current === finish) {
           grantWaiterRef.current = null;
@@ -311,7 +302,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
 
       grantWaiterRef.current = finish;
       try {
-        chromeApi()?.windows?.onRemoved.addListener(onWindowRemoved);
+        chromeApi()?.tabs?.onRemoved.addListener(onTabRemoved);
       } catch {
         // Fall back to the permission poll.
       }
@@ -353,7 +344,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       discardRun();
       dispatch({ type: 'CANCEL' });
       clearTimers();
-      closeMicWindow(micWindowIdRef);
+      closeMicPage(micTabIdRef);
       return;
     }
 
@@ -396,7 +387,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     clearTimers();
     grantWaiterRef.current?.(false);
     grantWaiterRef.current = null;
-    closeMicWindow(micWindowIdRef);
+    closeMicPage(micTabIdRef);
 
     const recorder = recorderRef.current;
     recorderRef.current = null;
@@ -487,7 +478,8 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
             // it; leave the page open for its settings deep link.
             return;
           }
-          closeMicWindow(micWindowIdRef);
+          // A timeout is not a denial: keep the tab open so the learner can
+          // still press Allow after reading, then retry from the panel.
           const finalPermission = await queryMicPermission();
           if (runId !== runIdRef.current) {
             return;
@@ -504,7 +496,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         }
         permission = 'granted';
         setMicPermission('granted');
-        closeMicWindow(micWindowIdRef);
+        closeMicPage(micTabIdRef);
         optionsRef.current.onDrillEvent({ type: 'MIC_GRANTED' });
       }
 
@@ -740,8 +732,8 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     grantWaiterRef.current?.(true);
     // Give the permission page time to show its success state; it normally
     // closes itself after ~900ms.
-    if (micWindowIdRef.current !== null) {
-      window.setTimeout(() => closeMicWindow(micWindowIdRef), 1200);
+    if (micTabIdRef.current !== null) {
+      window.setTimeout(() => closeMicPage(micTabIdRef), 1200);
     }
   }, []);
 
