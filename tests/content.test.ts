@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createTranscriptResult } from '../entrypoints/content/transcript';
+import {
+  createTranscriptResult,
+  fetchTranscript,
+  type TranscriptDeps,
+} from '../entrypoints/content/transcript';
 import { PARSER_VERSION } from '../lib/youtube';
 import {
   PLAYER_RELAY_REQUEST_SOURCE,
@@ -272,6 +276,84 @@ describe('transcript result contract', () => {
   });
 });
 
+
+describe('fetchTranscript translated captions', () => {
+  const VIDEO_ID = 'dQw4w9WgXcQ';
+  const TRANSLATED_SRV3 = [
+    '<?xml version="1.0" encoding="utf-8" ?>',
+    '<timedtext format="3">',
+    '<body>',
+    '<p t="0" d="2000">Xin chào.</p>',
+    '<p t="2000" d="2000">Rất vui gặp bạn.</p>',
+    '</body>',
+    '</timedtext>',
+  ].join('');
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function deps(player: PlayerData): TranscriptDeps {
+    return {
+      findVideo: () => ({ duration: 598 } as HTMLVideoElement),
+      requestPlayerData: async () => player,
+      readCurrentVideoId: () => VIDEO_ID,
+      getDocumentTitle: () => 'A talk - YouTube',
+    };
+  }
+
+  function playerWith(translatable: boolean): PlayerData {
+    return {
+      ...PLAYER_DATA,
+      tracks: [
+        {
+          baseUrl: `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=en&pot=abc`,
+          languageCode: 'en',
+          vssId: '.en',
+          isTranslatable: translatable,
+        },
+      ],
+    };
+  }
+
+  it('fetches with tlang=vi and labels the result vi', async () => {
+    vi.stubGlobal('window', { setTimeout, clearTimeout });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      new Response(TRANSLATED_SRV3, {
+        status: 200,
+        headers: { 'content-type': 'text/xml' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await fetchTranscript(VIDEO_ID, deps(playerWith(true)), 'vi');
+
+    expect(result).toMatchObject({
+      ok: true,
+      lang: 'vi',
+      track: 'manual',
+    });
+    if (!result.ok) {
+      throw new Error(`expected translated result, got ${result.reason}`);
+    }
+    expect(result.segments[0]?.text).toContain('Xin chào');
+
+    const [url] = fetchMock.mock.calls[0]!;
+    const captionUrl = new URL(String(url));
+    expect(captionUrl.searchParams.get('lang')).toBe('en');
+    expect(captionUrl.searchParams.getAll('tlang')).toEqual(['vi']);
+  });
+
+  it('returns not-translatable before fetching captions', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      fetchTranscript(VIDEO_ID, deps(playerWith(false)), 'vi'),
+    ).resolves.toEqual({ ok: false, reason: 'not-translatable' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
 
 describe('player live cache', () => {
   const cache = (isLive: boolean, checkedAt: number) => ({

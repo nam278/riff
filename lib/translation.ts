@@ -15,6 +15,19 @@ export const TRANSLATION_TARGET_LANG = 'vi';
 
 export type TranslationSource = 'auto' | 'on-device' | 'youtube';
 export const DEFAULT_TRANSLATION_SOURCE: TranslationSource = 'auto';
+export const YOUTUBE_TRANSLATION_LANG = 'vi' as const;
+
+/** Session cache key for YouTube translated captions (video + target lang). */
+export function youtubeTranslationCacheKey(videoId: string): string {
+  return `${videoId}:${YOUTUBE_TRANSLATION_LANG}`;
+}
+
+/** Empty/failed caption responses are worth one automatic retry. */
+export function shouldRetryYouTubeTranslation(
+  reason: TranscriptFailureReason,
+): boolean {
+  return reason === 'empty-track' || reason === 'fetch-failed';
+}
 
 export type ResolvedTranslationSource = 'on-device' | 'youtube';
 
@@ -137,26 +150,23 @@ export function translationStatusCopy(
   switch (status) {
     case 'ready':
       return {
-        label:
-          activeSource === 'youtube'
-            ? 'YouTube'
-            : activeSource === 'on-device'
-              ? 'On-device'
-              : 'Sẵn sàng',
+        label: activeSource
+          ? translationSourceLabel(activeSource)
+          : 'Sẵn sàng',
         hint: null,
         action: null,
       };
     case 'checking':
       if (activeSource === 'youtube') {
         return {
-          label: 'YouTube',
+          label: translationSourceLabel('youtube'),
           hint: 'Đang lấy bản dịch từ YouTube…',
           action: null,
         };
       }
       if (activeSource === 'on-device') {
         return {
-          label: 'On-device',
+          label: translationSourceLabel('on-device'),
           hint: 'Đang dịch trên máy…',
           action: null,
         };
@@ -176,7 +186,8 @@ export function translationStatusCopy(
       return {
         label: 'Chưa khớp',
         hint: youtubeTranslationHint('missing'),
-        action: 'retry',
+        // The transcript is cached; rerunning the same range cannot help.
+        action: null,
       };
     case 'error':
       if (activeSource === 'youtube') {

@@ -4,13 +4,16 @@ import {
   DEFAULT_TRANSLATION_SOURCE,
   TRANSLATION_SOURCE_LANG,
   TRANSLATION_TARGET_LANG,
+  YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
   onDeviceStatusCopy,
   readTranslatorPort,
   resolveTranslationSource,
+  shouldRetryYouTubeTranslation,
   translationForRange,
   translationSourceLabel,
   translationStatusCopy,
+  youtubeTranslationCacheKey,
   youtubeTranslationHint,
   type TranslatorCreateOptions,
   type TranslatorPort,
@@ -119,6 +122,20 @@ describe('translation source rules', () => {
   });
 });
 
+describe('YouTube translation helpers', () => {
+  it('keys the session cache by video and target language', () => {
+    expect(YOUTUBE_TRANSLATION_LANG).toBe('vi');
+    expect(youtubeTranslationCacheKey('abc')).toBe('abc:vi');
+  });
+
+  it('retries only transient caption failures', () => {
+    expect(shouldRetryYouTubeTranslation('empty-track')).toBe(true);
+    expect(shouldRetryYouTubeTranslation('fetch-failed')).toBe(true);
+    expect(shouldRetryYouTubeTranslation('not-translatable')).toBe(false);
+    expect(shouldRetryYouTubeTranslation('parse-failed')).toBe(false);
+  });
+});
+
 describe('translationForRange', () => {
   const cues = [
     { startMs: 0, endMs: 2000, text: 'Xin chào' },
@@ -174,6 +191,7 @@ describe('translationStatusCopy', () => {
     expect(
       translationStatusCopy('error', 'youtube', null, 'fetch-failed').hint,
     ).toContain('Không tải được');
+    expect(translationStatusCopy('missing', 'youtube').action).toBeNull();
   });
 
   it('keeps on-device download copy', () => {

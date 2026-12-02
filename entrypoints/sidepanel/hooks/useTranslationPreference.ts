@@ -22,7 +22,8 @@ export function useTranslationPreference(): {
     DEFAULT_SETTINGS.translationSource,
   );
   /** A user click wins over the slower mount-time index read. */
-  const userPickedRef = useRef(false);
+  const enabledPickedRef = useRef(false);
+  const sourcePickedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -30,11 +31,15 @@ export function useTranslationPreference(): {
     void (async () => {
       try {
         const index = await getRiffStorage().getIndex();
-        if (cancelled || userPickedRef.current) {
+        if (cancelled) {
           return;
         }
-        setEnabledState(index.settings.translationEnabled);
-        setSourceState(index.settings.translationSource);
+        if (!enabledPickedRef.current) {
+          setEnabledState(index.settings.translationEnabled);
+        }
+        if (!sourcePickedRef.current) {
+          setSourceState(index.settings.translationSource);
+        }
       } catch {
         // Storage unavailable: keep the defaults (off, auto).
       }
@@ -46,7 +51,7 @@ export function useTranslationPreference(): {
   }, []);
 
   const setEnabled = useCallback((next: boolean) => {
-    userPickedRef.current = true;
+    enabledPickedRef.current = true;
     setEnabledState(next);
 
     void (async () => {
@@ -59,7 +64,7 @@ export function useTranslationPreference(): {
   }, []);
 
   const setSource = useCallback((next: TranslationSource) => {
-    userPickedRef.current = true;
+    sourcePickedRef.current = true;
     setSourceState(next);
 
     void (async () => {

@@ -10,16 +10,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type {
-  TranscriptFailureReason,
-  TranscriptResult,
-} from '@/lib/messages';
+import type { TranscriptResult } from '@/lib/messages';
 import {
+  YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
   readTranslatorPort,
   resolveTranslationSource,
+  shouldRetryYouTubeTranslation,
   translationForRange,
   translationStatusCopy,
+  youtubeTranslationCacheKey,
   type ResolvedTranslationSource,
   type RiffTranslationStatus,
   type TranslationSource,
@@ -67,12 +67,6 @@ const OFF: TranslationView = {
   progress: null,
   failureReason: null,
 };
-
-/** One automatic retry for transient YouTube failures. */
-const AUTO_RETRY_REASONS = new Set<TranscriptFailureReason>([
-  'empty-track',
-  'fetch-failed',
-]);
 
 function normalizeText(text: string | null): string | null {
   const trimmed = text?.trim() ?? '';
@@ -165,8 +159,7 @@ export function useRiffTranslation(
       failureReason: null,
     });
 
-    // Session cache key: video + target language (v1.2 only asks for vi).
-    const youtubeCacheKey = `${videoId}:vi`;
+    const youtubeCacheKey = youtubeTranslationCacheKey(videoId);
     const loadYouTube = async (): Promise<YouTubeLoad | null> => {
       const cached = youtubeCacheRef.current.get(youtubeCacheKey);
       if (cached) {
@@ -178,7 +171,7 @@ export function useRiffTranslation(
           type: 'FETCH_TRANSCRIPT',
           tabId: tabId ?? undefined,
           videoId,
-          translateTo: 'vi',
+          translateTo: YOUTUBE_TRANSLATION_LANG,
         });
         if (!isCurrent()) {
           return null;
@@ -190,10 +183,15 @@ export function useRiffTranslation(
           return { kind: 'failure', reason: 'fetch-failed' };
         }
         if (response.ok) {
+          // A content script from an older extension build ignores translateTo
+          // and answers with English captions; never show those as Vietnamese.
+          if (response.lang !== 'vi') {
+            return { kind: 'failure', reason: 'fetch-failed' };
+          }
           youtubeCacheRef.current.set(youtubeCacheKey, response);
           return { kind: 'success', result: response };
         }
-        if (attempt === 0 && AUTO_RETRY_REASONS.has(response.reason)) {
+        if (attempt === 0 && shouldRetryYouTubeTranslation(response.reason)) {
           continue;
         }
         return { kind: 'failure', reason: response.reason };
