@@ -18,6 +18,9 @@ export const OPENCODE_GO_PROVIDER: AiProvider = {
   chatBaseUrl: 'https://opencode.ai/inference/go/openai/v1',
   usageUrl: 'https://opencode.ai/inference/go/v1/usage',
   sessionHeader: 'x-opencode-session',
+  // DeepSeek's native API accepts `none` to disable thinking, but the catalog
+  // only advertises low/high/max. Keep the fast off level available in Riff.
+  reasoningOffModels: ['deepseek-v4.1-flash', 'deepseek-v4-pro'],
   note: 'Dịch vụ này dành cho traffic coding-agent; dịch nhiều có thể chạm giới hạn.',
   requiresKey: true,
 };

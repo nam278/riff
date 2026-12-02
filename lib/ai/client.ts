@@ -198,7 +198,7 @@ export function parseAiModels(
       capabilities !== null && isRecord(capabilities.reasoning)
         ? capabilities.reasoning
         : null;
-    const efforts =
+    const catalogEfforts =
       reasoning !== null && Array.isArray(reasoning.effort)
         ? [
             ...new Set(
@@ -209,6 +209,12 @@ export function parseAiModels(
             ),
           ]
         : [];
+    const efforts =
+      catalogEfforts.length > 0 &&
+      provider.reasoningOffModels?.includes(id) === true &&
+      !catalogEfforts.includes('none')
+        ? ['none', ...catalogEfforts]
+        : catalogEfforts;
 
     const api = isRecord(raw.api) ? raw.api : null;
     const chat =

@@ -111,7 +111,7 @@ describe('parseAiModels', () => {
       id: 'deepseek-v4.1-flash',
       name: 'DeepSeek V4.1 Flash',
       providerId: 'opencode-go',
-      efforts: ['low', 'high', 'max'],
+      efforts: ['none', 'low', 'high', 'max'],
       baseUrl: 'https://opencode.ai/inference/go/openai/v1',
       inputPrice: 0.15,
       outputPrice: 0.6,
@@ -145,6 +145,26 @@ describe('parseAiModels', () => {
     expect(models[0]?.efforts).toEqual(['low', 'max']);
     expect(models[0]?.inputPrice).toBe(0.2);
     expect(models[0]?.outputPrice).toBe(0.7);
+  });
+
+  it('adds the off effort only to models known to accept it', () => {
+    const models = parseAiModels(OPENCODE_GO_PROVIDER, {
+      data: [
+        {
+          id: 'deepseek-v4-pro',
+          type: 'chat',
+          capabilities: { reasoning: { effort: ['high', 'max'] } },
+        },
+        {
+          id: 'other-model',
+          type: 'chat',
+          capabilities: { reasoning: { effort: ['low', 'high'] } },
+        },
+      ],
+    });
+
+    expect(models[0]?.efforts).toEqual(['none', 'high', 'max']);
+    expect(models[1]?.efforts).toEqual(['low', 'high']);
   });
 });
 
@@ -201,6 +221,13 @@ describe('buildAiChatRequest', () => {
       messages: [{ role: 'user', content: 'hello' }],
     });
     expect(unsupported.body).not.toHaveProperty('reasoning_effort');
+
+    const off = buildAiChatRequest({
+      model: model({ efforts: ['none', 'low'] }),
+      effort: 'none',
+      messages: [{ role: 'user', content: 'hello' }],
+    });
+    expect(off.body.reasoning_effort).toBe('none');
   });
 });
 
