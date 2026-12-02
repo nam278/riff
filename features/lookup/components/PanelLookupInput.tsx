@@ -48,7 +48,7 @@ export function PanelLookupInput({
     if (!btwEnabled) {
       return;
     }
-    const pasted = event.clipboardData.getData('text');
+    const pasted = event.clipboardData.getData('text').trimStart();
     if (!/^\/btw(\s|$)/i.test(pasted)) {
       return;
     }
