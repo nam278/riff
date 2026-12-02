@@ -120,8 +120,10 @@ export type Settings = {
   aiModel: string;
   /** Selected reasoning effort; empty when the model has none. */
   aiEffort: string;
-  /** v1.8 one-shot `/btw` questions from the lookup input; off by default. */
+  /** v1.8 `/btw` chat from the lookup input; off by default. */
   aiBtwEnabled: boolean;
+  /** v1.9 custom `/btw` system prompt; empty uses the built-in default. */
+  aiBtwSystemPrompt: string;
   /** v1.3 usage mode; `practice` keeps the repeat-after drill. */
   practiceMode: PracticeMode;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
@@ -159,6 +161,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiModel: DEFAULT_AI_MODEL_ID,
   aiEffort: DEFAULT_AI_EFFORT,
   aiBtwEnabled: false,
+  aiBtwSystemPrompt: '',
   practiceMode: 'watch',
   autoScroll: true,
   lookupEnabled: true,
@@ -368,6 +371,8 @@ const settingsSchema = z
     aiEffort: z.string().default(DEFAULT_AI_EFFORT),
     // Optional so indexes written before v1.8 default `/btw` off.
     aiBtwEnabled: z.boolean().default(false),
+    // Optional so indexes written before v1.9 use the built-in prompt.
+    aiBtwSystemPrompt: z.string().default(''),
     // Optional so indexes written before v1.3 default to watch mode.
     practiceMode: z.enum(['practice', 'watch']).default('watch'),
     // Optional so indexes written before watch auto-scroll existed keep it on.

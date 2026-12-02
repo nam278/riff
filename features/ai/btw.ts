@@ -13,6 +13,7 @@ import type { AiFailureKind, AiMessage } from '@/lib/ai';
 import { aiFailureCopy } from './copy';
 
 export const BTW_QUESTION_MAX_LENGTH = 2_000;
+export const BTW_SYSTEM_PROMPT_MAX_LENGTH = 4_000;
 export const BTW_TRANSCRIPT_MAX_CHARS = 12_000;
 /** Longest conversation window kept for the next request (12 turns). */
 export const BTW_HISTORY_MAX_MESSAGES = 24;
@@ -32,6 +33,12 @@ export const BTW_SYSTEM_PROMPT = [
   'Trình bày bằng văn bản thuần: xuống dòng và gạch đầu dòng đơn giản, không dùng markdown.',
 ].join(' ');
 
+/** A blank custom prompt keeps the built-in guardrails. */
+export function resolveBtwSystemPrompt(custom: string): string {
+  const trimmed = custom.trim().slice(0, BTW_SYSTEM_PROMPT_MAX_LENGTH);
+  return trimmed.length > 0 ? trimmed : BTW_SYSTEM_PROMPT;
+}
+
 export type BtwContextInput = {
   context: BtwContext;
   title: string | null;
@@ -45,6 +52,8 @@ export type BtwMessageInput = {
   history?: readonly BtwHistoryMessage[];
   /** Built once when the conversation starts; reused for every turn. */
   contextBlock?: string | null;
+  /** Custom prompt; empty/blank uses `BTW_SYSTEM_PROMPT`. */
+  systemPrompt?: string;
 };
 
 /** `/btw` and `/btw <question>`; `/btwfoo` is a normal lookup query. */
@@ -159,7 +168,10 @@ export function buildBtwContextBlock(
 /** Build one request: system prompt + optional fixed context + chat history. */
 export function buildBtwMessages(input: BtwMessageInput): AiMessage[] {
   const messages: AiMessage[] = [
-    { role: 'system', content: BTW_SYSTEM_PROMPT },
+    {
+      role: 'system',
+      content: resolveBtwSystemPrompt(input.systemPrompt ?? ''),
+    },
   ];
 
   const contextBlock = input.contextBlock?.trim() ?? '';

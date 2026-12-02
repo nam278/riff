@@ -1,5 +1,5 @@
 ---
-title: Riff Design Spec v1.8
+title: Riff Design Spec v1.9
 status: current
 last_updated: 2026-12-02
 document_type: reference
@@ -8,8 +8,8 @@ document_type: reference
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Phiên bản:** 1.8 — `/btw` chat nối tiếp theo video (spec chi tiết: issues #41, #42)
-**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau; v1.8 theo issues #41–#42 (2026-12-02) thêm `/btw`: chat AI nối tiếp theo từng video, chỉ trong phiên panel
+**Phiên bản:** 1.9 — system prompt tuỳ chỉnh cho `/btw` (issue #44)
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau; v1.8 theo issues #41–#42 (2026-12-02) thêm `/btw`: chat AI nối tiếp theo từng video, chỉ trong phiên panel; v1.9 theo issue #44 (2026-12-02) thêm system prompt tuỳ chỉnh cho `/btw`, mặc định + khôi phục mặc định, đóng băng theo cuộc chat
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
 > Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. **Luyện** dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc; riff phát **một lượt**, người học tự bấm Phát lại. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bôi đen từ/cụm trong transcript để tra nghĩa (API ngoài, tuỳ chọn). Nói đuổi (shadow đồng thời) để sau.
@@ -286,6 +286,8 @@ Khi bật, **danh sách riff** hiện VI ngay dưới EN (màu muted, nhỏ hơn
 **Không làm ở v1.6:** streaming token, dịch cả transcript, provider khác trong UI, sync key/cache, local OpenCode server, retry tự động không báo.
 
 **v1.8 — `/btw`:** dùng lại adapter/provider/key/model/effort này cho chat hỏi đáp nối tiếp theo video từ ô tra từ (spec [#41](https://github.com/nam278/riff/issues/41), [#42](https://github.com/nam278/riff/issues/42)); không đổi shape adapter hay đường dịch. Toggle riêng, mặc định tắt; câu hỏi + ngữ cảnh người học chọn, lịch sử tối đa 12 lượt chỉ trong phiên panel, không lưu.
+
+**v1.9 — prompt `/btw`:** system prompt tuỳ chỉnh cho `/btw` (issue [#44](https://github.com/nam278/riff/issues/44)), mặc định là prompt hiện tại, có **Khôi phục mặc định**; lưu `Settings.aiBtwSystemPrompt` local, gửi làm system message đầu mỗi request và đóng băng theo cuộc chat. Không đổi prompt dịch, cache bản dịch hay shape adapter.
 
 ## 7. Loop engine
 
@@ -616,6 +618,7 @@ riff/
 25. Panel: ô nhập tay tra ngay không cần selection; sửa query trong card giữ card cha và đóng card con; bôi đen/click đúp trong card mở card con đè lên, card cha vẫn thấy và X đóng đúng nhánh; tắt lookup thì ô nhập biến mất.
 26. Page: card con lệch 12px/lớp, tối đa 3 card, không tràn viewport; quá 3 thì thay card trên cùng; click/selection trong card không đóng; ngoài/scroll/Escape/navigation đóng đúng luật.
 27. `/btw`: panel hẹp mở bottom drawer, panel rộng mở dialog; chat theo video còn khi đóng/mở chat hoặc đổi video; ngữ cảnh khoá sau câu trả lời đầu, New chat reset; đóng chat không huỷ request, Stop/New chat/đổi video huỷ; lỗi có Thử lại; không lưu storage.
+28. `/btw` system prompt: sửa + Lưu → chat mới dùng prompt mới; Khôi phục mặc định → dùng lại prompt gốc; chat đang có câu trả lời không đổi; prompt trống = mặc định; prompt lưu local, không ảnh hưởng bản dịch.
 
 ## 13. Rủi ro và cách cô lập
 
@@ -719,13 +722,14 @@ Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô n
 - **Không đổi:** API, cache session, privacy, quyền, storage, translation/drill; không thêm AI lookup, vocab hay history.
 - **Không làm trong v1.7:** lưu lịch sử tra, ghim card, kéo thả card, tra nhiều nhánh song song.
 
-## 18. `/btw` chat nối tiếp theo video (v1.8, issues #41 + #42)
+## 18. `/btw` chat nối tiếp theo video (v1.8–v1.9, issues #41 + #42 + #44)
 
 - **Toggle:** `aiBtwEnabled` trong **Cài đặt → AI**, mặc định tắt; dùng chung provider/key/model/effort với bản dịch AI. Bật mới nhận lệnh `/btw`; tắt thì text đi đường tra từ bình thường. Tắt toggle khi chat đang mở thì đóng chat.
+- **System prompt:** ô trong **Cài đặt → AI**, mặc định `BTW_SYSTEM_PROMPT`, tối đa 4.000 ký tự, có **Lưu** + **Khôi phục mặc định**; để trống = mặc định. Giá trị lưu ở `Settings.aiBtwSystemPrompt` (local, không sync) và được gửi làm system message đầu mỗi request. Prompt đóng băng ở lượt gửi đầu của mỗi cuộc chat; sửa setting không đổi chat đã có câu trả lời, **Cuộc trò chuyện mới** mới nhận prompt mới. Không áp dụng cho bản dịch.
 - **Entry point:** ô nhập panel hiện khi `lookupEnabled || aiBtwEnabled`. `/btw` hoặc `/btw <câu hỏi>` (không phân biệt hoa thường) mở chat — bottom drawer ở panel hẹp (dưới 768px), dialog ở panel rộng; câu hỏi điền sẵn vào ô nhập, `/btw` một mình giữ câu đang gõ nếu có; `/btwfoo` không phải lệnh. Tắt tra từ nhưng bật `/btw` thì submit thường bị bỏ.
 - **Phạm vi:** chat gắn với `videoId`, sống trong bộ nhớ panel (Map LRU tối đa 10 video gần nhất). Đóng chat hoặc chuyển video rồi quay lại vẫn còn tin nhắn và câu đang gõ; đóng panel/reload mất. Không ghi storage, không thành lịch sử vĩnh viễn; mỗi video một cuộc chat, không chạy song song nhiều chat.
 - **Ngữ cảnh:** **Không** (mặc định, chỉ câu hỏi), **Câu này** (title/channel + câu đang học, đóng băng lúc mở chat, kèm mốc thời gian), **Cả video** (title/channel + transcript join, cắt còn 12.000 ký tự kèm ghi chú). Chọn một lần cho cả cuộc chat; khoá sau câu trả lời đầu tiên và hiện badge; **Cuộc trò chuyện mới** mở lại chip và chụp câu hiện tại. Chip disable khi thiếu câu/transcript. Context block dựng một lần ở lượt gửi đầu và gửi kèm mọi request; các lượt sau chỉ gửi lịch sử + câu mới.
 - **Lịch sử:** tối đa 12 lượt (24 message) gần nhất mỗi chat; cắt cặp cũ nhất khi vượt. Context block không bị cắt nên model vẫn giữ ngữ cảnh video.
-- **Request:** `complete` của adapter với system prompt tiếng Việt + text thuần; câu hỏi tối đa 2.000 ký tự. Chưa có key → `not-configured`, không gọi mạng. Request bị abort khi **Dừng**, **Cuộc trò chuyện mới**, đổi video hoặc unmount; đóng chat **không** abort — câu trả lời vẫn vào chat của video đó. Đổi video khi đang chờ: abort, đóng chat, chat cũ giữ câu hỏi trong ô nhập; response cũ bị bỏ.
+- **Request:** `complete` của adapter với system prompt mặc định hoặc tuỳ chỉnh + text thuần; câu hỏi tối đa 2.000 ký tự. Chưa có key → `not-configured`, không gọi mạng. Request bị abort khi **Dừng**, **Cuộc trò chuyện mới**, đổi video hoặc unmount; đóng chat **không** abort — câu trả lời vẫn vào chat của video đó. Đổi video khi đang chờ: abort, đóng chat, chat cũ giữ câu hỏi trong ô nhập; response cũ bị bỏ.
 - **Trả lời:** bong bóng **Bạn** phải / **AI** trái, vùng chat cuộn được và tự xuống cuối; Enter gửi, Shift+Enter xuống dòng, tôn trọng IME tiếng Việt; đang chờ có “Đang trả lời…” + **Dừng**. Lỗi trả câu hỏi về ô nhập + **Thử lại**, không thêm lượt lỗi vào lịch sử; lỗi map qua `aiFailureCopy` (riêng `not-configured` nhắc Cài đặt → AI).
 - **Không lưu:** không ghi câu hỏi/trả lời vào storage, không cache, không markdown/streaming, không đụng lookup stack/cache bản dịch/drill.

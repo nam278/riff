@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BTW_HISTORY_MAX_MESSAGES,
   BTW_QUESTION_MAX_LENGTH,
+  BTW_SYSTEM_PROMPT,
+  BTW_SYSTEM_PROMPT_MAX_LENGTH,
   BTW_TRANSCRIPT_MAX_CHARS,
   buildBtwContextBlock,
   buildBtwMessages,
@@ -10,6 +12,7 @@ import {
   normalizeBtwAnswer,
   normalizeBtwQuestion,
   parseBtwCommand,
+  resolveBtwSystemPrompt,
   trimBtwHistory,
 } from '@/features/ai/btw';
 import type { Segment } from '@/lib/messages';
@@ -147,6 +150,23 @@ describe('/btw context block', () => {
   });
 });
 
+describe('/btw system prompt', () => {
+  it('uses the built-in prompt for an empty or blank custom value', () => {
+    expect(resolveBtwSystemPrompt('')).toBe(BTW_SYSTEM_PROMPT);
+    expect(resolveBtwSystemPrompt('   \n  ')).toBe(BTW_SYSTEM_PROMPT);
+    expect(BTW_SYSTEM_PROMPT).toContain('tiếng Việt');
+  });
+
+  it('trims and caps a custom prompt', () => {
+    expect(resolveBtwSystemPrompt('  Chỉ trả lời bằng tiếng Anh.  ')).toBe(
+      'Chỉ trả lời bằng tiếng Anh.',
+    );
+    expect(
+      resolveBtwSystemPrompt('a'.repeat(BTW_SYSTEM_PROMPT_MAX_LENGTH + 10)),
+    ).toHaveLength(BTW_SYSTEM_PROMPT_MAX_LENGTH);
+  });
+});
+
 describe('/btw messages', () => {
   it('sends only the system prompt and question without a context block', () => {
     const messages = buildBtwMessages({
@@ -155,12 +175,36 @@ describe('/btw messages', () => {
     });
 
     expect(messages).toHaveLength(2);
-    expect(messages[0]?.role).toBe('system');
-    expect(messages[0]?.content).toContain('tiếng Việt');
+    expect(messages[0]).toEqual({
+      role: 'system',
+      content: BTW_SYSTEM_PROMPT,
+    });
     expect(messages[1]).toEqual({
       role: 'user',
       content: 'Giải thích "take"',
     });
+  });
+
+  it('replaces the first system message with a custom prompt', () => {
+    const messages = buildBtwMessages({
+      question: 'Explain this sentence.',
+      systemPrompt: '  Answer in English only.  ',
+    });
+
+    expect(messages[0]).toEqual({
+      role: 'system',
+      content: 'Answer in English only.',
+    });
+    expect(messages[1]?.content).toBe('Explain this sentence.');
+  });
+
+  it('falls back to the built-in prompt when the custom value is blank', () => {
+    const messages = buildBtwMessages({
+      question: 'Giải thích',
+      systemPrompt: '   ',
+    });
+
+    expect(messages[0]?.content).toBe(BTW_SYSTEM_PROMPT);
   });
 
   it('reuses one context block and appends the history before the new question', () => {

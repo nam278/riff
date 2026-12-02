@@ -36,6 +36,8 @@ export type BtwConversation = {
   context: BtwContext;
   /** Built once on the first successful answer; null for `none`. */
   contextBlock: string | null;
+  /** Custom system prompt frozen at the first send; null before that. */
+  systemPrompt: string | null;
   /** Sentence frozen when the dialog opened, so playback cannot swap it. */
   pinnedSegment: Segment | null;
   locked: boolean;
@@ -73,6 +75,8 @@ export type BtwChatInput = {
   channel: string | null;
   activeSegment: Segment | null;
   segments: Segment[] | null;
+  /** Custom prompt from Settings; empty uses the built-in default. */
+  systemPrompt: string;
 };
 
 const NO_VIDEO_KEY = 'no-video';
@@ -83,6 +87,7 @@ const EMPTY_CONVERSATION: BtwConversation = {
   messages: [],
   context: 'none',
   contextBlock: null,
+  systemPrompt: null,
   pinnedSegment: null,
   locked: false,
   draft: '',
@@ -90,8 +95,15 @@ const EMPTY_CONVERSATION: BtwConversation = {
   failure: null,
 };
 
-function createConversation(activeSegment: Segment | null): BtwConversation {
-  return { ...EMPTY_CONVERSATION, pinnedSegment: activeSegment };
+function createConversation(
+  activeSegment: Segment | null,
+  systemPrompt: string,
+): BtwConversation {
+  return {
+    ...EMPTY_CONVERSATION,
+    pinnedSegment: activeSegment,
+    systemPrompt,
+  };
 }
 
 /** Never send a context the current video cannot supply. */
@@ -250,9 +262,17 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
 
   const newChat = useCallback(() => {
     abortPending(videoKey, false);
-    updateConversation(videoKey, () => createConversation(input.activeSegment));
+    updateConversation(videoKey, () =>
+      createConversation(input.activeSegment, input.systemPrompt),
+    );
     setOpen(true);
-  }, [abortPending, input.activeSegment, updateConversation, videoKey]);
+  }, [
+    abortPending,
+    input.activeSegment,
+    input.systemPrompt,
+    updateConversation,
+    videoKey,
+  ]);
 
   const send = useCallback(() => {
     const snapshot = conversations.get(videoKey) ?? EMPTY_CONVERSATION;
@@ -266,6 +286,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     }
 
     const pinnedSegment = snapshot.pinnedSegment;
+    const systemPrompt = snapshot.systemPrompt ?? input.systemPrompt;
     const activeContext = snapshot.locked
       ? snapshot.context
       : effectiveContext(snapshot.context, pinnedSegment, input.segments);
@@ -298,6 +319,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
 
     updateConversation(videoKey, (latest) => ({
       ...latest,
+      systemPrompt,
       messages: [...latest.messages, userMessage],
       draft: '',
       status: 'loading',
@@ -342,6 +364,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
             question,
             history,
             contextBlock,
+            systemPrompt,
           }),
           sessionId: input.ai.sessionId,
           signal: pending.controller.signal,
@@ -368,6 +391,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
           messages: trimBtwHistory([...latest.messages, assistantMessage]),
           context: activeContext,
           contextBlock,
+          systemPrompt,
           locked: true,
           draft: '',
           status: 'idle',
@@ -385,6 +409,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     input.ai,
     input.channel,
     input.segments,
+    input.systemPrompt,
     input.title,
     updateConversation,
     videoKey,

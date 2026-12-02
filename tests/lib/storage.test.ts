@@ -803,6 +803,33 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.aiBtwEnabled).toBe(true);
   });
 
+  it('defaults the /btw system prompt for older indexes and round-trips it', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.aiBtwSystemPrompt;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    expect((await storage.getIndex()).settings.aiBtwSystemPrompt).toBe('');
+
+    await storage.updateSettings({
+      aiBtwSystemPrompt: 'Chỉ trả lời bằng tiếng Anh.',
+    });
+    expect((await storage.getIndex()).settings.aiBtwSystemPrompt).toBe(
+      'Chỉ trả lời bằng tiếng Anh.',
+    );
+
+    await storage.updateSettings({ aiBtwSystemPrompt: '' });
+    expect((await storage.getIndex()).settings.aiBtwSystemPrompt).toBe('');
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');
