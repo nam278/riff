@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BTW_HISTORY_MAX_MESSAGES,
   BTW_QUESTION_MAX_LENGTH,
   BTW_TRANSCRIPT_MAX_CHARS,
+  buildBtwContextBlock,
   buildBtwMessages,
   btwFailureCopy,
   normalizeBtwAnswer,
   normalizeBtwQuestion,
   parseBtwCommand,
+  trimBtwHistory,
 } from '@/features/ai/btw';
 import type { Segment } from '@/lib/messages';
 
@@ -46,30 +49,21 @@ describe('/btw command', () => {
   });
 });
 
-describe('/btw messages', () => {
-  it('sends only the question when no context is selected', () => {
-    const messages = buildBtwMessages({
-      question: '  Giải thích "take"  ',
-      context: 'none',
-      title: 'A video',
-      channel: 'A channel',
-      activeSegment: segment(),
-      segments: [segment()],
-    });
-
-    expect(messages).toHaveLength(2);
-    expect(messages[0]?.role).toBe('system');
-    expect(messages[0]?.content).toContain('tiếng Việt');
-    expect(messages[1]).toEqual({
-      role: 'user',
-      content: 'Giải thích "take"',
-    });
-    expect(messages[1]?.content).not.toContain('Bối cảnh');
+describe('/btw context block', () => {
+  it('sends no context block when the learner chooses none', () => {
+    expect(
+      buildBtwContextBlock({
+        context: 'none',
+        title: 'A video',
+        channel: 'A channel',
+        activeSegment: segment(),
+        segments: [segment()],
+      }),
+    ).toBeNull();
   });
 
   it('adds the title, channel and current sentence for the riff context', () => {
-    const content = buildBtwMessages({
-      question: 'Giải thích câu này',
+    const content = buildBtwContextBlock({
       context: 'riff',
       title: 'Learning English',
       channel: 'Riff Channel',
@@ -79,19 +73,18 @@ describe('/btw messages', () => {
         text: 'I have been learning.',
       }),
       segments: [segment()],
-    })[1]?.content;
+    });
 
-    expect(content).toContain('Bối cảnh:');
+    expect(content).toContain('Bối cảnh video:');
     expect(content).toContain('Learning English');
     expect(content).toContain('Riff Channel');
     expect(content).toContain('0:12–0:18');
     expect(content).toContain('I have been learning.');
-    expect(content).toContain('Câu hỏi: Giải thích câu này');
+    expect(content).not.toContain('Toàn bộ transcript:');
   });
 
   it('adds the whole transcript for the video context', () => {
-    const content = buildBtwMessages({
-      question: 'Tóm tắt',
+    const content = buildBtwContextBlock({
       context: 'video',
       title: null,
       channel: null,
@@ -100,7 +93,7 @@ describe('/btw messages', () => {
         segment({ text: 'First sentence.' }),
         segment({ id: 'seg_4000', startMs: 4_000, text: 'Second sentence.' }),
       ],
-    })[1]?.content;
+    });
 
     expect(content).toContain('Toàn bộ transcript:');
     expect(content).toContain('First sentence. Second sentence.');
@@ -111,54 +104,105 @@ describe('/btw messages', () => {
     const long = Array.from({ length: 4_000 }, (_, index) => `word${index}`).join(
       ' ',
     );
-    const content = buildBtwMessages({
-      question: 'Tóm tắt',
+    const content = buildBtwContextBlock({
       context: 'video',
       title: null,
       channel: null,
       activeSegment: null,
       segments: [segment({ text: long })],
-    })[1]?.content;
+    });
 
     expect(content).toContain('Transcript đã được rút gọn');
-    const transcript = content?.slice(
-      content.indexOf('Toàn bộ transcript:') + 'Toàn bộ transcript:'.length,
-    );
-    const body = transcript?.split(
-      '\n[Transcript đã được rút gọn',
-    )[0] ?? '';
+    const marker = 'Toàn bộ transcript:';
+    const transcript =
+      content?.slice(content.indexOf(marker) + marker.length) ?? '';
+    const body = transcript.split('\n[Transcript đã được rút gọn')[0] ?? '';
     expect(body.length).toBeLessThanOrEqual(BTW_TRANSCRIPT_MAX_CHARS);
     expect(body.trimEnd()).not.toMatch(/\s$/);
   });
 
-  it('keeps a usable context when only some metadata exists', () => {
-    const content = buildBtwMessages({
-      question: 'Có gì trong video?',
+  it('keeps usable metadata when the chosen source has no transcript', () => {
+    const content = buildBtwContextBlock({
       context: 'video',
       title: 'Only title',
       channel: null,
       activeSegment: null,
       segments: [],
-    })[1]?.content;
+    });
 
     expect(content).toContain('Only title');
     expect(content).not.toContain('Toàn bộ transcript:');
   });
 
-  it('falls back to the question when the chosen context has no data', () => {
+  it('returns null when the chosen context has no data at all', () => {
+    expect(
+      buildBtwContextBlock({
+        context: 'riff',
+        title: null,
+        channel: null,
+        activeSegment: null,
+        segments: null,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('/btw messages', () => {
+  it('sends only the system prompt and question without a context block', () => {
     const messages = buildBtwMessages({
-      question: 'Giải thích câu này',
-      context: 'riff',
-      title: null,
-      channel: null,
-      activeSegment: null,
-      segments: null,
+      question: '  Giải thích "take"  ',
+      contextBlock: null,
     });
 
+    expect(messages).toHaveLength(2);
+    expect(messages[0]?.role).toBe('system');
+    expect(messages[0]?.content).toContain('tiếng Việt');
     expect(messages[1]).toEqual({
       role: 'user',
-      content: 'Giải thích câu này',
+      content: 'Giải thích "take"',
     });
+  });
+
+  it('reuses one context block and appends the history before the new question', () => {
+    const messages = buildBtwMessages({
+      question: 'Ý chính thứ hai là gì?',
+      contextBlock: 'Bối cảnh video:\nTiêu đề video: A video',
+      history: [
+        { role: 'user', content: 'Tóm tắt video này' },
+        { role: 'assistant', content: 'Video nói về việc học tiếng Anh.' },
+      ],
+    });
+
+    expect(messages).toHaveLength(5);
+    expect(messages[0]?.role).toBe('system');
+    expect(messages[1]).toEqual({
+      role: 'system',
+      content: 'Bối cảnh video:\nTiêu đề video: A video',
+    });
+    expect(messages[2]).toEqual({
+      role: 'user',
+      content: 'Tóm tắt video này',
+    });
+    expect(messages[3]?.role).toBe('assistant');
+    expect(messages[4]).toEqual({
+      role: 'user',
+      content: 'Ý chính thứ hai là gì?',
+    });
+  });
+
+  it('keeps only the recent turns in the request window', () => {
+    const history = Array.from({ length: BTW_HISTORY_MAX_MESSAGES + 6 }, (_, i) => ({
+      role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
+      content: `message ${i}`,
+    }));
+
+    const trimmed = trimBtwHistory(history);
+    expect(trimmed).toHaveLength(BTW_HISTORY_MAX_MESSAGES);
+    expect(trimmed[0]?.content).toBe('message 6');
+    expect(trimmed.at(-1)?.content).toBe(
+      `message ${BTW_HISTORY_MAX_MESSAGES + 5}`,
+    );
+    expect(trimBtwHistory(history.slice(0, 2))).toEqual(history.slice(0, 2));
   });
 });
 

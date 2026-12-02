@@ -1,0 +1,408 @@
+/**
+ * Per-video `/btw` conversations (v1.8, issue #42).
+ *
+ * Conversations live only in panel memory: closing the dialog keeps them,
+ * switching videos and coming back restores them, closing/reloading the panel
+ * drops them. Each conversation owns its own draft, context lock and history;
+ * the request lifecycle aborts on video change, Stop, New chat or unmount.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import {
+  aiFailureKind,
+  complete,
+  isAiAbortError,
+  type AiFailureKind,
+} from '@/lib/ai';
+import type { Segment } from '@/lib/messages';
+
+import {
+  buildBtwContextBlock,
+  buildBtwMessages,
+  normalizeBtwAnswer,
+  normalizeBtwQuestion,
+  trimBtwHistory,
+  type BtwContext,
+  type BtwHistoryMessage,
+} from '../btw';
+import type { AiConfig } from './useAiConfig';
+
+export type BtwChatMessage = BtwHistoryMessage & { id: number };
+
+export type BtwConversation = {
+  messages: BtwChatMessage[];
+  /** Selected context; locked to this value after the first answer. */
+  context: BtwContext;
+  /** Built once on the first successful answer; null for `none`. */
+  contextBlock: string | null;
+  locked: boolean;
+  /** Composer draft, kept per video. */
+  draft: string;
+  status: 'idle' | 'loading' | 'error';
+  failure: AiFailureKind | null;
+};
+
+type PendingTurn = {
+  key: string;
+  request: number;
+  controller: AbortController;
+  previous: BtwConversation;
+  question: string;
+};
+
+export type BtwChat = {
+  open: boolean;
+  conversation: BtwConversation;
+  canRiff: boolean;
+  canVideo: boolean;
+  openWith: (question: string) => void;
+  setOpen: (open: boolean) => void;
+  setDraft: (draft: string) => void;
+  setContext: (context: BtwContext) => void;
+  send: () => void;
+  stop: () => void;
+  newChat: () => void;
+};
+
+export type BtwChatInput = {
+  videoId: string | null;
+  ai: AiConfig;
+  title: string | null;
+  channel: string | null;
+  activeSegment: Segment | null;
+  segments: Segment[] | null;
+};
+
+const NO_VIDEO_KEY = 'no-video';
+/** Keep the most recent conversations only; this is session memory. */
+const MAX_CONVERSATIONS = 10;
+
+const EMPTY_CONVERSATION: BtwConversation = {
+  messages: [],
+  context: 'none',
+  contextBlock: null,
+  locked: false,
+  draft: '',
+  status: 'idle',
+  failure: null,
+};
+
+function createConversation(): BtwConversation {
+  return { ...EMPTY_CONVERSATION };
+}
+
+/** Never send a context the current video cannot supply. */
+function effectiveContext(
+  context: BtwContext,
+  activeSegment: Segment | null,
+  segments: Segment[] | null,
+): BtwContext {
+  if (
+    context === 'riff' &&
+    (activeSegment === null || activeSegment.text.trim().length === 0)
+  ) {
+    return 'none';
+  }
+  if (context === 'video' && (segments === null || segments.length === 0)) {
+    return 'none';
+  }
+  return context;
+}
+
+export function useBtwChat(input: BtwChatInput): BtwChat {
+  const videoKey = input.videoId ?? NO_VIDEO_KEY;
+  const [conversations, setConversations] = useState<
+    Map<string, BtwConversation>
+  >(() => new Map());
+  const [open, setOpen] = useState(false);
+  const requestRef = useRef(0);
+  const idRef = useRef(0);
+  const pendingRef = useRef<PendingTurn | null>(null);
+  const lastVideoKeyRef = useRef(videoKey);
+
+  const conversation = conversations.get(videoKey) ?? EMPTY_CONVERSATION;
+
+  const updateConversation = useCallback(
+    (key: string, update: (current: BtwConversation) => BtwConversation) => {
+      setConversations((previous) => {
+        const current = previous.get(key) ?? EMPTY_CONVERSATION;
+        const next = new Map(previous);
+        // Refresh insertion order so the Map behaves as an LRU.
+        next.delete(key);
+        next.set(key, update(current));
+        while (next.size > MAX_CONVERSATIONS) {
+          const oldest = next.keys().next().value;
+          if (oldest === undefined) {
+            break;
+          }
+          next.delete(oldest);
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  /** Invalidate an in-flight turn; optionally put the question back in the draft. */
+  const abortPending = useCallback(
+    (key: string, restore: boolean) => {
+      const pending = pendingRef.current;
+      if (pending === null || pending.key !== key) {
+        return;
+      }
+      pendingRef.current = null;
+      requestRef.current += 1;
+      pending.controller.abort();
+      if (!restore) {
+        return;
+      }
+      updateConversation(key, () => ({
+        ...pending.previous,
+        draft: pending.question,
+        status: 'idle',
+        failure: null,
+      }));
+    },
+    [updateConversation],
+  );
+
+  // A video switch is a hard boundary: abort the old turn, keep its chat,
+  // and close the dialog. The old draft is restored for when the learner
+  // comes back to that video.
+  useEffect(() => {
+    if (lastVideoKeyRef.current === videoKey) {
+      return;
+    }
+    const previousKey = lastVideoKeyRef.current;
+    lastVideoKeyRef.current = videoKey;
+    abortPending(previousKey, true);
+    setOpen(false);
+  }, [abortPending, videoKey]);
+
+  // Panel closed: there is no memory to preserve, so never restore state.
+  useEffect(
+    () => () => {
+      requestRef.current += 1;
+      pendingRef.current?.controller.abort();
+      pendingRef.current = null;
+    },
+    [],
+  );
+
+  const openWith = useCallback(
+    (question: string) => {
+      const seed = normalizeBtwQuestion(question);
+      updateConversation(videoKey, (current) => {
+        if (current.status === 'loading' || seed.length === 0) {
+          return current;
+        }
+        return {
+          ...current,
+          draft: seed,
+          failure: null,
+          status: current.status === 'error' ? 'idle' : current.status,
+        };
+      });
+      setOpen(true);
+    },
+    [updateConversation, videoKey],
+  );
+
+  const setDraft = useCallback(
+    (draft: string) => {
+      updateConversation(videoKey, (current) => {
+        if (current.status === 'loading') {
+          return current;
+        }
+        return {
+          ...current,
+          draft,
+          failure: null,
+          status: current.status === 'error' ? 'idle' : current.status,
+        };
+      });
+    },
+    [updateConversation, videoKey],
+  );
+
+  const setContext = useCallback(
+    (context: BtwContext) => {
+      updateConversation(videoKey, (current) => {
+        if (current.locked || current.status === 'loading') {
+          return current;
+        }
+        return { ...current, context };
+      });
+    },
+    [updateConversation, videoKey],
+  );
+
+  const newChat = useCallback(() => {
+    abortPending(videoKey, false);
+    updateConversation(videoKey, () => createConversation());
+    setOpen(true);
+  }, [abortPending, updateConversation, videoKey]);
+
+  const send = useCallback(() => {
+    const current = conversations.get(videoKey) ?? EMPTY_CONVERSATION;
+    const question = normalizeBtwQuestion(current.draft);
+    if (
+      question.length === 0 ||
+      current.status === 'loading' ||
+      pendingRef.current !== null
+    ) {
+      return;
+    }
+
+    const activeContext = current.locked
+      ? current.context
+      : effectiveContext(current.context, input.activeSegment, input.segments);
+    const contextBlock = current.locked
+      ? current.contextBlock
+      : buildBtwContextBlock({
+          context: activeContext,
+          title: input.title,
+          channel: input.channel,
+          activeSegment: input.activeSegment,
+          segments: input.segments,
+        });
+    const history = current.messages.map(({ role, content }) => ({
+      role,
+      content,
+    }));
+    const userMessage: BtwChatMessage = {
+      id: ++idRef.current,
+      role: 'user',
+      content: question,
+    };
+    const request = ++requestRef.current;
+    const controller = new AbortController();
+    pendingRef.current = {
+      key: videoKey,
+      request,
+      controller,
+      previous: current,
+      question,
+    };
+
+    updateConversation(videoKey, () => ({
+      ...current,
+      messages: [...current.messages, userMessage],
+      draft: '',
+      status: 'loading',
+      failure: null,
+    }));
+
+    void (async () => {
+      const pending = pendingRef.current;
+      if (pending === null) {
+        return;
+      }
+
+      const fail = (failure: AiFailureKind) => {
+        if (requestRef.current !== request) {
+          return;
+        }
+        pendingRef.current = null;
+        updateConversation(videoKey, () => ({
+          ...current,
+          draft: question,
+          status: 'error',
+          failure,
+        }));
+      };
+
+      try {
+        const config = await input.ai.getRequestConfig();
+        if (requestRef.current !== request) {
+          return;
+        }
+        if (config === null) {
+          fail('not-configured');
+          return;
+        }
+
+        const completion = await complete(config.provider, {
+          apiKey: config.apiKey,
+          model: config.model,
+          effort: config.effort,
+          messages: buildBtwMessages({
+            question,
+            history,
+            contextBlock,
+          }),
+          sessionId: input.ai.sessionId,
+          signal: pending.controller.signal,
+        });
+        if (requestRef.current !== request) {
+          return;
+        }
+
+        const answer = normalizeBtwAnswer(completion.text);
+        if (answer === null) {
+          fail('empty');
+          return;
+        }
+
+        const assistantMessage: BtwChatMessage = {
+          id: ++idRef.current,
+          role: 'assistant',
+          content: answer,
+        };
+        pendingRef.current = null;
+        updateConversation(videoKey, () => ({
+          ...current,
+          messages: trimBtwHistory([
+            ...current.messages,
+            userMessage,
+            assistantMessage,
+          ]),
+          context: activeContext,
+          contextBlock,
+          locked: true,
+          draft: '',
+          status: 'idle',
+          failure: null,
+        }));
+      } catch (error) {
+        if (requestRef.current !== request || isAiAbortError(error)) {
+          return;
+        }
+        fail(aiFailureKind(error));
+      }
+    })();
+  }, [
+    conversations,
+    input.activeSegment,
+    input.ai,
+    input.channel,
+    input.segments,
+    input.title,
+    updateConversation,
+    videoKey,
+  ]);
+
+  const stop = useCallback(() => {
+    abortPending(videoKey, true);
+  }, [abortPending, videoKey]);
+
+  const canRiff =
+    input.activeSegment !== null &&
+    input.activeSegment.text.trim().length > 0;
+  const canVideo = input.segments !== null && input.segments.length > 0;
+
+  return {
+    open,
+    conversation,
+    canRiff,
+    canVideo,
+    openWith,
+    setOpen,
+    setDraft,
+    setContext,
+    send,
+    stop,
+    newChat,
+  };
+}

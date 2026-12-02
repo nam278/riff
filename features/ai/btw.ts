@@ -1,9 +1,9 @@
 /**
- * One-shot `/btw` questions (v1.8).
+ * `/btw` chat prompt and context helpers (v1.8).
  *
  * The shared `lib/ai` adapter knows nothing about video or the panel. This
- * module owns the command parser, the context block and the Vietnamese prompt;
- * the dialog only renders state and calls `complete`.
+ * module owns the command parser, the context block, the history window and
+ * the Vietnamese prompt. The chat hook owns the request lifecycle.
  */
 
 import type { Segment } from '@/lib/messages';
@@ -14,24 +14,37 @@ import { aiFailureCopy } from './copy';
 
 export const BTW_QUESTION_MAX_LENGTH = 2_000;
 export const BTW_TRANSCRIPT_MAX_CHARS = 12_000;
+/** Longest conversation window kept for the next request (12 turns). */
+export const BTW_HISTORY_MAX_MESSAGES = 24;
 
 export type BtwContext = 'none' | 'riff' | 'video';
 
+export type BtwHistoryMessage = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
 export const BTW_SYSTEM_PROMPT = [
   'Bạn là trợ lý học tiếng Anh trong Riff.',
-  'Trả lời bằng tiếng Việt, ngắn gọn và dễ hiểu.',
+  'Trả lời bằng tiếng Việt, ngắn gọn và dễ hiểu, trừ khi người học yêu cầu ngôn ngữ khác.',
   'Khi có bối cảnh video, chỉ dựa vào thông tin trong bối cảnh; nếu thiếu dữ liệu thì nói rõ.',
   'Không bịa nội dung, mốc thời gian hay chi tiết không có trong bối cảnh.',
   'Trình bày bằng văn bản thuần: xuống dòng và gạch đầu dòng đơn giản, không dùng markdown.',
 ].join(' ');
 
-export type BtwMessageInput = {
-  question: string;
+export type BtwContextInput = {
   context: BtwContext;
   title: string | null;
   channel: string | null;
   activeSegment: Segment | null;
   segments: Segment[] | null;
+};
+
+export type BtwMessageInput = {
+  question: string;
+  history?: readonly BtwHistoryMessage[];
+  /** Built once when the conversation starts; reused for every turn. */
+  contextBlock?: string | null;
 };
 
 /** `/btw` and `/btw <question>`; `/btwfoo` is a normal lookup query. */
@@ -92,18 +105,24 @@ function transcriptFor(segments: Segment[]): {
   return { text: cut.trimEnd(), truncated: true };
 }
 
-/** Build the two-message request: shared system prompt + context/question. */
-export function buildBtwMessages(input: BtwMessageInput): AiMessage[] {
-  const question = normalizeBtwQuestion(input.question);
-  const contextLines: string[] = [];
+/**
+ * One stable context message for the whole conversation. Built from the
+ * sentence/transcript snapshot the learner chose when starting the chat, then
+ * reused for every turn instead of resending the visible question text.
+ */
+export function buildBtwContextBlock(
+  input: BtwContextInput,
+): string | null {
+  if (input.context === 'none') {
+    return null;
+  }
 
-  if (input.context !== 'none') {
-    if (input.title !== null && input.title.trim().length > 0) {
-      contextLines.push(`Tiêu đề video: ${input.title.trim()}`);
-    }
-    if (input.channel !== null && input.channel.trim().length > 0) {
-      contextLines.push(`Kênh: ${input.channel.trim()}`);
-    }
+  const lines: string[] = [];
+  if (input.title !== null && input.title.trim().length > 0) {
+    lines.push(`Tiêu đề video: ${input.title.trim()}`);
+  }
+  if (input.channel !== null && input.channel.trim().length > 0) {
+    lines.push(`Kênh: ${input.channel.trim()}`);
   }
 
   if (
@@ -112,7 +131,7 @@ export function buildBtwMessages(input: BtwMessageInput): AiMessage[] {
     input.activeSegment.text.trim().length > 0
   ) {
     const segment = input.activeSegment;
-    contextLines.push(
+    lines.push(
       `Câu đang học (${formatTimeMs(segment.startMs)}–${formatTimeMs(
         segment.endMs,
       )}): "${segment.text.trim()}"`,
@@ -122,22 +141,50 @@ export function buildBtwMessages(input: BtwMessageInput): AiMessage[] {
   if (input.context === 'video' && input.segments !== null) {
     const transcript = transcriptFor(input.segments);
     if (transcript.text.length > 0) {
-      contextLines.push('Toàn bộ transcript:', transcript.text);
+      lines.push('Toàn bộ transcript:', transcript.text);
       if (transcript.truncated) {
-        contextLines.push(
+        lines.push(
           '[Transcript đã được rút gọn vì quá dài; chỉ dùng phần trên.]',
         );
       }
     }
   }
 
-  const userContent =
-    contextLines.length > 0
-      ? `Bối cảnh:\n${contextLines.join('\n')}\n\nCâu hỏi: ${question}`
-      : question;
+  if (lines.length === 0) {
+    return null;
+  }
+  return `Bối cảnh video:\n${lines.join('\n')}`;
+}
 
-  return [
+/** Build one request: system prompt + optional fixed context + chat history. */
+export function buildBtwMessages(input: BtwMessageInput): AiMessage[] {
+  const messages: AiMessage[] = [
     { role: 'system', content: BTW_SYSTEM_PROMPT },
-    { role: 'user', content: userContent },
   ];
+
+  const contextBlock = input.contextBlock?.trim() ?? '';
+  if (contextBlock.length > 0) {
+    messages.push({ role: 'system', content: contextBlock });
+  }
+
+  for (const message of input.history ?? []) {
+    messages.push({ role: message.role, content: message.content });
+  }
+
+  messages.push({
+    role: 'user',
+    content: normalizeBtwQuestion(input.question),
+  });
+  return messages;
+}
+
+/** Keep the most recent turns; the context block is sent separately. */
+export function trimBtwHistory<T extends BtwHistoryMessage>(
+  history: readonly T[],
+  max: number = BTW_HISTORY_MAX_MESSAGES,
+): T[] {
+  if (history.length <= max) {
+    return [...history];
+  }
+  return history.slice(history.length - max);
 }

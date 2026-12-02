@@ -82,13 +82,15 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Panel giữ card cha dưới card con (đè lên, lệch 12px/lớp); page cũng xếp chuỗi card, tối đa 3 card, quá 3 thì thay card trên cùng.
 - Stack chỉ trong session, tối đa 3; async generation chặn request cũ mở lại card đã đóng; không đổi API/cache/privacy/quyền.
 
-## 8. V1.8 — `/btw` hỏi AI một lần
+## 8. V1.8 — `/btw` chat nối tiếp theo video
 
 - Toggle **Bật /btw hỏi AI** trong Cài đặt → AI, mặc định tắt; dùng chung key/model/effort với bản dịch AI.
-- Gõ `/btw` hoặc `/btw <câu hỏi>` trong ô tra từ để mở dialog; `/btw` một mình mở ô câu hỏi rỗng, `/btwfoo` không phải lệnh.
-- Ngữ cảnh **Không / Câu này / Cả video**; mặc định Không, câu đang học đóng băng lúc mở dialog, transcript cắt còn 12.000 ký tự kèm ghi chú.
-- Trả lời một lần trong dialog, cuộn được, có Dừng/Thử lại; đóng dialog huỷ request và xoá state.
-- Không lưu câu hỏi/trả lời vào storage, không cache, không lịch sử; không đụng tra từ/bản dịch/drill.
+- Gõ `/btw` hoặc `/btw <câu hỏi>` trong ô tra từ để mở dialog chat; `/btw` một mình mở ô câu hỏi rỗng, `/btwfoo` không phải lệnh.
+- Chat gắn theo từng video, sống trong phiên panel (Map tối đa 10 video): đóng dialog hoặc chuyển video rồi quay lại vẫn còn; đóng panel/reload mất. Không lưu storage.
+- Ngữ cảnh **Không / Câu này / Cả video** chọn một lần, khoá sau câu trả lời đầu; transcript cắt còn 12.000 ký tự kèm ghi chú; **Cuộc trò chuyện mới** để đổi ngữ cảnh.
+- Hỏi nối tiếp tối đa 12 lượt gần nhất; context block gửi kèm mọi request, các lượt sau không lặp transcript.
+- Bong bóng Bạn/AI, Enter gửi, Shift+Enter xuống dòng; đang chờ có Dừng, lỗi có Thử lại. Đóng dialog không huỷ request; Dừng, New chat hoặc đổi video thì huỷ.
+- Không lưu câu hỏi/trả lời vào storage, không cache, không markdown/streaming; không đụng tra từ/bản dịch/drill.
 - Ô nhập vẫn hiện khi tra từ tắt nhưng `/btw` bật; submit thường bị bỏ.
 
 ## 9. Nền tảng sau v1.8

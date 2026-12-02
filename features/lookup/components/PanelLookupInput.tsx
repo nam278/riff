@@ -19,7 +19,7 @@ type PanelLookupInputProps = {
   onBtw: (question: string) => void;
 };
 
-/** Persistent panel input for lookups and one-shot `/btw` questions. */
+/** Persistent panel input for lookups and `/btw` AI questions. */
 export function PanelLookupInput({
   lookupEnabled,
   btwEnabled,

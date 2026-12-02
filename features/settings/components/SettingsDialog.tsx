@@ -209,7 +209,7 @@ export function SettingsDialog({
         <Section title="AI">
           <PreferenceToggle
             checked={btw.enabled}
-            hint="Gõ /btw trong ô tra từ để hỏi AI một câu. Chỉ gửi câu hỏi và ngữ cảnh bạn chọn; không lưu lịch sử."
+            hint="Gõ /btw trong ô tra từ để hỏi AI nối tiếp theo video. Chỉ gửi câu hỏi và ngữ cảnh bạn chọn; chat chỉ trong phiên panel, không lưu lịch sử."
             label="Bật /btw hỏi AI"
             onChange={btw.setEnabled}
           />

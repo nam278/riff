@@ -3,10 +3,11 @@
  * values, lookup and translation. No UI actions here.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
+import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
@@ -54,9 +55,6 @@ export function usePanelState() {
   });
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [btwOpen, setBtwOpen] = useState(false);
-  const [btwQuestion, setBtwQuestion] = useState('');
-  const [btwSeed, setBtwSeed] = useState(0);
 
   const view = useRiffStore(
     useShallow((state) => ({
@@ -88,29 +86,6 @@ export function usePanelState() {
       setManualOpen(false);
     }
   }, [view.videoId, view.status]);
-
-  // `/btw` freezes the video/sentence it was opened with. Any video switch
-  // (including A → B) must close it rather than mix two transcripts.
-  const lastVideoIdRef = useRef(view.videoId);
-  useEffect(() => {
-    if (lastVideoIdRef.current === view.videoId) {
-      return;
-    }
-    lastVideoIdRef.current = view.videoId;
-    setBtwOpen(false);
-  }, [view.videoId]);
-
-  useEffect(() => {
-    if (!btwPreference.enabled) {
-      setBtwOpen(false);
-    }
-  }, [btwPreference.enabled]);
-
-  const openBtw = useCallback((question: string) => {
-    setBtwQuestion(question);
-    setBtwSeed((value) => value + 1);
-    setBtwOpen(true);
-  }, []);
 
   const range = useMemo(
     () => selectLoopRange(view),
@@ -171,6 +146,20 @@ export function usePanelState() {
         : null,
     [displayActiveId, view.segments],
   );
+  const btwChat = useBtwChat({
+    videoId: view.videoId,
+    ai: aiConfig,
+    title: view.video?.title ?? null,
+    channel: view.video?.channel ?? null,
+    activeSegment: displayActiveSegment,
+    segments: view.segments,
+  });
+  useEffect(() => {
+    if (!btwPreference.enabled) {
+      btwChat.setOpen(false);
+    }
+  }, [btwChat.setOpen, btwPreference.enabled]);
+
   const lookup = useTextLookup({
     enabled: lookupPreference.enabled,
     selection: lookupPreference.selection,
@@ -239,11 +228,7 @@ export function usePanelState() {
     btw: {
       enabled: btwPreference.enabled,
       setEnabled: btwPreference.setEnabled,
-      open: btwOpen,
-      seed: btwSeed,
-      question: btwQuestion,
-      openWith: openBtw,
-      setOpen: setBtwOpen,
+      ...btwChat,
     },
     session,
     theme,

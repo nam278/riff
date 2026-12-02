@@ -24,7 +24,6 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     autoScrollPreference,
     btw,
     clearAiCache,
-    displayActiveSegment,
     lookup,
     lookupPreference,
     manualOpen,
@@ -38,7 +37,6 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     themeStyle,
     translation,
     translationPreference,
-    view,
   } = panel;
 
   return (
@@ -79,15 +77,17 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
       />
 
       <BtwDialog
-        activeSegment={displayActiveSegment}
-        ai={aiConfig}
-        channel={view.video?.channel ?? null}
-        initialQuestion={btw.question}
-        key={btw.seed}
+        canRiff={btw.canRiff}
+        canVideo={btw.canVideo}
+        conversation={btw.conversation}
+        onContextChange={btw.setContext}
+        onDraftChange={btw.setDraft}
+        onNewChat={btw.newChat}
         onOpenChange={btw.setOpen}
+        onSend={btw.send}
+        onStop={btw.stop}
         open={btw.open}
-        segments={view.segments}
-        title={view.video?.title ?? null}
+        providerLabel={aiConfig.providerLabel}
       />
 
       {modeCapabilities.drill ? (

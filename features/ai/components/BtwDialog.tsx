@@ -1,5 +1,5 @@
-import { Loader2, Sparkles } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2, RotateCcw, Send, Sparkles, Square } from 'lucide-react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -9,329 +9,316 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import {
-  aiFailureKind,
-  complete,
-  isAiAbortError,
-  type AiFailureKind,
-} from '@/lib/ai';
-import type { Segment } from '@/lib/messages';
+import { cn } from '@/lib/utils';
 
 import {
+  BTW_HISTORY_MAX_MESSAGES,
   BTW_QUESTION_MAX_LENGTH,
-  buildBtwMessages,
   btwFailureCopy,
-  normalizeBtwAnswer,
-  normalizeBtwQuestion,
   type BtwContext,
 } from '../btw';
-import type { AiConfig } from '../hooks/useAiConfig';
+import type {
+  BtwChatMessage,
+  BtwConversation,
+} from '../hooks/useBtwChat';
 
 export type BtwDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  initialQuestion: string;
-  ai: AiConfig;
-  title: string | null;
-  channel: string | null;
-  activeSegment: Segment | null;
-  segments: Segment[] | null;
+  conversation: BtwConversation;
+  canRiff: boolean;
+  canVideo: boolean;
+  providerLabel: string;
+  onDraftChange: (draft: string) => void;
+  onContextChange: (context: BtwContext) => void;
+  onSend: () => void;
+  onStop: () => void;
+  onNewChat: () => void;
 };
 
-type BtwStatus = 'idle' | 'loading' | 'ready' | 'error';
+const CONTEXT_LABELS: Record<BtwContext, string> = {
+  none: 'Không',
+  riff: 'Câu này',
+  video: 'Cả video',
+};
 
 const CONTEXT_HINTS: Record<BtwContext, string> = {
-  none: 'Chỉ gửi câu hỏi.',
+  none: 'Chỉ gửi câu hỏi; các lượt sau gửi kèm lịch sử chat.',
   riff: 'Gửi thêm tiêu đề video và câu đang học, kèm mốc thời gian.',
   video:
     'Gửi thêm tiêu đề và toàn bộ transcript; video dài có thể được rút gọn.',
 };
 
-/** One-shot `/btw` question dialog (v1.8). Owns nothing outside its open state. */
+function ChatBubble({ message }: { message: BtwChatMessage }) {
+  const user = message.role === 'user';
+  return (
+    <div className={cn('flex', user ? 'justify-end' : 'justify-start')}>
+      <div
+        className={cn(
+          'max-w-[85%] rounded-lg border-2 px-2.5 py-1.5 text-sm leading-relaxed whitespace-pre-wrap',
+          user
+            ? 'border-foreground bg-primary text-primary-foreground'
+            : 'border-foreground/20 bg-card text-card-foreground',
+        )}
+      >
+        {message.content}
+      </div>
+    </div>
+  );
+}
+
+/** Controlled `/btw` chat view; conversation state lives in `useBtwChat`. */
 export function BtwDialog({
   open,
   onOpenChange,
-  initialQuestion,
-  ai,
-  title,
-  channel,
-  activeSegment,
-  segments,
+  conversation,
+  canRiff,
+  canVideo,
+  providerLabel,
+  onDraftChange,
+  onContextChange,
+  onSend,
+  onStop,
+  onNewChat,
 }: BtwDialogProps) {
-  const [question, setQuestion] = useState(initialQuestion);
-  const [context, setContext] = useState<BtwContext>('none');
-  const [status, setStatus] = useState<BtwStatus>('idle');
-  const [answer, setAnswer] = useState<string | null>(null);
-  const [failure, setFailure] = useState<AiFailureKind | null>(null);
-  const requestRef = useRef(0);
-  const controllerRef = useRef<AbortController | null>(null);
-  // The video keeps playing behind the modal. Freeze the sentence the learner
-  // opened the dialog with so "Câu này" does not silently change while typing.
-  const [riffSegment] = useState(activeSegment);
-
-  const canRiff =
-    riffSegment !== null && riffSegment.text.trim().length > 0;
-  const canVideo = segments !== null && segments.length > 0;
-  // Props can change under an open dialog (for example the last riff ends).
-  // Never send a context the UI currently disables.
-  const selectedContext: BtwContext =
-    (context === 'riff' && !canRiff) || (context === 'video' && !canVideo)
+  const loading = conversation.status === 'loading';
+  const lastMessage =
+    conversation.messages[conversation.messages.length - 1] ?? null;
+  const liveText =
+    loading
+      ? 'Đang trả lời…'
+      : lastMessage?.role === 'assistant'
+        ? lastMessage.content
+        : '';
+  const selectedContext: BtwContext = conversation.locked
+    ? conversation.context
+    : (conversation.context === 'riff' && !canRiff) ||
+        (conversation.context === 'video' && !canVideo)
       ? 'none'
-      : context;
+      : conversation.context;
 
-  const abort = useCallback(() => {
-    requestRef.current += 1;
-    controllerRef.current?.abort();
-    controllerRef.current = null;
-  }, []);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
-    if (open) {
+    if (!open) {
       return;
     }
-    abort();
-  }, [abort, open]);
-
-  useEffect(() => abort, [abort]);
-
-  const ask = useCallback(async () => {
-    const text = normalizeBtwQuestion(question);
-    if (text.length === 0 || status === 'loading') {
+    const node = scrollRef.current;
+    if (node === null) {
       return;
     }
-
-    const request = ++requestRef.current;
-    controllerRef.current?.abort();
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    setStatus('loading');
-    setAnswer(null);
-    setFailure(null);
-
-    try {
-      const config = await ai.getRequestConfig();
-      if (request !== requestRef.current) {
-        return;
-      }
-      if (config === null) {
-        setStatus('error');
-        setFailure('not-configured');
-        return;
-      }
-
-      const completion = await complete(config.provider, {
-        apiKey: config.apiKey,
-        model: config.model,
-        effort: config.effort,
-        messages: buildBtwMessages({
-          question: text,
-          context: selectedContext,
-          title,
-          channel,
-          activeSegment: riffSegment,
-          segments,
-        }),
-        sessionId: ai.sessionId,
-        signal: controller.signal,
-      });
-      if (request !== requestRef.current) {
-        return;
-      }
-
-      const nextAnswer = normalizeBtwAnswer(completion.text);
-      if (nextAnswer === null) {
-        setStatus('error');
-        setFailure('empty');
-        return;
-      }
-      setAnswer(nextAnswer);
-      setStatus('ready');
-    } catch (error) {
-      if (request !== requestRef.current || isAiAbortError(error)) {
-        return;
-      }
-      setStatus('error');
-      setFailure(aiFailureKind(error));
-    } finally {
-      if (request === requestRef.current) {
-        controllerRef.current = null;
-      }
-    }
+    node.scrollTop = node.scrollHeight;
   }, [
-    ai,
-    channel,
-    question,
-    riffSegment,
-    segments,
-    selectedContext,
-    status,
-    title,
+    conversation.failure,
+    conversation.messages,
+    conversation.status,
+    open,
   ]);
 
-  const stop = useCallback(() => {
-    abort();
-    setStatus('idle');
-  }, [abort]);
+  useEffect(() => {
+    if (open && conversation.status !== 'loading') {
+      inputRef.current?.focus();
+    }
+  }, [conversation.status, open]);
 
-  const loading = status === 'loading';
-  const canAsk = question.trim().length > 0 && !loading;
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || event.shiftKey) {
+      return;
+    }
+    if (
+      event.nativeEvent.isComposing ||
+      event.nativeEvent.keyCode === 229
+    ) {
+      return;
+    }
+    event.preventDefault();
+    if (conversation.draft.trim().length > 0 && !loading) {
+      onSend();
+    }
+  };
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="comic-title text-2xl">Hỏi AI</DialogTitle>
-          <DialogDescription className="text-sm">
-            Hỏi một lần, không lưu lịch sử. AI chỉ thấy ngữ cảnh bạn chọn.
-          </DialogDescription>
+          <div className="flex items-start justify-between gap-2 pr-8">
+            <div className="flex flex-col gap-2">
+              <DialogTitle className="comic-title text-2xl">Hỏi AI</DialogTitle>
+              <DialogDescription className="text-sm">
+                Hỏi nối tiếp theo video. Chat chỉ nằm trong phiên panel và giữ
+                riêng cho từng video.
+              </DialogDescription>
+            </div>
+            <Button
+              aria-label="Cuộc trò chuyện mới"
+              onClick={onNewChat}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <RotateCcw aria-hidden="true" />
+            </Button>
+          </div>
         </DialogHeader>
 
-        <div className="flex flex-col gap-2">
-          <Label
-            className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase"
-            htmlFor="btw-question"
-          >
-            Câu hỏi
-          </Label>
-          <Textarea
-            autoFocus
-            className="max-h-32 min-h-16 resize-none border-2 border-foreground text-sm font-bold"
-            disabled={loading}
-            id="btw-question"
-            maxLength={BTW_QUESTION_MAX_LENGTH}
-            onChange={(event) => setQuestion(event.target.value)}
-            placeholder="Tóm tắt video này…"
-            spellCheck={false}
-            value={question}
-          />
-
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-              Ngữ cảnh
-            </span>
-            <span className="text-[10px] font-bold text-muted-foreground">
-              {question.length}/{BTW_QUESTION_MAX_LENGTH}
-            </span>
-          </div>
-          <ToggleGroup
-            aria-label="Ngữ cảnh cho AI"
-            className="comic-shadow-sm w-full rounded-lg border-2 border-foreground bg-card p-0.5"
-            onValueChange={(values) => {
-              const next = values[0];
-              if (next === 'none' || next === 'riff' || next === 'video') {
-                setContext(next);
-              }
-            }}
-            value={[selectedContext]}
-          >
-            <ToggleGroupItem
-              className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              disabled={loading}
-              value="none"
-            >
-              Không
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              disabled={loading || !canRiff}
-              value="riff"
-            >
-              Câu này
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              disabled={loading || !canVideo}
-              value="video"
-            >
-              Cả video
-            </ToggleGroupItem>
-          </ToggleGroup>
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            {CONTEXT_HINTS[selectedContext]}
-          </p>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              className="flex-1"
-              disabled={!canAsk}
-              onClick={() => {
-                void ask();
-              }}
-              type="button"
-            >
-              {loading ? (
-                <Loader2 aria-hidden="true" className="animate-spin" />
-              ) : (
-                <Sparkles aria-hidden="true" />
-              )}
-              Hỏi
-            </Button>
-            {loading ? (
-              <Button onClick={stop} type="button" variant="outline">
-                Dừng
-              </Button>
-            ) : null}
-          </div>
-
-          {failure !== null ? (
-            <div className="flex flex-col gap-1.5 rounded-lg border-2 border-destructive/40 bg-destructive/10 p-2">
-              <p
-                className="text-xs leading-snug font-bold text-destructive"
-                role="alert"
-              >
-                {btwFailureCopy(failure, ai.providerLabel)}
+        <div
+          aria-label="Cuộc trò chuyện"
+          className="flex max-h-[45dvh] min-h-24 flex-col gap-2 overflow-y-auto rounded-lg border-2 border-foreground/20 bg-muted/20 p-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          ref={scrollRef}
+          role="region"
+          tabIndex={0}
+        >
+          {conversation.messages.length === 0 &&
+          !loading &&
+          conversation.failure === null ? (
+            <div className="flex min-h-20 flex-col items-center justify-center gap-1 px-4 text-center">
+              <Sparkles
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+              <p className="text-xs font-bold text-muted-foreground">
+                Hỏi nối tiếp về video hoặc câu đang học. Chat chỉ nằm trong
+                phiên panel.
               </p>
-              {failure !== null ? (
-                <Button
-                  className="self-start"
-                  onClick={() => {
-                    void ask();
-                  }}
-                  size="xs"
-                  type="button"
-                  variant="outline"
-                >
-                  Thử lại
-                </Button>
-              ) : null}
             </div>
           ) : null}
 
+          {conversation.messages.map((message) => (
+            <ChatBubble key={message.id} message={message} />
+          ))}
+
           {loading ? (
-            <p className="flex items-center gap-2 text-xs font-bold text-muted-foreground">
-              <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
-              Đang hỏi…
-            </p>
+            <div className="flex justify-start">
+              <div className="flex max-w-[85%] items-center gap-2 rounded-lg border-2 border-foreground/20 bg-card px-2.5 py-1.5 text-sm font-bold text-muted-foreground">
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+                Đang trả lời…
+              </div>
+            </div>
           ) : null}
 
-          {/* Persistently mounted so screen readers announce the async answer. */}
-          <p aria-live="polite" className="sr-only">
-            {loading ? 'Đang hỏi…' : (answer ?? '')}
-          </p>
-
-          {answer !== null ? (
-            <div className="flex flex-col gap-1">
-              <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                Trả lời
+          {conversation.failure !== null ? (
+            <div
+              className="flex flex-col gap-1.5 rounded-lg border-2 border-destructive/40 bg-destructive/10 p-2"
+              role="alert"
+            >
+              <p className="text-xs leading-snug font-bold text-destructive">
+                {btwFailureCopy(conversation.failure, providerLabel)}
               </p>
-              <div
-                aria-label="Câu trả lời"
-                className="max-h-[40dvh] overflow-y-auto rounded-lg border-2 border-foreground/20 bg-muted/30 p-2.5 text-sm leading-relaxed whitespace-pre-wrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                role="region"
-                tabIndex={0}
+              <Button
+                className="self-start"
+                onClick={onSend}
+                size="xs"
+                type="button"
+                variant="outline"
               >
-                {answer}
-              </div>
+                Thử lại
+              </Button>
             </div>
           ) : null}
         </div>
 
+        <p aria-live="polite" className="sr-only">
+          {liveText}
+        </p>
+
+        {conversation.locked ? (
+          <div className="flex items-center gap-2 rounded-md border-2 border-foreground/20 bg-muted/40 px-2 py-1.5">
+            <span className="text-[11px] font-bold text-muted-foreground">
+              Ngữ cảnh: {CONTEXT_LABELS[conversation.context]} · đã khoá cho
+              cuộc chat này
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+              Ngữ cảnh
+            </span>
+            <ToggleGroup
+              aria-label="Ngữ cảnh cho AI"
+              className="comic-shadow-sm w-full rounded-lg border-2 border-foreground bg-card p-0.5"
+              onValueChange={(values) => {
+                const next = values[0];
+                if (next === 'none' || next === 'riff' || next === 'video') {
+                  onContextChange(next);
+                }
+              }}
+              value={[selectedContext]}
+            >
+              <ToggleGroupItem
+                className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                disabled={loading}
+                value="none"
+              >
+                Không
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                disabled={loading || !canRiff}
+                value="riff"
+              >
+                Câu này
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                disabled={loading || !canVideo}
+                value="video"
+              >
+                Cả video
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+              {CONTEXT_HINTS[selectedContext]}
+            </p>
+          </div>
+        )}
+
+        <div className="flex items-end gap-1.5">
+          <Textarea
+            aria-label="Câu hỏi"
+            autoFocus
+            className="max-h-28 min-h-10 resize-none border-2 border-foreground text-sm font-bold"
+            disabled={loading}
+            maxLength={BTW_QUESTION_MAX_LENGTH}
+            onChange={(event) => onDraftChange(event.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={
+              conversation.messages.length === 0
+                ? 'Hỏi về video hoặc câu đang học…'
+                : 'Hỏi tiếp…'
+            }
+            ref={inputRef}
+            spellCheck={false}
+            value={conversation.draft}
+          />
+          {loading ? (
+            <Button
+              aria-label="Dừng trả lời"
+              onClick={onStop}
+              size="icon"
+              type="button"
+              variant="outline"
+            >
+              <Square aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button
+              aria-label="Gửi câu hỏi"
+              disabled={conversation.draft.trim().length === 0}
+              onClick={onSend}
+              size="icon"
+              type="button"
+            >
+              <Send aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+
         <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-          Chỉ gửi câu hỏi và ngữ cảnh bạn chọn tới {ai.providerLabel}. Không
-          lưu lịch sử, không dùng cho bản dịch.
+          Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới {providerLabel}. Chat chỉ trong
+          phiên panel · giữ {BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.
         </p>
       </DialogContent>
     </Dialog>
