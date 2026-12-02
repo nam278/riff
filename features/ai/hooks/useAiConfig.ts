@@ -8,7 +8,7 @@
  * model with the provider's chat base URL.
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   DEFAULT_AI_MODEL_ID,
@@ -31,16 +31,23 @@ export type AiRequestConfig = {
 };
 
 export type AiConfig = {
+  /** Provider label for status copy; defaults to the first preset. */
+  providerLabel: string;
   /** Read the current settings and key; null means no key is configured. */
   getRequestConfig: () => Promise<AiRequestConfig | null>;
 };
 
 export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
   const modelsRef = useRef<AiModel[]>([]);
+  const catalogRef = useRef<Promise<void> | null>(null);
+  const [providerLabel, setProviderLabel] = useState(
+    OPENCODE_GO_PROVIDER.label,
+  );
 
   useEffect(() => {
     if (!enabled) {
       modelsRef.current = [];
+      catalogRef.current = null;
       return;
     }
 
@@ -51,11 +58,14 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       AI_REQUEST_TIMEOUT_MS,
     );
 
-    void (async () => {
+    const load = (async () => {
       let provider = OPENCODE_GO_PROVIDER;
       try {
         const index = await getRiffStorage().getIndex();
         provider = getAiProvider(index.settings.aiProvider) ?? provider;
+        if (!cancelled) {
+          setProviderLabel(provider.label);
+        }
       } catch {
         // Keep the default preset; the request path reads settings again.
       }
@@ -70,7 +80,10 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
           modelsRef.current = [];
         }
       }
-    })().finally(() => {
+    })();
+
+    catalogRef.current = load;
+    void load.finally(() => {
       clearTimeout(timeout);
     });
 
@@ -78,11 +91,19 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       cancelled = true;
       clearTimeout(timeout);
       controller.abort();
+      catalogRef.current = null;
     };
   }, [enabled]);
 
   const getRequestConfig = useCallback(async (): Promise<AiRequestConfig | null> => {
     try {
+      // The catalog gives the model's real base URL and effort list. Wait for
+      // it so the first request after enabling AI does not drop the effort.
+      const catalog = catalogRef.current;
+      if (catalog !== null) {
+        await catalog;
+      }
+
       const storage = getRiffStorage();
       const index = await storage.getIndex();
       const provider =
@@ -115,5 +136,8 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
     }
   }, []);
 
-  return useMemo(() => ({ getRequestConfig }), [getRequestConfig]);
+  return useMemo(
+    () => ({ getRequestConfig, providerLabel }),
+    [getRequestConfig, providerLabel],
+  );
 }

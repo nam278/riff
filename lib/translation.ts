@@ -18,6 +18,17 @@ export type TranslationSource = 'auto' | 'on-device' | 'youtube' | 'ai';
 export const DEFAULT_TRANSLATION_SOURCE: TranslationSource = 'auto';
 export const YOUTUBE_TRANSLATION_LANG = 'vi' as const;
 
+export function isTranslationSource(
+  value: unknown,
+): value is TranslationSource {
+  return (
+    value === 'auto' ||
+    value === 'on-device' ||
+    value === 'youtube' ||
+    value === 'ai'
+  );
+}
+
 /** Session cache key for YouTube translated captions (video + target lang). */
 export function youtubeTranslationCacheKey(videoId: string): string {
   return `${videoId}:${YOUTUBE_TRANSLATION_LANG}`;
@@ -64,6 +75,20 @@ export function resolveTranslationSource(
     case 'auto':
       return availability === 'available' ? 'on-device' : 'youtube';
   }
+}
+
+/** The source shown while a request is pending; auto resolves later. */
+export function activeSourceFor(
+  source: TranslationSource,
+): ResolvedTranslationSource | null {
+  if (
+    source === 'youtube' ||
+    source === 'on-device' ||
+    source === 'ai'
+  ) {
+    return source;
+  }
+  return null;
 }
 
 /** How far outside the riff a translated cue may still be a match. */
@@ -187,24 +212,27 @@ export type YouTubeTranslationFailure =
 /** YouTube alignment/transport failures plus shared AI adapter failures. */
 export type TranslationFailure = YouTubeTranslationFailure | AiFailureKind;
 
-const YOUTUBE_FAILURES: ReadonlySet<string> = new Set([
-  'no-captions',
-  'no-video',
-  'blocked',
-  'login-required',
-  'live-unsupported',
-  'empty-track',
-  'parse-failed',
-  'fetch-failed',
-  'not-translatable',
-  'missing',
-  'route-failed',
-]);
+const YOUTUBE_FAILURES: Record<YouTubeTranslationFailure, true> = {
+  'no-captions': true,
+  'no-video': true,
+  blocked: true,
+  'login-required': true,
+  'live-unsupported': true,
+  'empty-track': true,
+  'parse-failed': true,
+  'fetch-failed': true,
+  'not-translatable': true,
+  missing: true,
+  'route-failed': true,
+};
 
 export function isYouTubeTranslationFailure(
   value: TranslationFailure | null,
 ): value is YouTubeTranslationFailure {
-  return value !== null && YOUTUBE_FAILURES.has(value);
+  return (
+    value !== null &&
+    (YOUTUBE_FAILURES as Record<string, true | undefined>)[value] === true
+  );
 }
 
 export type RiffTranslationStatus =
@@ -222,6 +250,7 @@ export function translationStatusCopy(
   progress: number | null = null,
   failureReason: TranslationFailure | null = null,
   aiHint: string | null = null,
+  aiLabel: string | null = null,
 ): TranslationStatusCopy {
   if (activeSource === 'ai') {
     switch (status) {
@@ -232,7 +261,7 @@ export function translationStatusCopy(
       case 'checking':
         return {
           label: 'AI',
-          hint: 'Đang dịch bằng OpenCode…',
+          hint: `Đang dịch bằng ${aiLabel ?? 'OpenCode Go'}…`,
           action: null,
         };
       case 'error':
@@ -242,11 +271,7 @@ export function translationStatusCopy(
           action: 'retry',
         };
       default:
-        return {
-          label: 'AI',
-          hint: aiHint,
-          action: 'retry',
-        };
+        return { label: 'AI', hint: aiHint, action: null };
     }
   }
 

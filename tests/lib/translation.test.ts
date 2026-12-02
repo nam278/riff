@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_TRANSLATION_SOURCE,
   TRANSLATION_SOURCE_LANG,
+  activeSourceFor,
+  isTranslationSource,
   TRANSLATION_TARGET_LANG,
   YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
@@ -103,6 +105,18 @@ describe('onDeviceStatusCopy', () => {
 });
 
 describe('translation source rules', () => {
+  it('recognises every source and derives the pending source', () => {
+    expect(isTranslationSource('auto')).toBe(true);
+    expect(isTranslationSource('on-device')).toBe(true);
+    expect(isTranslationSource('youtube')).toBe(true);
+    expect(isTranslationSource('ai')).toBe(true);
+    expect(isTranslationSource('other')).toBe(false);
+    expect(activeSourceFor('auto')).toBeNull();
+    expect(activeSourceFor('on-device')).toBe('on-device');
+    expect(activeSourceFor('youtube')).toBe('youtube');
+    expect(activeSourceFor('ai')).toBe('ai');
+  });
+
   it('defaults to auto and labels every choice', () => {
     expect(DEFAULT_TRANSLATION_SOURCE).toBe('auto');
     expect(translationSourceLabel('auto')).toBe('Tự động');
@@ -270,9 +284,13 @@ describe('translationStatusCopy', () => {
   it('shows the AI translating state without starting a fallback', () => {
     expect(translationStatusCopy('checking', 'ai')).toEqual({
       label: 'AI',
-      hint: 'Đang dịch bằng OpenCode…',
+      hint: 'Đang dịch bằng OpenCode Go…',
       action: null,
     });
+    expect(
+      translationStatusCopy('checking', 'ai', null, null, null, 'Provider X')
+        .hint,
+    ).toBe('Đang dịch bằng Provider X…');
     expect(translationStatusCopy('ready', 'ai')).toEqual({
       label: 'AI',
       hint: null,

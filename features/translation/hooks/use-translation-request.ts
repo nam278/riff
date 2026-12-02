@@ -8,10 +8,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   aiFailureKind,
   complete,
+  createAiSessionId,
   isAiAbortError,
 } from '@/lib/ai';
 import type { Segment, TranscriptResult } from '@/lib/messages';
 import {
+  activeSourceFor,
   readOnDeviceTranslation,
   resolveTranslationSource,
   sharedTranslatorClient,
@@ -48,6 +50,8 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
 
   const [view, setView] = useState<TranslationView>(OFF);
   const [retryCount, setRetryCount] = useState(0);
+  /** Opaque per-panel routing id; never derived from video metadata. */
+  const [sessionId] = useState(createAiSessionId);
   const [youtubeCues, setYoutubeCues] = useState<{
     videoId: string;
     segments: Segment[];
@@ -85,14 +89,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
 
     setView({
       status: 'checking',
-      activeSource:
-        source === 'youtube'
-          ? 'youtube'
-          : source === 'on-device'
-            ? 'on-device'
-            : source === 'ai'
-              ? 'ai'
-              : null,
+      activeSource: activeSourceFor(source),
       translation: null,
       progress: null,
       failureReason: null,
@@ -201,7 +198,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
             model: config.model,
             effort: config.effort,
             messages: buildAiTranslationMessages(currentText),
-            sessionId: `riff-${videoId}`,
+            sessionId,
             signal: controller.signal,
           });
           if (!isCurrent()) {

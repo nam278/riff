@@ -37,16 +37,19 @@ export type AiMessage = {
   content: string;
 };
 
-export type AiFailureKind =
-  | 'not-configured'
-  | 'unauthorized'
-  | 'forbidden'
-  | 'rate-limited'
-  | 'no-model'
-  | 'server'
-  | 'network'
-  | 'empty'
-  | 'failed';
+export const AI_FAILURE_KINDS = [
+  'not-configured',
+  'unauthorized',
+  'forbidden',
+  'rate-limited',
+  'no-model',
+  'server',
+  'network',
+  'empty',
+  'failed',
+] as const;
+
+export type AiFailureKind = (typeof AI_FAILURE_KINDS)[number];
 
 /** Normalised adapter failure; features map `kind` to their own copy. */
 export class AiError extends Error {
@@ -64,18 +67,6 @@ export class AiError extends Error {
     this.status = status;
   }
 }
-
-const AI_FAILURE_KINDS: readonly AiFailureKind[] = [
-  'not-configured',
-  'unauthorized',
-  'forbidden',
-  'rate-limited',
-  'no-model',
-  'server',
-  'network',
-  'empty',
-  'failed',
-];
 
 export function isAiFailureKind(value: unknown): value is AiFailureKind {
   return (

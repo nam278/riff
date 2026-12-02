@@ -9,7 +9,7 @@
  */
 
 import { isAiFailureKind } from '@/lib/ai';
-import { translationStatusCopy } from '@/lib/translation';
+import { activeSourceFor, translationStatusCopy } from '@/lib/translation';
 
 import { aiTranslationFailureCopy } from '../ai-translation';
 import {
@@ -24,7 +24,7 @@ export type { RiffTranslation } from './translation-view';
 export function useRiffTranslation(
   input: UseRiffTranslationInput,
 ): RiffTranslation {
-  const { range, source, text, videoId } = input;
+  const { range, source, text, videoId, ai: aiConfig } = input;
   const rangeStart = range?.startMs ?? null;
   const rangeEnd = range?.endMs ?? null;
   const { view, translatedKeyRef, youtubeCues, retry, download } =
@@ -43,15 +43,7 @@ export function useRiffTranslation(
     translatedKeyRef.current !== null &&
     translatedKeyRef.current !== currentKey;
   const status = stale ? 'checking' : view.status;
-  const activeSource = stale
-    ? source === 'youtube'
-      ? 'youtube'
-      : source === 'on-device'
-        ? 'on-device'
-        : source === 'ai'
-          ? 'ai'
-          : null
-    : view.activeSource;
+  const activeSource = stale ? activeSourceFor(source) : view.activeSource;
   const translation = stale ? null : view.translation;
   const progress = stale ? null : view.progress;
   const failureReason = stale ? null : view.failureReason;
@@ -65,6 +57,7 @@ export function useRiffTranslation(
     progress,
     failureReason,
     aiHint,
+    aiConfig.providerLabel,
   );
 
   return {

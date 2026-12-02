@@ -136,7 +136,8 @@ async function requestJson(
   return payload;
 }
 
-function createSessionId(): string {
+/** Opaque per-conversation routing id; never derived from video metadata. */
+export function createAiSessionId(): string {
   if (
     typeof globalThis.crypto !== 'undefined' &&
     typeof globalThis.crypto.randomUUID === 'function'
@@ -381,7 +382,7 @@ export async function complete(
     headers[provider.sessionHeader] =
       sessionId !== undefined && sessionId.length > 0
         ? sessionId
-        : createSessionId();
+        : createAiSessionId();
   }
 
   const payload = await requestJson(
