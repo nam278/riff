@@ -84,7 +84,12 @@ function SpeakButton({ text }: { text: string }) {
     utterance.lang = 'en-US';
     utterance.rate = 0.9;
     utterance.onstart = () => setFailed(false);
-    utterance.onerror = () => setFailed(true);
+    utterance.onerror = (event) => {
+      // A new click cancels the previous utterance; that is not a failure.
+      if (event.error !== 'canceled' && event.error !== 'interrupted') {
+        setFailed(true);
+      }
+    };
     utteranceRef.current = utterance;
     setFailed(false);
     synth.speak(utterance);
@@ -212,7 +217,7 @@ export function LookupCard({ state, onOpen, onRetry, onClose }: LookupCardProps)
   if (state.status === 'preview') {
     return (
       <Button
-        className="fixed z-50 max-w-[240px] justify-start truncate"
+        className="pointer-events-auto fixed z-50 max-w-[240px] justify-start truncate"
         data-lookup-card=""
         onClick={onOpen}
         size="xs"
@@ -229,7 +234,7 @@ export function LookupCard({ state, onOpen, onRetry, onClose }: LookupCardProps)
   return (
     <Card
       aria-label={`Tra từ: ${state.text}`}
-      className="fixed z-50 gap-2 border-2 border-foreground py-2 shadow-[4px_4px_0_0_var(--foreground)]"
+      className="pointer-events-auto fixed z-50 gap-2 border-2 border-foreground py-2 shadow-[4px_4px_0_0_var(--foreground)]"
       data-lookup-card=""
       role="dialog"
       size="sm"

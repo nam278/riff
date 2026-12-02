@@ -1,6 +1,14 @@
-import { Check, ChevronRight } from 'lucide-react';
-import { memo, useEffect, useRef, type MouseEvent } from 'react';
+import { Check, Play } from 'lucide-react';
+import {
+  memo,
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from 'react';
 
+import { Button } from '@/components/ui/button';
 import { formatTime } from '@/lib/format';
 import type { Segment } from '@/lib/messages';
 import { riffStatus, type Progress } from '@/lib/storage';
@@ -50,6 +58,9 @@ export const SegmentList = memo(function SegmentList({
 }: SegmentListProps) {
   const listRef = useRef<HTMLUListElement>(null);
   const clickTimerRef = useRef<number | null>(null);
+  /** Pointer-down origin so a drag selection's release never seeks/plays. */
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const draggedRef = useRef(false);
 
   useEffect(
     () => () => {
@@ -60,26 +71,29 @@ export const SegmentList = memo(function SegmentList({
     [],
   );
 
+  const handleRowPointerDown = (event: PointerEvent<HTMLElement>) => {
+    pointerStartRef.current = { x: event.clientX, y: event.clientY };
+    draggedRef.current = false;
+  };
+
+  const handleRowPointerUp = (event: PointerEvent<HTMLElement>) => {
+    const start = pointerStartRef.current;
+    pointerStartRef.current = null;
+    if (start === null) {
+      return;
+    }
+    draggedRef.current =
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 4;
+  };
+
   const handleRowClick = (
-    event: MouseEvent<HTMLButtonElement>,
+    event: MouseEvent<HTMLElement>,
     segmentId: string,
   ) => {
-    const selection = window.getSelection();
-    if (
-      selection !== null &&
-      !selection.isCollapsed &&
-      selection.toString().trim().length > 0
-    ) {
-      const anchorElement =
-        selection.anchorNode instanceof Element
-          ? selection.anchorNode
-          : selection.anchorNode?.parentElement;
-      const rowElement = event.currentTarget.closest('[data-segment-id]');
-      // Releasing a drag over padding/timestamp/translation still belongs to
-      // the row; a selection must never seek or play the riff.
-      if (anchorElement?.closest('[data-segment-id]') === rowElement) {
-        return;
-      }
+    // A drag selected text and only released on this row: don't seek/play.
+    if (draggedRef.current) {
+      draggedRef.current = false;
+      return;
     }
     if (event.detail > 1) {
       return;
@@ -105,6 +119,29 @@ export const SegmentList = memo(function SegmentList({
       window.clearTimeout(clickTimerRef.current);
       clickTimerRef.current = null;
     }
+  };
+
+  const handleRowKeyDown = (
+    event: KeyboardEvent<HTMLDivElement>,
+    segmentId: string,
+  ) => {
+    if (event.key !== 'Enter' && event.key !== ' ') {
+      return;
+    }
+    if ((event.target as Element).closest('button') !== null) {
+      return;
+    }
+    event.preventDefault();
+    onSelect(segmentId);
+  };
+
+  const playRow = (event: MouseEvent<HTMLButtonElement>, segmentId: string) => {
+    event.stopPropagation();
+    if (draggedRef.current) {
+      draggedRef.current = false;
+      return;
+    }
+    onSelect(segmentId);
   };
 
   useEffect(() => {
@@ -222,21 +259,25 @@ export const SegmentList = memo(function SegmentList({
 
           return (
             <li data-segment-id={segment.id} key={segment.id}>
-              <button
+              <div
                 aria-current={active ? 'true' : undefined}
                 aria-label={`Riff ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(
                   segment.endMs / 1000,
                 )}: ${segment.text}${translation ? ` — ${translation}` : ''}`}
                 aria-pressed={active}
                 className={cn(
-                  'group flex w-full items-start gap-2.5 rounded-lg border-2 px-2.5 py-2 text-left transition-all outline-none select-text focus-visible:ring-3 focus-visible:ring-ring/50',
+                  'group flex w-full cursor-pointer items-start gap-2.5 rounded-lg border-2 px-2.5 py-2 text-left transition-all outline-none select-text focus-visible:ring-3 focus-visible:ring-ring/50',
                   active
                     ? 'comic-shadow-sm border-foreground bg-secondary/70'
                     : 'border-transparent hover:border-foreground/25 hover:bg-muted/60',
                 )}
                 onClick={(event) => handleRowClick(event, segment.id)}
                 onDoubleClick={handleRowDoubleClick}
-                type="button"
+                onKeyDown={(event) => handleRowKeyDown(event, segment.id)}
+                onPointerDown={handleRowPointerDown}
+                onPointerUp={handleRowPointerUp}
+                role="button"
+                tabIndex={0}
               >
                 <span
                   aria-hidden="true"
@@ -310,14 +351,18 @@ export const SegmentList = memo(function SegmentList({
                   ) : null}
                 </span>
 
-                <ChevronRight
-                  aria-hidden="true"
-                  className={cn(
-                    'mt-1 size-3.5 shrink-0 text-muted-foreground transition-transform select-none',
-                    active && 'translate-x-0.5 text-foreground',
-                  )}
-                />
-              </button>
+                <Button
+                  aria-label={`Phát riff ${index + 1}`}
+                  className="mt-0.5 size-7 shrink-0 rounded-full border-2 border-foreground bg-card p-0 text-foreground select-none"
+                  onClick={(event) => playRow(event, segment.id)}
+                  size="icon-sm"
+                  title="Phát câu này"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Play aria-hidden="true" className="size-3 fill-current" />
+                </Button>
+              </div>
             </li>
           );
         })}
