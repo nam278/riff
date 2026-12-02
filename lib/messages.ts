@@ -1,0 +1,125 @@
+/** Shared message/transcript contract (design spec §5, §9). Pure types only. */
+
+import type { LoopStopReason } from './loop';
+export type { LoopStopReason };
+
+export type Segment = {
+  id: string; // seg_<startMs>, stable across re-fetch
+  startMs: number;
+  endMs: number;
+  text: string;
+};
+
+export type TranscriptTrackKind = 'manual' | 'asr';
+export type TranscriptFormat = 'srv3' | 'json3';
+
+export type TranscriptFailureReason =
+  | 'no-captions'
+  /** The requested video is not the one in the resolved tab (no `<video>`). */
+  | 'no-video'
+  | 'blocked'
+  | 'login-required'
+  | 'live-unsupported'
+  | 'empty-track'
+  | 'parse-failed'
+  | 'fetch-failed';
+
+export type TranscriptResult =
+  | {
+      ok: true;
+      videoId: string;
+      title: string;
+      channel: string;
+      durationMs: number;
+      thumbnailUrl: string;
+      track: TranscriptTrackKind;
+      /** BCP-47 language of the chosen track, e.g. `en`, `en-US`. */
+      lang: string;
+      format: TranscriptFormat;
+      segments: Segment[];
+      parserVersion: number;
+    }
+  | {
+      ok: false;
+      reason: TranscriptFailureReason;
+    };
+
+/** Live player state read straight from `#movie_player video` (design spec §5). */
+export type VideoState = {
+  /** Filled in by the background router; only it knows the sender's tab id. */
+  tabId: number;
+  videoId: string | null;
+  currentTime: number;
+  duration: number;
+  paused: boolean;
+  hasVideo: boolean;
+  isLive: boolean;
+  isAd: boolean;
+};
+
+/**
+ * What the content script can answer: it never knows its own tab id, so the
+ * router adds `tabId` on the way back (design spec §5).
+ */
+export type ContentVideoState = Omit<VideoState, 'tabId'>;
+
+/** Background router failures the side panel can render (design spec §4.2, §5). */
+export type RouteErrorCode =
+  | 'no-youtube-tab'
+  | 'content-unavailable'
+  | 'invalid-message'
+  | 'route-failed';
+
+export type RouteError = { ok: false; error: RouteErrorCode };
+
+/**
+ * Why the mic-permission page could not open the microphone (design spec
+ * §8.1). Denied needs the site-settings deep link; not-found needs hardware;
+ * failed is a retryable device error.
+ */
+export type MicPermissionFailureReason = 'denied' | 'not-found' | 'failed';
+
+/**
+ * `mic-permission.html` → side panel broadcasts. These are extension-page
+ * messages, not routed commands: the background recognizes and ignores them.
+ */
+export type MicPermissionMessage =
+  | { type: 'MIC_PERMISSION_GRANTED' }
+  | { type: 'MIC_PERMISSION_DENIED'; reason: MicPermissionFailureReason };
+
+/** Content script acknowledgement for `PLAY_RIFF` / `STOP` / `SET_RATE`. */
+export type CommandResponse = { ok: true } | { ok: false; error: string };
+
+/** What the background router resolves any side-panel command to. */
+export type RouteResponse =
+  | VideoState
+  | TranscriptResult
+  | CommandResponse
+  | RouteError;
+
+/** Side panel / background → content script commands (design spec §5). */
+export type Msg =
+  | { type: 'GET_VIDEO_STATE'; tabId?: number }
+  | {
+      type: 'PLAY_RIFF';
+      tabId?: number;
+      startMs: number;
+      endMs: number;
+      rate: number;
+      repeats: number; // 1..9
+      gapMs: number; // time for the learner to speak
+    }
+  | { type: 'STOP'; tabId?: number }
+  | { type: 'SET_RATE'; tabId?: number; rate: number }
+  | { type: 'FETCH_TRANSCRIPT'; tabId?: number; videoId: string };
+
+/** Content script → side panel events (design spec §5). */
+export type LoopEvent =
+  | {
+      type: 'LOOP_PHASE';
+      phase: 'playing' | 'gap' | 'done';
+      repeatIndex: number;
+      repeats: number;
+    }
+  | { type: 'LOOP_STOPPED'; reason: LoopStopReason }
+  | { type: 'VIDEO_CHANGED'; videoId: string | null };

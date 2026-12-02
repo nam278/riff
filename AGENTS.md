@@ -1,23 +1,23 @@
-# Riff — Chrome extension for shadowing real speech
+# Riff — Chrome extension for drilling real speech
 
 > One repo. WXT Manifest V3 extension. No server, no account, no API key, no running cost.
 
 ## Project
 
-Riff turns any YouTube video with English captions into a drill: caption → sentence segments → loop one riff (5–15s) → record yourself → compare with the original.
+Riff turns any YouTube video with English captions into a drill: caption → sentence segments → loop one riff (4–12s, target 4–8) with a gap to speak → record yourself → compare with the original. V1 drills **Nhắc lại (repeat-after)**; nói đuổi (shadow đồng thời) is v1.1.
 
 | Layer | Stack | Role |
 |---|---|---|
 | Extension shell | WXT 0.21 · Manifest V3 · TypeScript | Side panel, content script, background service worker, manifest generation |
-| UI | React 18 · Tailwind CSS v4 · shadcn/ui (Base UI, copy-in) | Side panel only, single column, ~400px |
-| Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop state machine, storage types |
-| Storage | `chrome.storage.local` | Videos, segments, loop marks, attempt stats. No cloud. |
+| UI | React 18 · Tailwind CSS v4 · shadcn/ui (Base UI, copy-in) · zustand · zod · sonner | Side panel only, single column, ~400px |
+| Pure logic | TypeScript in `lib/` · Vitest | URL parsing, transcript parsing, sentence merging, loop/drill state machines, storage types |
+| Storage | `chrome.storage.local` | Videos, progress, riff status, loop marks. No cloud. |
 
-**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved. Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
+**Design truth:** `docs/product-truth/projects/riff/design-spec.md` — approved; v1.1 patched after spec review (2026-12-01). Do not re-brainstorm or reopen decisions; record implementation facts (spike results, exact library choices) in it, and put new decisions in a new issue/spec or ADR.
 
 For product truth maintenance, use the `maintain-product-truth-skill`.
 
-**Status:** spec approved; infrastructure + spike done. Product code starts in `lib/`.
+**Status:** spec v1.1 patched; infrastructure + spike done. Product code starts with the caption spike, then `lib/`.
 
 ## Workflow — MANDATORY
 
@@ -64,29 +64,40 @@ Rules:
 ## Architecture
 
 ```
-[Side panel: React]  ──GET_VIDEO_STATE / PLAY_SEGMENT / STOP──▶  [Background: SW]
-        │                                                             │
-        │  FETCH_TRANSCRIPT(videoId)                                  │ chrome.scripting message
-        ▼                                                             ▼
-[Background: fetch youtubei/v1/player + caption baseUrl]       [Content script: <video>]
-                                                                      │
-                                                               requestAnimationFrame loop
+[Side panel: React] --GET_VIDEO_STATE / PLAY_RIFF / STOP--> [Background: router + tab resolve]
+        │                                                              │
+        │ FETCH_TRANSCRIPT                                             │ chrome.tabs.sendMessage
+        ▼                                                              ▼
+[Background: fallback fetch]                                 [Content script isolated]
+                                                                       │  ▲
+                                                                       ▼  │ LOOP_PHASE / VIDEO_CHANGED
+                                                              [#movie_player video]
+                                                                       │
+                                                                       ▼
+                                                      [MAIN world: player response + getAudioTrack]
+                                                                       │
+                                                                       ▼
+                                                          fetch timedtext (srv3, same-origin)
 ```
 
-- **Content script** (`entrypoints/content.ts`): finds `document.querySelector('video')`, reads `currentTime`, obeys play/pause/seek/rate, reports SPA video changes. No UI, no drill logic.
-- **Background** (`entrypoints/background.ts`): message router + InnerTube fetch (host permissions bypass CORS). Holds no durable state — MV3 kills the worker at any time.
-- **Side panel** (`entrypoints/sidepanel/`): all UI, recording, loop orchestration, `chrome.storage.local`. Never touches the page's `document`.
+- **Content script — isolated** (`entrypoints/content.ts`): finds `#movie_player video`, reads `currentTime`, obeys play/pause/seek/rate, runs the loop with gap, reports SPA/ads/visibility changes. No UI, no drill logic.
+- **Content script — MAIN** (`entrypoints/youtube-main.content.ts`): reads `ytInitialPlayerResponse` and `#movie_player.getAudioTrack()`, posts tracks/metadata to the isolated script. No `chrome.*`, no `eval`.
+- **Background** (`entrypoints/background.ts`): message router, resolves active tab, fallback fetch. Holds no durable state — MV3 kills the worker at any time.
+- **Side panel** (`entrypoints/sidepanel/`): all UI, drill orchestration, recording, `chrome.storage.local`. Never touches the page's `document`.
+- **Mic permission page** (`entrypoints/mic-permission/`): grants microphone once from extension origin; side panel cannot reliably prompt.
 
 ### Hard rules
 
 1. **`lib/` never imports `chrome.*`** except `lib/storage.ts`; `lib/utils.ts` is the only UI helper (`cn`) allowed there. Pure TS otherwise, Vitest without Chrome. Playback portability depends on this.
-2. **Depend only on `document.querySelector('video')` and `#movie_player`** on YouTube. Never bind to class names.
-3. **Loop with `requestAnimationFrame`**, pause at `currentTime >= end - 0.03`, then seek to `start`. Never use `playerVars.end` or `timeupdate`.
-4. **No long-lived state in the service worker.** State lives in `chrome.storage.local` and the side panel.
-5. **Transcript is best-effort.** `no-captions` / `fetch-failed` still allows drilling via manual A/B marks. This fallback is mandatory.
+2. **Depend only on `#movie_player video` + `getVideoData()`** on YouTube. Never bind to layout class names. `ad-showing`/`ad-interrupting` are the only documented state-class exception.
+3. **Loop with `requestAnimationFrame`**, pause at `end - safety` (dynamic by frame/rate), wait for `seeked` before replay, and add a `gap` for the learner to speak. Never use `playerVars.end` or `timeupdate`. Pause on `visibilitychange`.
+4. **No long-lived state in the service worker.** State lives in `chrome.storage.local` and the side panel; zustand store is UI glue.
+5. **Transcript is best-effort.** Capture via MAIN world/runtime `pot`, fallback ANDROID 20.x; `no-captions`/`blocked` still allows drilling via manual A/B. This fallback is mandatory.
 6. **Default drill mode `repeat-after` pauses the video before recording.** Never capture speaker bleed.
 7. **Side panel is one column, ~400px.** Design mobile-first; no desktop dashboard layout.
 8. **No pronunciation scoring, no cloud, no account, no API key in v1.**
+9. **All UI primitives come from shadcn copy-ins** (Base UI, `base-nova`); no custom design system.
+10. **Microphone permission is granted from `mic-permission.html`**, not directly from the side panel.
 
 ### File layout
 
@@ -94,13 +105,17 @@ Rules:
 riff/
 ├── wxt.config.ts
 ├── entrypoints/
-│   ├── background.ts
-│   ├── content.ts
-│   └── sidepanel/{index.html,main.tsx,App.tsx,style.css}
-├── lib/{messages,youtube,loop,storage,format}.ts
-├── components/{VideoHeader,SegmentList,LoopBar,Recorder,EmptyState}.tsx
-├── components/ui/                 # shadcn copy-ins
-└── tests/{youtube,loop}.test.ts
+│   ├── background.ts              # router + tab resolve + fallback fetch
+│   ├── content.ts                 # video controller + loop + SPA/ads/visibility
+│   ├── content/transcript.ts      # runtime caption fetch + srv3 parse
+│   ├── youtube-main.content.ts    # MAIN world: player response + getAudioTrack
+│   ├── mic-permission/{index.html,main.tsx,page.css}
+│   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,rules.ts,guards.ts,progress.ts,messaging.ts,apply-theme.ts,ManualAbPanel.tsx,SavedVideosDialog.tsx,style.css,hooks/}
+├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,cues,recorder,storage,theme,format,utils}.ts
+├── components/{VideoHeader,SegmentList,LoopBar,DrillControls,TakeReview,Rating,Recorder,ThemeToggle,EmptyState}.tsx
+├── components/ui/                 # shadcn copy-ins (Base UI, base-nova)
+├── public/theme-init.js           # áp theme trước paint (CSP-safe)
+└── tests/{youtube,loop,drill,cues,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,setup}.test.ts + fixtures/youtube.ts
 ```
 
 ## Commands

@@ -1,176 +1,682 @@
-import { Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Clapperboard, Radio, Sparkles, TriangleAlert } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { useShallow } from 'zustand/react/shallow';
 
-import { LoopBar } from '@/components/LoopBar';
-import { Recorder } from '@/components/Recorder';
-import { SegmentList, type RiffSegment } from '@/components/SegmentList';
+import { DrillControls } from '@/components/DrillControls';
+import { EmptyState } from '@/components/EmptyState';
+import { SegmentList } from '@/components/SegmentList';
+import { TakeReview } from '@/components/TakeReview';
 import { VideoHeader } from '@/components/VideoHeader';
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from '@/components/ui/alert';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Toaster } from '@/components/ui/sonner';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { cueForText } from '@/lib/cues';
+import { recorderErrorMessage } from '@/lib/recorder';
+import { cn } from '@/lib/utils';
 
-const DEMO_VIDEO = {
-  title: 'How to speak so that people want to listen',
-  channel: 'Julian Treasure · TED',
-  badge: 'TED · EN',
-  duration: '9:58',
-  thumbnailUrl: 'https://i.ytimg.com/vi/eIho2S0ZahI/hqdefault.jpg',
-};
+import { ManualAbPanel } from './ManualAbPanel';
+import { SavedVideosDialog } from './SavedVideosDialog';
+import { useAbaPlayback } from './hooks/useAbaPlayback';
+import { useDrill } from './hooks/useDrill';
+import { useProgressPersistence } from './hooks/useProgressPersistence';
+import { useRecorder } from './hooks/useRecorder';
+import { useRiffSession } from './hooks/useRiffSession';
+import { useThemePreference } from './hooks/useThemePreference';
+import {
+  canStartRecording,
+  canStartTake2,
+  countPracticed,
+  gapMsForRange,
+  nextSegmentId,
+  selectActiveSegment,
+  selectLoopRange,
+  transcriptFailureCopy,
+} from './rules';
+import { useRiffStore } from './store';
 
-const DEMO_SEGMENTS: RiffSegment[] = [
-  {
-    id: 's1',
-    start: 12,
-    end: 17,
-    text: 'The human voice is the most powerful sound in the world.',
-    repeats: 3,
-    done: true,
-  },
-  {
-    id: 's2',
-    start: 17,
-    end: 22,
-    text: 'It can start a war, or say I love you.',
-    repeats: 3,
-  },
-  {
-    id: 's3',
-    start: 22,
-    end: 28,
-    text: "And yet, most people don't use it well.",
-    repeats: 2,
-  },
-  {
-    id: 's4',
-    start: 31,
-    end: 37,
-    text: 'Today I want to show you how to speak with impact.',
-    repeats: 3,
-  },
-  {
-    id: 's5',
-    start: 37,
-    end: 43,
-    text: "Let's start with the four things that ruin a speech.",
-    repeats: 2,
-  },
-];
+function LoadingRiffs() {
+  return (
+    <div aria-busy="true" aria-label="Đang tải phụ đề" className="flex flex-col gap-2">
+      <p className="text-[11px] font-black tracking-[0.14em] text-muted-foreground uppercase">
+        Đang tải phụ đề…
+      </p>
+      {[0, 1, 2, 3].map((row) => (
+        <Skeleton
+          className="h-[74px] w-full rounded-lg border-2 border-foreground/20"
+          key={row}
+        />
+      ))}
+    </div>
+  );
+}
 
 export default function App() {
-  const [segments, setSegments] = useState<RiffSegment[]>(DEMO_SEGMENTS);
-  const [activeId, setActiveId] = useState('s2');
-  const [speed, setSpeed] = useState(0.9);
-  const [playing, setPlaying] = useState(false);
-  const [recording, setRecording] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const [hasTake, setHasTake] = useState(false);
+  const session = useRiffSession();
+  useProgressPersistence();
+  const { theme, resolved, setTheme } = useThemePreference();
+  const [manualOpen, setManualOpen] = useState(false);
+
+  const view = useRiffStore(
+    useShallow((state) => ({
+      status: state.status,
+      videoId: state.videoId,
+      video: state.video,
+      segments: state.segments,
+      failure: state.failure,
+      routeError: state.routeError,
+      currentTimeMs: state.currentTimeMs,
+      durationMs: state.durationMs,
+      isAd: state.isAd,
+      isLive: state.isLive,
+      transcriptLoading: state.transcriptLoading,
+      activeSegmentId: state.activeSegmentId,
+      activeMarkId: state.activeMarkId,
+      rangeSource: state.rangeSource,
+      manualDraft: state.manualDraft,
+      repeats: state.repeats,
+      rate: state.rate,
+      gapMode: state.gapMode,
+      loopPhase: state.loopPhase,
+      loopRepeatIndex: state.loopRepeatIndex,
+      loopRepeats: state.loopRepeats,
+      loopDoneCount: state.loopDoneCount,
+      progress: state.progress,
+    })),
+  );
 
   useEffect(() => {
-    if (!recording) {
+    if (view.videoId === null || view.status !== 'ready') {
+      setManualOpen(false);
+    }
+  }, [view.videoId, view.status]);
+
+  const range = useMemo(
+    () => selectLoopRange(view),
+    [
+      view.activeMarkId,
+      view.activeSegmentId,
+      view.manualDraft,
+      view.rangeSource,
+      view.segments,
+    ],
+  );
+  const gapMs = range ? gapMsForRange(range.startMs, range.endMs, view.gapMode) : 0;
+  const practiced = countPracticed(view.progress, view.segments);
+  const riffCount = view.segments?.length ?? 0;
+  const activeIndex = view.segments
+    ? view.segments.findIndex((segment) => segment.id === view.activeSegmentId)
+    : -1;
+  const rangeLabel = !range
+    ? 'Chưa chọn riff'
+    : range.source === 'manual'
+      ? 'A/B thủ công'
+      : activeIndex >= 0
+        ? `Câu ${activeIndex + 1}`
+        : 'Riff';
+
+  const controlsDisabled =
+    view.isAd || view.isLive || view.status === 'live-unsupported' || view.videoId === null;
+  const manualDisabled =
+    controlsDisabled ||
+    view.status === 'loading' ||
+    view.transcriptLoading ||
+    view.videoId === null;
+
+  const activeSegment = useMemo(
+    () => selectActiveSegment(view),
+    [view.segments, view.activeSegmentId],
+  );
+  const riffDurationMs = range ? range.endMs - range.startMs : 0;
+  const drill = useDrill(view.loopPhase, view.loopDoneCount);
+  const recorder = useRecorder({
+    riffDurationMs,
+    disabled: controlsDisabled || range === null,
+    onDrillEvent: drill.dispatch,
+    onRecordingAborted: drill.rearm,
+    stopVideo: session.stopRiff,
+  });
+  const aba = useAbaPlayback({
+    range: range ? { startMs: range.startMs, endMs: range.endMs } : null,
+    rate: view.rate,
+    take: recorder.activeTake,
+    onDone: drill.reviewDone,
+    stopLoop: session.stopLoopIfNeeded,
+    playRangeOnce: session.playRangeOnce,
+  });
+  const cue = useMemo(
+    () => (activeSegment ? cueForText(activeSegment.text) : null),
+    [activeSegment],
+  );
+  const nextRiffId = nextSegmentId(view.segments, view.activeSegmentId);
+
+  const lastVideoIdRef = useRef(view.videoId);
+  useEffect(() => {
+    if (lastVideoIdRef.current === view.videoId) {
       return;
     }
+    lastVideoIdRef.current = view.videoId;
+    drill.videoChanged();
+    aba.cancel();
+    recorder.reset();
+  }, [view.videoId, drill.videoChanged, aba.cancel, recorder.reset]);
 
-    const timer = window.setInterval(() => {
-      setElapsed((seconds) => seconds + 1);
-    }, 1000);
+  const canRecord = canStartRecording({
+    controlsDisabled,
+    hasRange: range !== null,
+    recorderActive: recorder.active,
+    abaRunning: aba.running,
+    micBlocked: recorder.micBlocked,
+    drillPhase: drill.state.phase,
+    recordingStarted: drill.state.recordingStarted,
+    resumePhase: drill.state.resumePhase,
+  });
 
-    return () => window.clearInterval(timer);
-  }, [recording]);
+  const recordHint = recorder.micBlocked
+    ? null
+    : recorder.stage === 'permission'
+      ? 'Đang chờ cấp quyền micro…'
+      : recorder.stage === 'waiting-pause'
+        ? 'Đang dừng video trước khi thu…'
+        : recorder.stage === 'arming'
+          ? 'Đang khởi động micro…'
+          : recorder.stage === 'saving'
+            ? 'Đang lưu bản ghi…'
+            : recorder.stage === 'countdown'
+              ? 'Đếm ngược — bắt đầu nói khi hết số.'
+              : recorder.stage === 'recording'
+                ? 'Đang thu — bấm Dừng khi nói xong.'
+                : aba.running
+                  ? 'Đang phát cặp A/B/A — đợi xong rồi ghi.'
+                  : drill.state.phase === 'recording' && !drill.state.recordingStarted
+                    ? 'Hết lượt — bấm Ghi âm để nói.'
+                    : drill.state.phase === 'take2'
+                      ? 'Lượt ghi thứ 2 — bấm Ghi âm.'
+                      : drill.state.phase === 'reviewing' && !drill.state.reviewed
+                        ? 'Nghe cặp A/B/A rồi chọn Đạt hoặc Chưa.'
+                        : drill.state.phase === 'reviewing' && drill.state.reviewed
+                          ? 'Chọn Đạt nếu ổn, Chưa nếu muốn luyện lại.'
+                          : drill.state.phase === 'rated'
+                            ? drill.state.rating === 'good'
+                              ? 'Đạt — chọn Câu tiếp trong thẻ Bản ghi.'
+                              : 'Chưa — bấm Luyện lại trong thẻ Bản ghi.'
+                            : recorder.error
+                              ? recorderErrorMessage(recorder.error)
+                              : null;
 
-  const activeSegment =
-    segments.find((segment) => segment.id === activeId) ?? segments[0]!;
-  const practiced = segments.filter((segment) => segment.done).length;
+  const ratingDisabled =
+    controlsDisabled ||
+    range === null ||
+    aba.running ||
+    !(drill.state.phase === 'reviewing' && drill.state.reviewed);
 
-  const handleSelect = (id: string) => {
-    setActiveId(id);
-    setPlaying(false);
-    setRecording(false);
-    setElapsed(0);
-    setHasTake(false);
-  };
-
-  const stopRecording = () => {
-    setRecording(false);
-    setHasTake(elapsed > 0);
-  };
-
-  const handleTogglePlay = () => {
-    if (recording) {
-      stopRecording();
-    }
-
-    setPlaying((current) => !current);
-  };
-
-  const handleToggleRecord = () => {
-    if (recording) {
-      stopRecording();
+  const handleSelectRiff = (segmentId: string) => {
+    if (recorder.active) {
+      toast.info('Đang thu — dừng bản ghi trước khi đổi câu.');
       return;
     }
-
-    setPlaying(false);
-    setElapsed(0);
-    setHasTake(false);
-    setRecording(true);
+    aba.cancel();
+    recorder.clearTakes();
+    if (drill.state.phase === 'recording' || drill.state.phase === 'take2') {
+      // SELECT_RIFF deliberately refuses while the recorder is armed; moving
+      // to another riff means leaving that armed attempt.
+      drill.cancel();
+    }
+    drill.startRiff(segmentId);
+    void session.selectRiff(segmentId);
   };
 
-  const handleRepeatsChange = (nextRepeats: number) => {
-    setSegments((current) =>
-      current.map((segment) =>
-        segment.id === activeId
-          ? { ...segment, repeats: nextRepeats }
-          : segment,
-      ),
+  const handlePlay = () => {
+    if (recorder.active || aba.running) {
+      return;
+    }
+    const startingFresh =
+      drill.state.phase === 'idle' ||
+      drill.state.phase === 'next' ||
+      drill.state.phase === 'rated' ||
+      drill.state.phase === 'error';
+    if (startingFresh && range) {
+      aba.cancel();
+      recorder.clearTakes();
+      drill.startRiff(range.id);
+    }
+    void session.playRiff();
+  };
+
+  const handleRecord = () => {
+    if (recorder.canStop) {
+      recorder.stop();
+      return;
+    }
+    if (!canRecord) {
+      return;
+    }
+    if (drill.state.phase === 'error' && !recorder.micBlocked) {
+      // A hardware/temporary failure is retryable without a grant.
+      drill.micGranted();
+    }
+    // A/B/A must not play into the take. Cancelling bumps its run id, pauses
+    // the take `<audio>`, and stops the sequence before the closing original;
+    // the mic path additionally stops the video before recording starts.
+    aba.cancel();
+    void recorder.start();
+  };
+
+  const handleTake2 = () => {
+    if (
+      !canStartTake2({
+        recorderActive: recorder.active,
+        abaRunning: aba.running,
+        drillPhase: drill.state.phase,
+        reviewed: drill.state.reviewed,
+        rating: drill.state.rating,
+        take: drill.state.take,
+        takeCount: recorder.takes.length,
+      })
+    ) {
+      return;
+    }
+    aba.cancel();
+    drill.take2();
+    void recorder.start();
+  };
+
+  const handleRate = (rating: 'good' | 'again') => {
+    if (
+      aba.running ||
+      drill.state.phase !== 'reviewing' ||
+      !drill.state.reviewed ||
+      range === null
+    ) {
+      return;
+    }
+    drill.rate(rating);
+    session.rateRiff(range.id, rating);
+  };
+
+  const handleRetry = () => {
+    if (drill.state.phase !== 'rated' || range === null) {
+      return;
+    }
+    aba.cancel();
+    recorder.clearTakes();
+    drill.startRiff(range.id);
+    if (view.rangeSource === 'segment' && view.activeSegmentId) {
+      void session.selectRiff(view.activeSegmentId);
+    } else {
+      void session.playRiff();
+    }
+  };
+
+  const handleNext = () => {
+    if (drill.state.phase !== 'rated' || nextRiffId === null) {
+      return;
+    }
+    aba.cancel();
+    recorder.clearTakes();
+    drill.next(nextRiffId);
+    drill.startRiff(nextRiffId);
+    void session.selectRiff(nextRiffId);
+  };
+
+  const resetForRangeChange = (): boolean => {
+    if (recorder.active) {
+      toast.info('Đang thu — dừng bản ghi trước khi đổi mốc.');
+      return false;
+    }
+    aba.cancel();
+    recorder.clearTakes();
+    drill.cancel();
+    return true;
+  };
+
+  const handleSetPointA = () => {
+    if (resetForRangeChange()) {
+      void session.setPointA();
+    }
+  };
+  const handleSetPointB = () => {
+    if (resetForRangeChange()) {
+      void session.setPointB();
+    }
+  };
+  const handleNudgePoint = (which: 'a' | 'b', deltaMs: number) => {
+    if (resetForRangeChange()) {
+      session.nudgePoint(which, deltaMs);
+    }
+  };
+  const handlePlayManual = () => {
+    if (recorder.active) {
+      return;
+    }
+    aba.cancel();
+    recorder.clearTakes();
+    if (range) {
+      drill.startRiff(range.id);
+    }
+    void session.playManual();
+  };
+  const handleSaveMark = () => {
+    if (resetForRangeChange()) {
+      void session.saveMark();
+    }
+  };
+  const handleSelectMark = (markId: string) => {
+    if (resetForRangeChange()) {
+      void session.selectMark(markId);
+    }
+  };
+
+  const takeReview = (
+    <TakeReview
+      abaError={aba.error}
+      abaRunning={aba.running}
+      abaStage={aba.stage}
+      activeTakeId={recorder.activeTake?.id ?? null}
+      audioWarning={recorder.audioWarning}
+      cue={cue}
+      drillPhase={drill.state.phase}
+      nextAvailable={nextRiffId !== null}
+      onNext={handleNext}
+      onOpenMicSettings={recorder.openSettings}
+      onPlayAba={() => {
+        void aba.play();
+      }}
+      onRetry={handleRetry}
+      onStopRecord={recorder.stop}
+      onTake2={handleTake2}
+      rating={drill.state.rating}
+      recorder={{
+        stage: recorder.stage,
+        countdown: recorder.countdown,
+        elapsedMs: recorder.elapsedMs,
+        autoStopMs: recorder.autoStopMs,
+        error: recorder.error,
+        micBlocked: recorder.micBlocked,
+      }}
+      reviewed={drill.state.reviewed}
+      riffDurationMs={riffDurationMs > 0 ? riffDurationMs : null}
+      takeNumber={drill.state.take}
+      takes={recorder.takes}
+    />
+  );
+
+  const disabledReason = view.isAd
+    ? 'Đang quảng cáo — loop tạm dừng.'
+    : view.isLive || view.status === 'live-unsupported'
+      ? 'Video live chưa hỗ trợ.'
+      : view.videoId === null
+        ? 'Mở một video YouTube để bắt đầu.'
+        : range === null
+          ? 'Chọn một riff hoặc đặt A/B bên dưới.'
+          : null;
+
+  const headerLoading =
+    !view.video && (view.status === 'loading' || view.transcriptLoading);
+  const showVideoHeader =
+    view.video !== null || view.videoId !== null || headerLoading;
+  const badge =
+    view.status === 'manual'
+      ? 'A/B'
+      : view.video
+        ? view.video.track === 'asr'
+          ? 'EN · ASR'
+          : 'EN · thủ công'
+        : '—';
+  const thumbnailUrl =
+    view.video?.thumbnailUrl ??
+    (view.videoId ? `https://i.ytimg.com/vi/${view.videoId}/mqdefault.jpg` : null);
+
+  const failureCopy = view.failure ? transcriptFailureCopy(view.failure) : null;
+
+  const handleOpenManual = () => {
+    if (view.status === 'manual') {
+      document
+        .getElementById('manual-ab-inline')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    setManualOpen(true);
+  };
+
+  const manualPanel = (
+    <ManualAbPanel
+      activeMarkId={view.activeMarkId}
+      className="border-0 shadow-none"
+      currentTimeMs={view.currentTimeMs}
+      disabled={view.isAd}
+      draft={view.manualDraft}
+      marks={view.progress.loopMarks}
+      onDeleteMark={(markId) => {
+        void session.deleteMark(markId);
+      }}
+      onNudge={handleNudgePoint}
+      onPlay={handlePlayManual}
+      onSave={handleSaveMark}
+      onSelectMark={handleSelectMark}
+      onSetA={handleSetPointA}
+      onSetB={handleSetPointB}
+    />
+  );
+
+  const failureAlert = failureCopy ? (
+    <Alert
+      className={cn(
+        'comic-panel border-2 border-foreground',
+        failureCopy.tone === 'destructive' ? 'bg-destructive/10' : 'bg-secondary/50',
+      )}
+      variant={failureCopy.tone === 'destructive' ? 'destructive' : 'default'}
+    >
+      <TriangleAlert aria-hidden="true" />
+      <AlertTitle className="text-sm font-black">{failureCopy.title}</AlertTitle>
+      <AlertDescription className="text-sm">{failureCopy.description}</AlertDescription>
+    </Alert>
+  ) : null;
+
+  const content = (() => {
+    if (view.status === 'no-youtube-tab') {
+      return <EmptyState kind="no-youtube-tab" onRetry={session.refresh} />;
+    }
+    if (view.status === 'content-unavailable') {
+      return <EmptyState kind="content-unavailable" onRetry={session.refresh} />;
+    }
+    if (view.status === 'no-video') {
+      return <EmptyState kind="no-video" onRetry={session.refresh} />;
+    }
+    if (view.status === 'live-unsupported' || view.isLive) {
+      return (
+        <Alert
+          className="comic-panel border-2 border-foreground bg-destructive/10"
+          variant="destructive"
+        >
+          <Radio aria-hidden="true" />
+          <AlertTitle className="text-sm font-black">Video live chưa hỗ trợ</AlertTitle>
+          <AlertDescription className="text-sm">
+            Loop cần video có thể tua. Mở một video đã phát xong hoặc bản ghi để luyện.
+          </AlertDescription>
+        </Alert>
+      );
+    }
+    if (view.status === 'error') {
+      return (
+        <EmptyState
+          detail={
+            view.routeError ? `Chi tiết kỹ thuật: ${view.routeError}` : null
+          }
+          kind="error"
+          onRetry={session.refresh}
+        />
+      );
+    }
+    if (view.status === 'loading' || view.transcriptLoading) {
+      return <LoadingRiffs />;
+    }
+    if (view.status === 'manual') {
+      return (
+        <>
+          {failureAlert}
+          <div id="manual-ab-inline">{manualPanel}</div>
+          {takeReview}
+        </>
+      );
+    }
+
+    return (
+      <>
+        {failureAlert}
+        {view.segments && view.segments.length > 0 ? (
+          <SegmentList
+            activeId={view.activeSegmentId}
+            onSelect={handleSelectRiff}
+            progress={view.progress}
+            repeatsFallback={view.repeats}
+            segments={view.segments}
+          />
+        ) : (
+          <LoadingRiffs />
+        )}
+        {takeReview}
+      </>
     );
-  };
+  })();
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-[440px] flex-col gap-3 p-3 pb-6">
-      <header className="flex items-center justify-between">
-        <div className="flex items-end gap-2">
-          <h1 className="comic-title text-4xl leading-none">RIFF!</h1>
-          <span className="comic-shadow-sm mb-0.5 flex items-center gap-1 rounded-full border-2 border-foreground bg-secondary px-2 py-0.5 text-[0.55rem] font-black tracking-[0.14em] uppercase">
-            <Sparkles className="size-3" />
-            shadow lab
-          </span>
-        </div>
-      </header>
+    <TooltipProvider delay={250}>
+      <div className="mx-auto flex h-dvh w-full max-w-[400px] flex-col overflow-hidden bg-background">
+        <header className="shrink-0 px-3 pt-2.5">
+          <div className="mb-2 flex items-end justify-between gap-2">
+            <div className="flex items-end gap-2">
+              <h1 className="comic-title text-3xl leading-none">RIFF!</h1>
+              <span className="comic-shadow-sm mb-0.5 flex items-center gap-1 rounded-full border-2 border-foreground bg-secondary px-2 py-0.5 text-[11px] font-black tracking-[0.12em] uppercase">
+                <Sparkles aria-hidden="true" className="size-3" />
+                Luyện nói
+              </span>
+            </div>
+            <div className="flex items-center gap-1 pb-0.5">
+              <span className="text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
+                Nhắc lại
+              </span>
+              <SavedVideosDialog />
+              <ThemeToggle
+                onChange={setTheme}
+                resolved={resolved}
+                theme={theme}
+              />
+            </div>
+          </div>
 
-      <VideoHeader
-        badge={DEMO_VIDEO.badge}
-        channel={DEMO_VIDEO.channel}
-        duration={DEMO_VIDEO.duration}
-        practiced={practiced}
-        riffCount={segments.length}
-        thumbnailUrl={DEMO_VIDEO.thumbnailUrl}
-        title={DEMO_VIDEO.title}
-      />
+          {showVideoHeader ? (
+            <VideoHeader
+              badge={badge}
+              channel={view.video?.channel ?? null}
+              durationMs={view.video?.durationMs ?? view.durationMs}
+              loading={headerLoading}
+              practiced={practiced}
+              riffCount={riffCount}
+              thumbnailUrl={thumbnailUrl}
+              title={view.video?.title ?? null}
+            />
+          ) : null}
+        </header>
 
-      <SegmentList
-        activeId={activeSegment.id}
-        onSelect={handleSelect}
-        practiced={practiced}
-        segments={segments}
-      />
+        <main className="flex min-h-0 flex-1 flex-col">
+          {view.isAd ? (
+            <div className="shrink-0 px-3 pt-2">
+              <Alert className="comic-panel border-2 border-foreground bg-secondary/60">
+                <Clapperboard aria-hidden="true" />
+                <AlertTitle className="text-sm font-black">Đang quảng cáo</AlertTitle>
+                <AlertDescription className="text-sm">
+                  Loop tạm dừng. Panel sẽ chạy lại sau quảng cáo.
+                </AlertDescription>
+              </Alert>
+            </div>
+          ) : null}
 
-      <LoopBar
-        end={activeSegment.end}
-        onRepeatsChange={handleRepeatsChange}
-        onSpeedChange={setSpeed}
-        onTogglePlay={handleTogglePlay}
-        playing={playing}
-        repeats={activeSegment.repeats}
-        speed={speed}
-        start={activeSegment.start}
-      />
+          <ScrollArea className="min-h-0 flex-1">
+            <div className="flex min-h-full flex-col gap-3 px-3 py-3">{content}</div>
+          </ScrollArea>
+        </main>
 
-      <Recorder
-        elapsed={elapsed}
-        hasTake={hasTake}
-        onToggleRecord={handleToggleRecord}
-        recording={recording}
-      />
+        <DrillControls
+          canCompare={
+            recorder.takes.length > 0 &&
+            range !== null &&
+            !controlsDisabled &&
+            !recorder.active
+          }
+          canRecord={canRecord}
+          compareRunning={aba.running}
+          countdown={recorder.countdown}
+          disabled={controlsDisabled}
+          disabledReason={disabledReason}
+          drillPhase={drill.state.phase}
+          gapMode={view.gapMode}
+          gapMs={gapMs}
+          loopRepeats={view.loopRepeats}
+          manualActive={view.rangeSource === 'manual'}
+          manualDisabled={manualDisabled || recorder.active}
+          micBlocked={recorder.micBlocked}
+          onCompare={() => {
+            if (recorder.active || aba.running) {
+              return;
+            }
+            void aba.play();
+          }}
+          onGapModeChange={session.setGapMode}
+          onOpenManual={handleOpenManual}
+          onOpenMicSettings={recorder.openSettings}
+          onPlay={handlePlay}
+          onRate={handleRate}
+          onRateChange={session.setRate}
+          onRateCommit={session.commitRate}
+          onRecord={handleRecord}
+          onRepeatsChange={session.setRepeats}
+          onStop={() => {
+            aba.cancel();
+            void session.stopRiff();
+          }}
+          onStopRecord={recorder.stop}
+          phase={view.loopPhase}
+          range={range}
+          rangeLabel={rangeLabel}
+          rate={view.rate}
+          ratingDisabled={ratingDisabled}
+          ratingValue={drill.state.rating}
+          recordHint={recordHint}
+          recorderStage={recorder.stage}
+          repeatIndex={view.loopRepeatIndex}
+          repeats={view.repeats}
+        />
 
-      <p className="px-1 text-center text-[0.55rem] font-extrabold tracking-[0.14em] text-muted-foreground uppercase">
-        UI preview · demo video · drill engine next
-      </p>
-    </main>
+        <Dialog onOpenChange={setManualOpen} open={manualOpen}>
+          <DialogContent className="max-h-[85dvh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="comic-title text-2xl">Đặt A/B thủ công</DialogTitle>
+              <DialogDescription className="text-sm">
+                Tua video trên YouTube tới chỗ muốn luyện, rồi đặt A và B. Panel chỉ đọc
+                thời điểm hiện tại của video, không tự tua.
+              </DialogDescription>
+            </DialogHeader>
+            {manualPanel}
+          </DialogContent>
+        </Dialog>
+
+        <Toaster position="top-center" />
+      </div>
+    </TooltipProvider>
   );
 }

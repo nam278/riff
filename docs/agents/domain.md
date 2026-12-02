@@ -22,13 +22,13 @@ Single-context repo:
 │   └── product-truth/
 │       ├── glossary.md
 │       ├── projects/riff/design-spec.md             ← design truth
-│       └── flows/shadowing-loop.md
+│       └── flows/drill-loop.md
 └── lib/
 ```
 
 ## Use the glossary's vocabulary
 
-When output names a domain concept (issue title, refactor proposal, hypothesis, test name), use the term as defined in the design spec or `docs/product-truth/glossary.md`. In particular: **riff** is one 5–15s segment, **segment** is the caption-derived sentence, **drill** is one practice mode, **attempt** is one recording pass. Don't drift to synonyms the spec avoids.
+When output names a domain concept (issue title, refactor proposal, hypothesis, test name), use the term as defined in the design spec or `docs/product-truth/glossary.md`. In particular: **riff** is one 4–12s segment (target 4–8s), **segment** is the caption-derived sentence, **drill** is one practice mode, **take** is one recording pass, and **repeat-after** is the v1 technique (not simultaneous shadowing). Don't drift to synonyms the spec avoids.
 
 ## Flag ADR conflicts
 
@@ -36,4 +36,4 @@ If your output contradicts an existing ADR, surface it explicitly rather than si
 
 > _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
 
-The approved design spec is frozen; changing it requires a new issue/spec, not a silent edit.
+The approved design spec is frozen; changing it requires a new issue/spec, not a silent edit. (The v1.1 patch was applied after the 2026-12-01 review; future changes still require an issue/spec.)

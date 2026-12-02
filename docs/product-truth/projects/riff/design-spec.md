@@ -1,308 +1,523 @@
 ---
-title: Riff Design Spec v1
+title: Riff Design Spec v1.1
 status: current
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 document_type: reference
 ---
 
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Trạng thái:** Đã duyệt (2026-12-01)
+**Phiên bản:** 1.1 — sau rà soát spec và kiểm chứng kỹ thuật
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02)
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
-> Một *riff* là đơn vị học: một đoạn 5–15 giây lấy từ video YouTube. Shadowing là kỹ thuật drill đầu tiên; sau này thêm dictation, ngữ điệu, cụm từ — tất cả vẫn drill trên riff.
+> Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. V1 dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc. Nói đuổi (shadow đồng thời) để v1.1.
 
 ---
 
 ## 1. Vấn đề
 
-Shadowing hiệu quả cần một vòng lặp rất ngắn: nghe một câu 5–15 giây → nói lại → nghe lại giọng mình → so với bản gốc → lặp. Làm thủ công trên YouTube phải tua bằng chuột, bấm space, không có chỗ ghi âm, không đánh dấu được câu nào đã tập.
+Một vòng luyện nói theo mẫu hiệu quả cần rất ngắn: nghe một câu → nói lại → nghe lại giọng mình → so với bản gốc → lặp. Làm thủ công trên YouTube phải tua bằng chuột, bấm space, không có chỗ ghi âm, không đánh dấu được câu nào đã tập.
 
-Các extension hiện có (Language Reactor, eJOY, Toucan) mạnh về phụ đề song ngữ và tra từ, nhưng không tối ưu cho vòng **nói lại và so sánh**.
+Thị trường **không còn trống** ở phần “record & compare”: eJOY, Deep Shadow, Enjoy Echo, Sada, Trancy, Lingopie đều đã làm một phần. Nhưng nó **bị phân mảnh**:
+
+- Subtitle suite (Language Reactor, Trancy, asbplayer) mạnh về hiểu và tra từ, nhưng thường thiếu vòng nói hoặc ghi âm.
+- Drill app (eJOY, Enjoy, ShadowEcho) mạnh về nói nhưng thường cần account/cloud/AI score.
+- Chưa app nào làm đủ tổ hợp: **local + không account + nhớ trạng thái từng câu + UI tiếng Việt + chạy trên video YouTube tự chọn + fallback A/B khi không có caption**.
+
+Riff nhắm vào tổ hợp đó, không nhắm vào “app shadowing đầu tiên”.
 
 ## 2. Mục tiêu v1
 
-V1 chỉ làm **một** kỹ thuật: shadowing. Nhưng mọi thứ phía dưới (segment, loop engine, ghi âm, lưu trữ) được thiết kế quanh *riff* chứ không quanh shadowing, để thêm kỹ thuật mới về sau chỉ là thêm một chế độ drill — không đụng vào hạ tầng.
+V1 làm **một** kỹ thuật: **Nhắc lại (repeat-after)**. Hạ tầng vẫn thiết kế quanh *riff* để thêm kỹ thuật mới sau này chỉ là thêm một chế độ drill.
 
 Cụ thể:
 
-1. Cài unpacked là dùng được, trên bất kỳ video YouTube nào có caption tiếng Anh.
-2. Vòng drill hoàn chỉnh: tự chia câu → loop đúng câu → ghi âm → nghe lại → đánh dấu tốt/chưa tốt.
-3. Chạy hoàn toàn local: không server, không tài khoản, không chi phí vận hành.
-4. Không phụ thuộc API key hay OAuth.
+1. Cài unpacked là dùng được trên video YouTube watch page có caption tiếng Anh.
+2. Vòng drill hoàn chỉnh: chia câu → loop có gap để nói theo → ghi âm → nghe A/B/A → đánh dấu Đạt/Chưa → next.
+3. Chạy hoàn toàn local: không server, không tài khoản, không chi phí vận hành, không API key.
+4. Không caption vẫn drill được bằng manual A/B; đây là mode hạng nhất, không phải màn lỗi.
+5. Mục tiêu trải nghiệm: **time-to-first-loop < 60 giây**; người dùng tự chọn một phiên 5–8 phút (session-lite 8–10 phút ở v1.1); không chấm điểm phát âm.
+6. “Đủ tốt” = người nghe hiểu câu ngay lần đầu và mục tiêu của riff có mặt (đuôi/trọng âm/nối), **không** phải giống accent native.
 
 ## 3. Không nằm trong v1
 
-- Các kỹ thuật drill khác ngoài shadowing (dictation, ngữ điệu, cụm từ). Hạ tầng riff đã tính sẵn chỗ, nhưng v1 chỉ làm một chế độ để giữ phạm vi.
-- Chấm điểm phát âm tự động (word-level hoặc phoneme-level). Cần Azure Pronunciation Assessment hoặc Whisper; để phase 2.
+- **Nói đuổi (shadow đồng thời)** — cần tai nghe, run 20–60s, không thu hoặc thu có cảnh báo; để v1.1.
+- **Session 8–10 phút** (queue 3 mới + 2 ôn, summary) — v1.1.
+- **Lưu bản ghi** — v1 chỉ giữ 2 take trong memory/session; persist 1 take mốc ở v1.1.
+- Các kỹ thuật drill khác: dictation, ngữ điệu, cụm từ.
+- Chấm điểm phát âm tự động (word-level hoặc phoneme-level).
 - Dịch câu sang tiếng Việt tự động.
-- Đồng bộ đám mây, tài khoản, chia sẻ giữa người dùng.
+- Đồng bộ đám mây, tài khoản, chia sẻ.
 - Mobile / Safari.
 - Tải video hoặc tách audio khỏi YouTube.
+- Live stream; Shorts chỉ best-effort, không nằm trong tiêu chí v1.
+- Video age-restricted: best-effort; nếu không lấy được caption thì manual A/B.
 
 ## 4. Kiến trúc
 
-Extension Manifest V3, ba context tách biệt:
+Extension Manifest V3, bốn context chính và một trang phụ:
 
 | Context | Trách nhiệm | Không được làm |
 |---|---|---|
-| **Content script** (chạy trên `youtube.com`) | Tìm thẻ `<video>`, đọc `currentTime`, ra lệnh play/pause/seek/rate, phát hiện đổi video (SPA) | Không chứa UI, không chứa logic drill |
-| **Background service worker** | Fetch transcript (được `host_permissions` miễn CORS), điều phối message | Không giữ state lâu dài (SW bị kill bất kỳ lúc nào) |
-| **Side panel** (React app) | Toàn bộ UI: danh sách câu, loop, ghi âm, lưu trữ | Không gọi thẳng `document` của trang YouTube |
+| **Content script — isolated** (chạy trên `youtube.com`) | Tìm `#movie_player video`, đọc `currentTime`, ra lệnh play/pause/seek/rate, chạy loop, phát hiện đổi video/ads/tab ẩn | Không chứa UI, không chứa logic drill |
+| **Content script — MAIN world** (`youtube-main.content.ts`) | Đọc `ytInitialPlayerResponse`, `#movie_player.getAudioTrack()`, gửi track list qua `window.postMessage` | Không dùng `chrome.*`; không `eval`/`new Function` |
+| **Background service worker** | Message router, resolve tab, fallback fetch transcript, không giữ state | Không giữ state lâu dài (SW bị kill bất kỳ lúc nào) |
+| **Side panel** (React app) | Toàn bộ UI: danh sách riff, loop, ghi âm, review, lưu trữ | Không gọi thẳng `document` của trang YouTube |
+| **Mic permission page** (`mic-permission.html`) | Xin quyền micro một lần từ extension origin | Không chứa drill UI |
 
 **Vì sao side panel thay vì overlay trong trang:**
+
 - Không tranh layout với YouTube, không vỡ khi họ A/B test DOM.
-- Tồn tại xuyên navigation, không bị unmount khi YouTube chuyển trang.
-- Có origin riêng (`chrome-extension://`) nên `getUserMedia` xin quyền một lần, ổn định.
+- Tồn tại xuyên navigation của YouTube SPA; panel global còn sống khi chuyển tab (xem §4.2).
+- Có origin riêng (`chrome-extension://`) nên quyền micro gắn với extension origin, không phụ thuộc page.
 
-**Vì sao không cần server:** content script không bị CORS. Nhưng fetch transcript phải chạy ở background/content (nơi có `host_permissions`), không phải ở side panel. Đây là lý do duy nhất extension thắng web app.
+**Vì sao không cần server:** content script chạy trên `youtube.com` nên fetch `/youtubei/v1/player` và `/api/timedtext` là **same-origin**, tự gửi cookie. Background có `host_permissions` chỉ là fallback cross-origin. Câu cũ “content script không bị CORS” là sai: content script vẫn chịu same-origin policy; nó chỉ thuận lợi vì đang ở đúng origin.
 
-## 5. Luồng dữ liệu
+### 4.1. Panel mở thế nào
+
+- Background gọi `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`.
+- User bấm icon Riff một lần; Chrome không cho extension tự mở panel khi vào trang.
+- Panel **global** (không tab-specific). Background re-resolve active tab cho **mỗi command**; side panel poll `GET_VIDEO_STATE` ~1s và reset khi `videoId`/`tabId` đổi hoặc không còn video. Không cần `tabs.onActivated` listener trong background; panel sở hữu việc hiển thị EmptyState khi tab không phải YouTube.
+- Nếu extension vừa cài/reload mà tab YouTube đang mở, cần reload tab một lần để content script inject.
+
+### 4.2. Tab resolution
+
+Side panel không nhận được `sender.tab`; background resolve tab YouTube đang active bằng `chrome.tabs.query({ active: true, lastFocusedWindow: true })` (hoặc `windowId` của panel), cache `tabId`, refresh khi tab đổi. Mọi message command mang `tabId` hoặc được background gắn tabId trước khi route. Không gửi lệnh mù vào tab cũ.
+
+### 4.3. Luồng dữ liệu
 
 ```
-[Side panel]  --getVideoState-->  [Background]  --sendMessage-->  [Content script]
-                                                                        |
-                                                                   thẻ <video>
-[Side panel]  --fetchTranscript(videoId)-->  [Background]  --fetch--> youtube.com
+[Side panel] --GET_VIDEO_STATE / PLAY_RIFF / STOP--> [Background] --route--> [Content script isolated]
+       |                                                    |                        |
+       |                                                    |                   [#movie_player video]
+       |                                                    |
+       |<--LOOP_PHASE / VIDEO_CHANGED / LOOP_STOPPED--------|
+       |
+       |--FETCH_TRANSCRIPT(videoId)--> [Background] --route--> [Content script isolated]
+                                                                     |
+                                                          [MAIN world: player response + tracks]
+                                                                     |
+                                                          fetch timedtext (same-origin, srv3)
 ```
 
-Side panel hỏi trạng thái video theo nhịp 100ms trong lúc loop đang chạy. Không dùng event stream cho v1 — đơn giản hơn, đủ nhanh.
+Side panel nghe event; không poll 100ms. Fallback poll `GET_VIDEO_STATE` 1s/lần khi cần. 10 msg/s còn đánh thức service worker liên tục.
 
-### Hợp đồng message
+## 5. Hợp đồng message
 
 ```ts
 // lib/messages.ts
 export type Msg =
-  | { type: "GET_VIDEO_STATE" }
-  | { type: "PLAY_SEGMENT"; start: number; end: number; rate: number }
-  | { type: "STOP" }
-  | { type: "SET_RATE"; rate: number }
-  | { type: "FETCH_TRANSCRIPT"; videoId: string };
+  | { type: 'GET_VIDEO_STATE'; tabId?: number }
+  | {
+      type: 'PLAY_RIFF';
+      tabId?: number;
+      startMs: number;
+      endMs: number;
+      rate: number;
+      repeats: number;   // 1..9
+      gapMs: number;     // thời gian để người học nói
+    }
+  | { type: 'STOP'; tabId?: number }
+  | { type: 'SET_RATE'; tabId?: number; rate: number }
+  | { type: 'FETCH_TRANSCRIPT'; tabId?: number; videoId: string };
 
 export type VideoState = {
+  tabId: number;
   videoId: string | null;
   currentTime: number;
   duration: number;
   paused: boolean;
   hasVideo: boolean;
+  isLive: boolean;
+  isAd: boolean;
+};
+
+export type Segment = {
+  id: string;        // seg_<startMs>, ổn định qua re-fetch
+  startMs: number;
+  endMs: number;
+  text: string;
 };
 
 export type TranscriptResult =
-  | { ok: true; segments: Segment[] }
-  | { ok: false; reason: "no-captions" | "fetch-failed" | "parse-failed" };
+  | {
+      ok: true;
+      videoId: string;
+      title: string;
+      channel: string;
+      durationMs: number;
+      thumbnailUrl: string;
+      track: 'manual' | 'asr';
+      lang: string;
+      format: 'srv3' | 'json3';
+      segments: Segment[];
+      parserVersion: number;
+    }
+  | {
+      ok: false;
+      reason:
+        | 'no-captions'
+        | 'no-video'
+        | 'blocked'
+        | 'login-required'
+        | 'live-unsupported'
+        | 'empty-track'
+        | 'parse-failed'
+        | 'fetch-failed';
+    };
+
+export type LoopEvent =
+  | { type: 'LOOP_PHASE'; phase: 'playing' | 'gap' | 'done'; repeatIndex: number; repeats: number }
+  | { type: 'LOOP_STOPPED'; reason: 'user' | 'ended' | 'video-changed' | 'hidden' | 'ad' | 'autoplay-blocked' }
+  | { type: 'VIDEO_CHANGED'; videoId: string | null };
 ```
+
+- `PLAY_RIFF` mang đủ `repeats` và `gapMs`; content script sở hữu loop.
+- `LOOP_PHASE` báo để side panel hiện “Đang phát / Tới lượt bạn / Xong”.
+- `STOP` dừng loop và pause video.
+- `SET_RATE` áp dụng giữa chừng; content script re-apply sau seek/ad.
+- `FETCH_TRANSCRIPT` do content script xử lý; background chỉ route/fallback.
 
 ## 6. Lấy transcript
 
-Gọi InnerTube player endpoint từ background:
+### 6.1. Đường lấy (layered)
 
-```ts
-POST https://www.youtube.com/youtubei/v1/player
-{
-  context: { client: { clientName: "ANDROID", clientVersion: "19.09.37" } },
-  videoId
-}
-```
+Không hardcode một client/version. Thứ tự:
 
-Từ response lấy `captions.playerCaptionsTracklistRenderer.captionTracks[]`. Chọn track theo thứ tự ưu tiên:
+1. **Runtime player (tốt nhất, khi video đã play):** MAIN-world đọc `#movie_player.getAudioTrack()?.captionTracks`. Sau khi video play, track có `pot`. Fetch same-origin với `fmt=srv3`, `c=WEB`, giữ `pot`/`potc` nếu có. Thiếu `c=WEB` thì có `pot` vẫn có thể trả 0 byte.
+2. **ANDROID 20.x (khi video pause hoặc runtime fail):** gọi `POST /youtubei/v1/player` với client `ANDROID`, version còn sống (test hiện tại: `20.03.25`, `20.10.38`; **không** dùng `19.09.37` — trả HTTP 400). Đặt version trong một constant `lib/youtube.ts`, có test phát hiện 400 và track rỗng.
+3. **Page response:** `ytInitialPlayerResponse` chỉ dùng để lấy metadata + track list. URL trong response có thể có `exp=xpe` và trả 200 rỗng nếu thiếu `pot`; không dùng làm nguồn nội dung chính.
+4. **Transcript panel:** scrape `Show transcript` là fallback tuỳ chọn, **chưa triển khai**; nếu làm thì cô lập trong `lib/youtube-dom.ts`, chấp nhận vỡ khi YouTube đổi.
+5. **Manual A/B:** luôn có; không coi là lỗi hiếm.
 
-1. `languageCode` bắt đầu bằng `en` và `kind !== "asr"` (bản người làm, có dấu câu)
-2. `languageCode` bắt đầu bằng `en` (kể cả `asr`)
-3. Bỏ cuộc → `no-captions`
+### 6.2. URL và format
 
-Fetch `baseUrl + "&fmt=json3"`, parse `events[]`:
+- Luôn dùng `URL`/`URLSearchParams`; không nối chuỗi.
+- `baseUrl` thường đã có `fmt=srv3`; `baseUrl + "&fmt=json3"` bị bỏ qua và trả XML. Dùng `u.searchParams.set('fmt', 'srv3')`.
+- Ưu tiên **srv3** vì ASR json3 là rolling window, overlap, `aAppend`, dễ lặp text.
+- Resolve `baseUrl` relative với `https://www.youtube.com`; giải mã HTML entity (`&amp;`).
+- Kiểm tra `response.ok`, `content-type`, `text.length === 0`. **HTTP 200 body rỗng không phải thành công.**
 
-```ts
-type Json3Event = {
-  tStartMs: number;
-  dDurationMs?: number;
-  segs?: { utf8: string }[];
-};
-```
+### 6.3. Chọn track
 
-### Gộp thành câu
+1. `languageCode` bắt đầu bằng `en` và `kind !== 'asr'` và `vssId` không bắt đầu `a.` (bản người làm).
+2. `languageCode` bắt đầu bằng `en` (kể cả `asr`).
+3. Không có → `no-captions` + manual A/B.
 
-Caption trả về từng cụm 2–5 giây, thường không có dấu câu (bản ASR). Thuật toán gộp:
+Đọc cả `name.simpleText` và `name.runs[0].text`. Nhiều track `en`/`en-US`/`en-GB`: chọn manual trước, default track nếu có. Live không có track ổn định → `live-unsupported`.
 
-```
-duyệt từng event:
-  nối text vào buffer
-  cắt câu khi:
-    - event tiếp theo bắt đầu muộn hơn event hiện tại > 700ms, HOẶC
-    - buffer đã dài > 90 ký tự, HOẶC
-    - text hiện tại kết thúc bằng . ? ! hoặc , (với bản có dấu câu)
-```
+### 6.4. Gộp thành câu
 
-Mỗi `Segment` có `start`, `end`, `text`. Thời điểm `end` lấy từ event cuối trong nhóm.
+- Parse srv3 `<p t d>`; bỏ `<p a="1">` rỗng; `end = next.t` (hoặc `min(t+d, next.t)`); chỉ dùng `t+d` cho cue cuối.
+- Fallback json3: bỏ event `aAppend`/newline, dedupe overlap; `end = next start`; **không dùng `dDurationMs` làm end** — đó là thời gian hiển thị.
+- Cắt câu khi: gap > 700ms, buffer > 90 ký tự, hoặc gặp `.?!`; dấu phẩy chỉ là soft boundary khi buffer > 60 ký tự hoặc > 8 giây.
+- Target 4–8s; min 2,5s; max 12s. Merge mảnh < 1,5s; split câu > 12s tại event boundary/pause > 250ms, không cắt giữa từ.
+- **Ngoại lệ đã chốt (implementation fact):** một cue đơn dài hơn 12s được giữ nguyên thay vì cắt giữa từ; đoạn bị chặn hai đầu bởi gap có thể ngắn hơn 2,5s. Cả hai có test riêng trong `tests/youtube.test.ts`.
+- ASR 2026 có thể có dấu câu; thuật toán phải xử lý cả có và không.
+- Pre-roll 150ms + tail padding 200ms khi play; timestamp lưu vẫn là gốc.
 
-Bản có dấu câu: ưu tiên cắt theo `.?!` trước, gap chỉ là fallback.
+### 6.5. Thất bại thì sao
 
-### Thất bại thì sao
+`no-captions`, `no-video`, `blocked`, `login-required`, `live-unsupported`, `empty-track`, `parse-failed`, `fetch-failed` → side panel hiện thông báo riêng và **vẫn cho drill** bằng manual A/B (trừ `no-video`: hiện EmptyState). Đây là đường lui bắt buộc.
 
-`no-captions` / `fetch-failed` → side panel hiện thông báo, **vẫn cho drill** bằng chế độ đặt A/B thủ công. Đây là đường lui bắt buộc, không phải nice-to-have: endpoint không chính thức, sẽ có ngày gãy.
+Panel thử lại `FETCH_TRANSCRIPT` tối đa 3 lần, cách nhau 800ms, khi content script chưa sẵn sàng (`content-unavailable`). Không tải transcript khi đang quảng cáo; khi ad kết thúc mà chưa có segment thì tự tải lại. Fallback `manual` không bị reset bởi ad.
+
+**Spike gate trước khi build UI:** chạy trên 20–30 video (manual en, ASR only, không caption, age-restricted, live, Shorts, video dài, nhiều track). Đo 200-có-data / 200-rỗng / 400/403. Nếu < 70–80% lấy được, đổi chiến lược (A/B-first hoặc transcript là bonus).
 
 ## 7. Loop engine
 
-**Không dùng `playerVars.end`.** Đổi điểm cuối sẽ phải reload player (1–2s buffer mỗi câu).
-
-Cách làm: content script giữ một `requestAnimationFrame` loop khi đang phát một segment.
-
-```ts
-// chạy trong content script
-const tick = () => {
-  if (video.currentTime >= end - 0.03) {
-    video.pause();
-    video.currentTime = start;
-    repeatsDone++;
-    if (repeatsDone >= targetRepeats) {
-      onDone();
-      return;
-    }
-    video.play();
-  }
-  rafId = requestAnimationFrame(tick);
-};
-```
-
-`- 0.03` bù cho việc frame có thể nhảy qua `end`. rAF cho sai số ~16ms, tốt hơn `timeupdate` (~250ms) rất nhiều.
-
-State machine thuần, test được, nằm ở `lib/loop.ts`:
+### 7.1. State machine
 
 ```
-idle → playing → (hết lượt) → done
-                → (user bấm dừng) → idle
+idle → playing → gap → playing → … → done
+         │        │
+         └────────┴── stop → idle
 ```
+
+- `playing`: phát từ `startMs - 150ms` đến `endMs + 200ms`.
+- `gap`: pause tại `end`, chờ `gapMs` để người học nói; mặc định `max(1000ms, 0.55 × (endMs - startMs))`.
+- `done`: pause tại `startMs` (hoặc `endMs` nếu muốn nghe đuôi), phát `LOOP_PHASE done`.
+- `repeats`: 1–9, default 3.
+- Ghi âm là **take riêng sau loop** ở v1; không record trong từng gap.
+
+`lib/loop.ts` giữ reducer thuần (`start`, `tick`, `stop`, `setRate`); content script gọi reducer và thực thi action lên video. Test bằng Vitest, không cần Chrome.
+
+### 7.2. Cách chạy
+
+- Không dùng `playerVars.end`.
+- Content script giữ `requestAnimationFrame`; khi `currentTime >= end - safety` thì pause, seek `start`, chờ `seeked`, rồi play lại.
+- `safety` động theo frame và `playbackRate`, không cố định `0.03`. `-0.03` luôn cắt 30ms cuối và không bù được seek async.
+- Giữ cờ `seeking`; bỏ qua tick khi `video.seeking`.
+- `video.play()` trả Promise; catch `NotAllowedError` (autoplay) và hướng dẫn user bấm play trên YouTube một lần hoặc dùng nút “Bật phát” trên page.
+- `playbackRate` cap 0.5–2.0; pitch preserved mặc định; `ratechange` → re-apply sau ad/SPA.
+
+### 7.3. Guard bắt buộc
+
+- **Tab ẩn:** Chrome không gọi rAF khi tab background, nhưng video vẫn phát. Nghe `visibilitychange`, pause video + loop, phát `LOOP_STOPPED reason:'hidden'`.
+- **Video selection:** dùng `#movie_player video` + `getVideoData().video_id`; fallback video visible lớn nhất. Không dùng `document.querySelector('video')` trơn vì có thể trúng ad/miniplayer/preview.
+- **Ads:** `#movie_player` state class `ad-showing`/`ad-interrupting` là ngoại lệ có tài liệu của hard rule “không bám class”; hoặc so `duration` với `videoDetails.lengthSeconds`. Khi ad: pause loop; sau ad: seek lại start.
+- **SPA:** nghe `yt-navigate-finish`/`yt-page-data-updated`; fallback poll `location.href` + videoId mỗi 500ms; reset state, clear loop, refetch transcript. Kiểm tra `videoId` trước khi render.
+- **Shorts/live:** live → `live-unsupported`; `isLive` lấy từ `duration === Infinity` **hoặc** `#movie_player.getVideoData().isLive` (stream có DVR báo duration hữu hạn). Shorts best-effort, nếu không chắc thì báo “Shorts chưa hỗ trợ” thay vì loop sai.
+- **Video đổi khi đang record:** dừng recorder, huỷ take, reset panel.
 
 ## 8. Ghi âm
 
-`MediaRecorder` chạy trong side panel:
+### 8.1. Quyền micro
+
+Side panel có thể bị Chrome suppress prompt và trả `Permission dismissed`. Luồng đúng:
+
+1. Lần đầu bấm Record → `navigator.permissions.query({ name: 'microphone' })`.
+2. Nếu `prompt`, mở `mic-permission.html` (extension page/popup) với nút “Cho phép micro”; page gọi `getUserMedia`, `track.stop()`, đóng.
+3. Nếu `denied`, deep-link `chrome://settings/content/siteDetails?site=chrome-extension://<id>/`.
+4. Sau khi grant, side panel mới gọi `getUserMedia`; quyền bền theo extension origin.
+
+Trước prompt, hiện disclosure: “Riff ghi giọng bạn để nghe lại; bản ghi chỉ nằm trên máy, không gửi đi.” CWS yêu cầu prominent disclosure + consent dù chỉ lưu local.
+
+### 8.2. Constraint
 
 ```ts
-const stream = await navigator.mediaDevices.getUserMedia({
-  audio: { echoCancellation: true, noiseSuppression: true },
-});
+getUserMedia({
+  audio: {
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false,
+    channelCount: 1,
+    sampleRate: 48000,
+  },
+})
 ```
 
-- Bản ghi giữ trong memory dưới dạng `Blob` + `URL.createObjectURL`. **Không persist ở v1.**
-- Nghe lại ngay bằng `<audio>`, nút "Nghe bản gốc" phát lại đúng segment đó.
+Chromium mặc định bật cả AEC/NS/AGC; set cả ba `false` khi so sánh giọng. Đọc `track.getSettings()` để kiểm tra. Chỉ bật “call mode” nếu sau này làm shadow mode.
 
-**Vấn đề lẫn tiếng (bleed):** khi video phát qua loa, micro thu cả giọng gốc → bản ghi vô nghĩa để so sánh. Xử lý ở tầng UX, không phải code:
+### 8.3. MediaRecorder
 
-- Chế độ mặc định `repeat-after`: **pause video trước khi bắt đầu thu**. Không bao giờ có bleed.
-- Chế độ `shadow` (nói đồng thời): hiện cảnh báo "cần tai nghe", và cho phép giảm âm lượng video xuống 20% trong lúc thu.
+- Đợi sự kiện `pause` của video **+ ~150ms**; không chỉ gọi `video.pause()`.
+- Pre-warm stream sau lần grant đầu; giữ stream trong session; `track.stop()` khi panel đóng.
+- `start(1000)`; mime `audio/webm;codecs=opus` (fallback `audio/webm`), `audioBitsPerSecond: 128000`.
+- Đợi `onstart` rồi mới countdown 3-2-1/beep; `MediaRecorder.start()` có thể trễ 0,5–1s.
+- Auto-stop: `min(15s, max(6s, segmentDuration + 2s))`; cho stop sớm.
+- Giữ **2 take** trong session; take 1 chẩn đoán, take 2 sau khi nghe A/B/A. Take 2 là tùy chọn: người dùng có thể chấm Đạt/Chưa ngay sau take 1 đã review.
+- Đóng panel khi đang thu sẽ mất take; cảnh báo trước. Offscreen document là v2. Cảnh báo hiện là copy tĩnh + `beforeunload`; Chrome side panel có thể bỏ qua `beforeunload`, nên coi đây là biện pháp nhắc nhở, không phải chặn tuyệt đối.
+- Đọc `getSettings()` của stream take thật; nếu thiết bị bỏ qua mono/48 kHz thì hiện cảnh báo nhỏ nhưng vẫn thu.
+- Không auto-play bản ghi; nút “Nghe cặp” chạy A/B/A: original → 0,4s → take → 0,4s → original.
+- Hiển thị duration delta (“bạn nói dài hơn 1,4s”); chỉ là tín hiệu, không phải điểm.
+- Không persist audio v1; revoke object URL cũ.
 
 ## 9. Lưu trữ
 
-`chrome.storage.local`, hai key gốc:
+`chrome.storage.local`, tách key để không rewrite cả kho mỗi 500ms:
 
 ```ts
-type Store = {
-  videos: Record<string, {
-    title: string;
-    segments: Segment[];
-    loopMarks: { start: number; end: number }[];
-    lastIndex: number;
-  }>;
-  stats: Record<string, {          // key = `${videoId}:${segmentIndex}`
-    attempts: number;
-    good: number;
-    lastAt: number;
-  }>;
+type RiffState = {
+  status: 'new' | 'again' | 'good';
+  repeats: number;
+  attempts: number;
+  goodCount: number;
+  lastAt: number;
 };
+
+type VideoRecord = {
+  videoId: string;
+  title: string;
+  channel: string;
+  durationMs: number;
+  thumbnailUrl: string;
+  transcript: {
+    segments: Segment[];
+    track: 'manual' | 'asr';
+    format: 'srv3' | 'json3';
+    lang: string;
+    fetchedAt: number;
+    parserVersion: number;
+  };
+};
+
+type Progress = {
+  activeSegmentId: string | null;
+  loopMarks: { id: string; startMs: number; endMs: number; label?: string }[];
+  riffState: Record<string, RiffState>;
+  lastOpenedAt: number;
+};
+
+type Index = {
+  version: 1;
+  videoIds: string[];
+  settings: {
+    defaultRepeats: number;   // 3
+    defaultRate: number;      // 1.0
+    gapMode: 'short' | 'normal' | 'long';
+    uiLang: 'vi' | 'en';
+    theme: 'light' | 'dark' | 'system'; // system
+  };
+};
+
+// keys:
+//   video:<videoId>    -> VideoRecord
+//   progress:<videoId> -> Progress
+//   index              -> Index
 ```
 
-Ghi theo kiểu read-modify-write, debounce 500ms để không nghẽo storage khi user tua liên tục.
+- `id = seg_<startMs>`; ổn định qua re-fetch. Không dùng `segmentIndex` làm key stats.
+- `done` suy ra từ `status === 'good'`; progress bar tính theo số riff **đã có ít nhất 1 take**, không theo `good`.
+- `parserVersion` tăng mỗi lần đổi merge; cache chỉ dùng nếu khớp.
+- Cache transcript 7 ngày; mở panel dùng cache ngay, refresh nền.
+- `chrome.storage.local` ~10MB; cap 50 video hoặc 5MB, LRU + nút xoá; xử lý `QUOTA_BYTES`.
+- Chỉ debounce ghi `progress:<id>`; flush khi `pagehide`/`visibilitychange`/click riff; serialize write queue.
+- `setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })` nếu content script không cần đọc.
+- Không persist audio v1.
 
 ## 10. Cấu trúc file
 
 ```
 riff/
 ├── wxt.config.ts
-├── components.json              # shadcn config (Base UI, style base-nova)
-├── manifest  (sinh tự động bởi WXT)
+├── components.json
 ├── entrypoints/
-│   ├── background.ts            # message router + fetch transcript
-│   ├── content.ts               # video controller + SPA navigation
+│   ├── background.ts            # message router + tab resolution + fallback fetch
+│   ├── content.ts               # video controller + loop + SPA/ads/visibility
+│   ├── content/transcript.ts    # runtime caption fetch + srv3 parse
+│   ├── youtube-main.content.ts  # MAIN world: player response + getAudioTrack
+│   ├── mic-permission/          # extension page xin quyền micro
+│   │   ├── index.html
+│   │   ├── main.tsx
+│   │   └── page.css
 │   └── sidepanel/
 │       ├── index.html
 │       ├── main.tsx
 │       ├── App.tsx
-│       └── style.css            # Tailwind v4 + comic theme tokens
+│       ├── store.ts             # zustand UI store (slices)
+│       ├── rules.ts             # thuần: range, drill, copy, guard
+│       ├── guards.ts            # phụ thuộc chrome: session, retry, video state
+│       ├── progress.ts          # đọc/ghi progress debounce
+│       ├── messaging.ts         # sendRouteMessage
+│       ├── apply-theme.ts       # áp .dark, mirror localStorage
+│       ├── ManualAbPanel.tsx    # đặt A/B + mark
+│       ├── SavedVideosDialog.tsx # danh sách + xoá video đã lưu
+│       ├── hooks/               # useRiffSession, useDrill, useRecorder, useAbaPlayback, useProgressPersistence, useThemePreference
+│       └── style.css
 ├── lib/
-│   ├── messages.ts              # hợp đồng message, không import Chrome API
-│   ├── youtube.ts               # parse URL, fetch + parse transcript, merge segments
-│   ├── loop.ts                  # state machine thuần
+│   ├── messages.ts              # contract
+│   ├── background-router.ts     # stateless command router (ports)
+│   ├── background-transcript.ts # ANDROID fallback + parse in background
+│   ├── player-relay.ts          # MAIN ↔ isolated relay protocol
+│   ├── youtube.ts               # URL, track, srv3/json3 parse, merge, errors
+│   ├── youtube-dom.ts           # video selection, visible layout, ad/live helpers
+│   ├── loop.ts                  # state machine + gap
+│   ├── drill.ts                 # drill state machine
+│   ├── cues.ts                  # cue nghe đuôi/trọng âm/nối
+│   ├── recorder.ts              # recorder/ABA state machines + pure policy
 │   ├── storage.ts               # wrapper chrome.storage.local
 │   ├── format.ts                # mm:ss, truncate
-│   └── utils.ts                 # re-export cn (helper UI, ngoại lệ của lib/)
+│   ├── theme.ts                 # resolve/cycle Sáng-Tối-Hệ thống (pure)
+│   └── utils.ts                 # cn
 ├── components/
-│   ├── ui/                      # shadcn copy-ins (Base UI)
+│   ├── ui/                      # shadcn copy-ins (Base UI, base-nova)
 │   ├── VideoHeader.tsx
 │   ├── SegmentList.tsx
-│   ├── LoopBar.tsx              # A/B, số lần lặp, tốc độ
+│   ├── LoopBar.tsx
+│   ├── DrillControls.tsx
+│   ├── TakeReview.tsx
+│   ├── Rating.tsx
 │   ├── Recorder.tsx
+│   ├── ThemeToggle.tsx
 │   └── EmptyState.tsx
-├── docs/                        # product truth, research, agent docs
+├── public/theme-init.js         # áp theme trước paint (CSP-safe)
+├── docs/
 └── tests/
     ├── youtube.test.ts
-    └── loop.test.ts
+    ├── loop.test.ts
+    ├── drill.test.ts
+    ├── cues.test.ts
+    ├── recorder.test.ts
+    ├── storage.test.ts
+    ├── format.test.ts
+    ├── content.test.ts
+    ├── background.test.ts
+    ├── background-router.test.ts
+    ├── sidepanel-store.test.ts
+    ├── sidepanel-theme.test.ts
+    ├── sidepanel-messaging.test.ts
+    ├── setup.test.ts
+    └── fixtures/youtube.ts
 ```
 
 **Nguyên tắc:** `lib/` không được import `chrome.*` (trừ `storage.ts`). Nhờ vậy unit test chạy bằng Vitest thuần, và sau này port sang web/mobile chỉ cần thay lớp playback.
 
 ## 11. Tech stack
 
-- **WXT 0.21** — framework cho extension, sinh manifest, HMR, hỗ trợ side panel.
+- **WXT 0.21** — framework extension, sinh manifest, HMR, side panel, content script `world: 'MAIN'`.
 - **React 18 + TypeScript**
-- **Tailwind CSS v4** — cấu hình CSS-first, design token bằng `@theme`; plugin `@tailwindcss/vite`.
-- **shadcn/ui (Base UI, style `base-nova`)** — component copy vào repo qua CLI, không phải dependency runtime. Theme comic: giấy ấm, viền mực, hard offset shadow; font Bangers + Nunito đóng gói local.
-- **Vitest** cho unit test `lib/`
-- **pnpm** là package manager.
-- Không state library ở v1: `useState` + một custom hook `useDrill` là đủ.
+- **Tailwind CSS v4** — CSS-first, `@theme`, plugin `@tailwindcss/vite`.
+- **shadcn/ui (Base UI, style `base-nova`)** — **mọi primitive UI copy từ shadcn**, không tự viết design system. Theme comic: giấy ấm, viền mực, hard offset shadow; font Bangers + Nunito local. Chế độ **Sáng / Tối / Hệ thống** ([ADR-0001](../../../adr/0001-light-dark-system-theme.md)) áp class `.dark` lên `<html>`, lưu ở `settings.theme` (mặc định `system`), có mirror `localStorage` để không nháy theme khi mở panel.
+- **zustand** — state UI dùng chung cho side panel: video, transcript, drill, recorder, progress. Logic thuần vẫn ở `lib/*.ts`; store chỉ là glue, không chứa business rule.
+- **zod** — validate storage/message/transcript ở boundary; hỗ trợ `parserVersion` + migration. Không dùng để parse srv3.
+- **sonner** — toast lỗi mic/caption/ads/lưu; dùng component `sonner` của shadcn.
+- **Vitest** cho unit test `lib/`.
+- **pnpm**.
+- Không state library nặng, không TanStack Query/Router/Table, không axios, không react-hook-form, không i18next, không date-fns, không dnd-kit, không recharts, không firebase, không react-player/hls.js.
+- `@tanstack/react-virtual` chỉ thêm ở v1.1 nếu transcript > 200–300 dòng; chưa thêm v1.
+- Không thêm dependency parser XML; parse srv3 bằng `DOMParser` ở content script/side panel hoặc parser `<p>` nhỏ trong `lib/`.
 
-**Đã kiểm chứng (spike 2026-12-01):** `shadcn init` **không** nhận WXT (`We could not detect a supported framework`). Cách dùng: tạo `components.json` thủ công + CSS variables + `lib/utils.ts`, sau đó `pnpm dlx shadcn@latest add <component>` chạy bình thường. Bẫy alias: `.wxt/tsconfig.json` map `@/*` tới `../*`; phải override `baseUrl`/`paths` trong `tsconfig.json` gốc, nếu không CLI ghi component ra ngoài repo. Chi tiết: [`docs/research/spikes/2026-12-01-wxt-tailwind-shadcn.md`](../../../research/spikes/2026-12-01-wxt-tailwind-shadcn.md).
+**Component shadcn dùng trong v1:** `button`, `slider` (đã có), `card`, `badge`, `separator`, `progress`, `skeleton`, `scroll-area`, `tooltip`, `toggle-group`, `select`, `alert`, `alert-dialog`, `dialog`, `sonner`. Không tự viết primitive mới nếu shadcn có.
+
+**Pattern zustand:** VMS (`/home/vms2/Vms/vms_app_frontend`) dùng `zustand/vanilla` + provider cho từng feature. Riff chỉ có một side panel, nên dùng **một store `create()` với slices**; không cần provider. Nếu cần test store, tách `createRiffStore()` và test bằng `createStore`.
+
+**Spike đã xác nhận (2026-12-01):** `shadcn init` không nhận WXT; dùng `components.json` thủ công + `pnpm dlx shadcn@latest add`; override `baseUrl`/`paths` trong `tsconfig.json` gốc. Chi tiết: [`docs/research/spikes/2026-12-01-wxt-tailwind-shadcn.md`](../../../research/spikes/2026-12-01-wxt-tailwind-shadcn.md).
 
 ## 12. Testing
 
-**Unit test (Vitest), không cần Chrome:**
+### 12.1. Unit (Vitest, không Chrome)
 
 | File | Test |
 |---|---|
-| `lib/youtube.ts` | Parse đủ 6 dạng URL: `watch?v=`, `youtu.be/`, `/shorts/`, `/embed/`, `/live/`, có `&t=1m30s` |
-| `lib/youtube.ts` | Gộp 3 event liền nhau thành 1 câu khi gap < 700ms |
-| `lib/youtube.ts` | Cắt câu khi gap > 700ms |
-| `lib/youtube.ts` | Cắt câu khi gặp dấu `.` |
-| `lib/youtube.ts` | Parse fixture json3 thật, ra mảng Segment đúng số lượng |
-| `lib/loop.ts` | Chạy 3 lượt rồi dừng đúng |
-| `lib/loop.ts` | User bấm dừng giữa chừng → về idle, không tăng counter |
-| `lib/loop.ts` | Đổi tốc độ giữa chừng không làm sai điểm kết thúc |
+| `lib/youtube.ts` | 6 dạng URL; chọn track manual→asr; parse srv3 `<p>` (bỏ `a="1"` rỗng); json3 ASR rolling dedupe; `end = next.t`; `dDurationMs` thiếu; `baseUrl` relative/escaped/đã có `fmt`; 200 body rỗng; client version cutoff; `pot` + `c=WEB`; live/age-restricted; min/max duration; pre-roll/tail; dấu phẩy soft boundary |
+| `lib/loop.ts` | 3 lượt đúng; gap đúng thời lượng; stop giữa chừng; đổi rate giữa chừng; dynamic safety/`stopAtMs`; end clamp; stop reason; repeat 1 và 9; invalid config |
+| `lib/drill.ts` | select→listen→loop→record→review→rate→next; cancel giữa; video change; take 2; mic denied/granted |
+| `lib/storage.ts` | id ổn định khi re-parse; key tách; migration; quota eviction; cache TTL; serialize/flush |
+| `lib/cues.ts` | đuôi /s,z,t,d/; từ ≥3 âm tiết; cụm phụ âm + nguyên âm; priority; false-positive cases |
 
-**Manual checklist (không tự động hoá được):**
+### 12.2. Manual checklist
 
-1. Mở video có caption người làm → thấy danh sách câu có dấu câu.
-2. Mở video chỉ có auto-caption → thấy danh sách câu, không có dấu câu nhưng vẫn cắt hợp lý.
-3. Mở video không có caption → hiện thông báo + chế độ A/B thủ công vẫn chạy.
-4. Click câu → video nhảy đúng, phát đúng đến cuối câu rồi dừng.
+1. Video manual caption → danh sách câu có dấu câu.
+2. Video chỉ ASR → câu hợp lý, không lặp text.
+3. Video không caption → manual A/B vẫn drill được.
+4. Click riff → loop đúng, có gap, dừng đúng.
 5. Đổi video (SPA) → panel reset, load transcript mới.
-6. Ghi âm khi video pause → bản ghi sạch, không lẫn tiếng.
-7. Đóng/mở lại panel → vẫn nhớ video và câu đang tập.
+6. Ghi âm khi video pause → bản ghi sạch, không bleed.
+7. Đóng/mở panel → vẫn nhớ riff/tiến độ.
+8. Ads giữa riff → loop dừng, resume đúng sau ad.
+9. Chuyển tab khi loop → loop dừng, không overshoot.
+10. Mic denied/lần đầu → onboarding page, thông báo đúng.
+11. Live/Shorts/age-restricted → thông báo đúng, không crash.
+12. Storage đầy → thông báo + xoá bớt.
+13. Content script: seek tay khi loop → không double-advance; `play()` bị reject (autoplay) → hướng dẫn; visibility → loop dừng. (Thuộc #5, không phải unit `lib/loop`.)
 
 ## 13. Rủi ro và cách cô lập
 
 | Rủi ro | Xác suất | Cách xử lý |
 |---|---|---|
-| InnerTube đổi format response | Trung bình | Toàn bộ parse nằm trong `lib/youtube.ts`, có test với fixture. Gãy thì sửa một chỗ. |
-| YouTube đổi DOM | Cao | Chỉ phụ thuộc `document.querySelector('video')`. Không bám class name. |
-| Side panel cần Chrome 114+ | Thấp | Ghi rõ trong README, yêu cầu Chrome/Edge mới. |
-| Caption bị chặn theo IP | Thấp (chạy local) | Người dùng tự chạy máy mình, IP nhà, gần như không bị. |
-| Bleed khi ghi âm | Chắc chắn xảy ra | Giải quyết bằng UX (mục 8), không phải code. |
+| Client InnerTube cutoff / PoToken | Cao | Client 20.x constant + test 400; runtime `getAudioTrack` + `pot` + `c=WEB`; fallback manual A/B |
+| ASR json3 rolling/lặp | Cao | Ưu tiên srv3; dedupe json3; `end = next.t`; fixture ASR thật |
+| rAF dừng khi tab ẩn | Cao | `visibilitychange` pause cả video + loop; không dựa timer |
+| Prompt mic bị suppress | Cao | `mic-permission.html`; `permissions.query`; disclosure |
+| Autoplay `NotAllowedError` | Trung bình | Nút “Bật phát” trên page / catch + hướng dẫn |
+| Ads/Shorts/live phá loop | Cao | Guard riêng; live disable; ads pause/resume; Shorts best-effort |
+| YouTube đổi DOM/player API | Cao | Chỉ `#movie_player` + `getVideoData`; cô lập MAIN world; test thủ công |
+| Storage quota | Trung bình | Split key; cap/LRU; `getBytesInUse`; xoá được |
+| CWS mic/host review | Trung bình | Privacy policy + disclosure; host hẹp; không bulk download |
+| YouTube ToS | Trung bình | Chỉ đọc caption/điều khiển `<video>`; không tải/rehost; cân nhắc trước khi phát hành rộng |
+| Side panel đóng khi đang thu | Chắc chắn | Cảnh báo; v1 không cứu; offscreen v2 |
 
 ## 14. Tiêu chí hoàn thành v1
 
-- [ ] Cài unpacked từ `.output/chrome-mv3` thành công trên Chrome.
-- [ ] Dán/mở một video YouTube bất kỳ có caption tiếng Anh → side panel hiện danh sách câu trong < 3 giây.
-- [ ] Click một câu → phát đúng đoạn đó, lặp đúng số lần đã đặt, dừng đúng chỗ.
-- [ ] Ghi âm → nghe lại được, không lẫn tiếng video ở chế độ mặc định.
-- [ ] Đóng panel, mở lại → câu đang tập vẫn còn.
-- [ ] `pnpm test` xanh toàn bộ.
+- [ ] Cài unpacked từ `.output/chrome-mv3` thành công trên Chrome 114+.
+- [ ] Mở video YouTube có caption tiếng Anh → side panel hiện danh sách riff trong < 3 giây (hoặc cache).
+- [ ] Không caption → manual A/B vẫn loop + ghi âm + rating được.
+- [ ] Click riff → loop đúng số lần, có gap, dừng đúng chỗ; đổi rate không sai điểm kết thúc.
+- [ ] Ghi âm → nghe A/B/A, duration delta, take 1/take 2; không bleed ở repeat-after.
+- [ ] Đánh dấu Đạt/Chưa; đóng/mở panel → vẫn nhớ riff/tiến độ.
+- [ ] Ads/tab ẩn/video đổi không làm loop chạy sai.
+- [ ] Mic denied/lần đầu → onboarding page hoặc thông báo rõ.
+- [ ] `pnpm test` xanh; `pnpm run build` ra `.output/chrome-mv3`.

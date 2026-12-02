@@ -2,9 +2,9 @@
 
 Luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn — ngay trên YouTube.
 
-Extension Chrome: mở video → side panel tự chia câu từ caption → loop từng câu → ghi âm giọng mình → nghe lại và so sánh.
+Extension Chrome: mở video → side panel lấy caption và chia câu → loop từng câu với gap để nói theo → ghi âm giọng mình → nghe lại và so sánh.
 
-V1 làm shadowing. Các kỹ thuật khác (dictation, ngữ điệu, cụm từ) dùng chung hạ tầng riff và sẽ thêm sau.
+V1 làm **Nhắc lại (repeat-after)**: nghe hết riff rồi nói. **Nói đuổi** (shadowing đồng thời) để v1.1. Các kỹ thuật khác (dictation, ngữ điệu, cụm từ) dùng chung hạ tầng riff và sẽ thêm sau.
 
 ## Yêu cầu
 

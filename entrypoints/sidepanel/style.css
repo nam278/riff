@@ -95,6 +95,8 @@
 }
 
 .dark {
+  color-scheme: dark;
+
   --background: oklch(0.16 0.01 260);
   --foreground: oklch(0.97 0.01 92);
   --card: oklch(0.21 0.01 260);
@@ -137,11 +139,18 @@
   }
 
   html {
-    color-scheme: light dark;
+    color-scheme: light;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
   }
 
   body {
     @apply bg-background text-foreground font-sans;
+    overflow: hidden;
     background-image: radial-gradient(
       color-mix(in oklch, var(--foreground) 10%, transparent) 0.7px,
       transparent 0.7px

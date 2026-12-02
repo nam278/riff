@@ -13,34 +13,42 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 
 | Thuật ngữ | Định nghĩa |
 | --- | --- |
-| **riff** | Một đoạn lời nói 5–15 giây lấy từ video, là đơn vị học của sản phẩm. Mọi drill đều chạy trên riff. |
-| **segment** | Một câu được chia từ caption, có `start`, `end`, `text`. Riff là một segment được chọn để drill. |
-| **caption track** | Một track phụ đề YouTube. Ưu tiên track `en` do người làm (`kind !== "asr"`), sau đó track `en` auto. |
-| **transcript** | Tập caption đã fetch và parse thành các segment. |
-| **loop mark** | Cặp `start`/`end` do người dùng đặt thủ công khi không có caption hoặc muốn drill một đoạn khác. |
-| **drill** | Một chế độ luyện trên riff. V1 chỉ có `shadowing`; sau này thêm dictation, ngữ điệu, cụm từ. |
-| **shadowing** | Nghe một riff rồi nói lại, so với bản gốc. Kỹ thuật drill duy nhất của v1. |
-| **repeat-after** | Chế độ shadowing mặc định: nghe riff, video pause, rồi mới ghi âm. Không bleed. |
-| **shadow** | Chế độ nói đồng thời với video. Cần tai nghe; có cảnh báo và cho giảm âm lượng video. |
-| **attempt** | Một lượt ghi âm của người dùng trên một riff. V1 giữ trong memory, không persist. |
+| **riff** | Một đoạn lời nói **4–12 giây** (target 4–8 giây) lấy từ video, là đơn vị học của sản phẩm. Mọi drill đều chạy trên riff. |
+| **segment** | Một câu được chia từ caption, có `id`, `startMs`, `endMs`, `text`. Riff là một segment được chọn để drill. |
+| **caption track** | Một track phụ đề YouTube. Ưu tiên track `en` do người làm (`kind !== "asr"`, `vssId` không bắt đầu `a.`), sau đó track `en` auto. |
+| **transcript** | Tập caption đã capture, parse (srv3/json3) và gộp thành segment. |
+| **loop mark** | Cặp `startMs`/`endMs` do người dùng đặt thủ công khi không có caption hoặc muốn drill một đoạn khác. |
+| **drill** | Một chế độ luyện trên riff. V1 chỉ có **Nhắc lại (repeat-after)**; sau này thêm nói đuổi, dictation, ngữ điệu, cụm từ. |
+| **repeat-after** | Kỹ thuật mặc định của v1: nghe hết riff → video pause → nói lại → ghi âm. UI gọi là **Nhắc lại**. |
+| **shadowing** | Kỹ thuật nói **đồng thời** với speaker, trễ khoảng 0,5–1 giây, bắt chước rhythm/stress/ngắt. V1 **không** làm; để v1.1 với tên **Nói đuổi**. |
+| **shadow / nói đuổi** | Chế độ nói đồng thời với video. Cần tai nghe; run 20–60 giây; v1.1. |
+| **gap** | Khoảng lặng sau mỗi lượt loop để người học nói. Mặc định `max(1000ms, 0.55 × độ dài riff)`. |
+| **take** | Một bản ghi giọng người học. V1 giữ tối đa 2 take trong session, không persist. |
+| **A/B/A** | Chuỗi nghe bản gốc → bản ghi → bản gốc, bằng một nút “Nghe cặp”. |
+| **attempt** | Một lượt ghi âm/thử trên một riff; UI gọi là take. `attempts` trong stats đếm số lần. |
+| **status** | Trạng thái điều hướng của riff: `new` / `again` / `good`. `good` nghĩa là người dùng quyết định chuyển, **không phải điểm chất lượng**. |
+| **session** | Một buổi luyện 8–10 phút gồm 2–3 riff ôn + 2–3 riff mới + summary. v1.1. |
 | **bleed** | Tiếng video lọt vào bản ghi âm qua loa. Tránh bằng cách pause video trước khi thu. |
 | **side panel** | UI React của extension, tồn tại xuyên navigation của YouTube. |
-| **content script** | Script chạy trên trang YouTube, điều khiển thẻ `<video>`. |
-| **video state** | `videoId`, `currentTime`, `duration`, `paused`, `hasVideo` mà side panel hỏi content script. |
-| **manual A/B** | Đường lui khi không có transcript: người dùng tự đặt điểm start/end để loop. |
+| **content script** | Script chạy trên trang YouTube, điều khiển `<video>` trong `#movie_player`. |
+| **MAIN world** | Content script chạy trong JavaScript context của trang, đọc được `ytInitialPlayerResponse` và `getAudioTrack()`. |
+| **video state** | `tabId`, `videoId`, `currentTime`, `duration`, `paused`, `hasVideo`, `isLive`, `isAd` mà side panel hỏi content script. |
+| **manual A/B** | Mode đặt điểm start/end thủ công để loop khi không có transcript. Là mode hạng nhất, không phải màn lỗi. |
 
 ## 2. Không được nhầm với
 
 | Thuật ngữ | Không nhầm với | Khác biệt |
 | --- | --- | --- |
 | **riff** | **segment** | Segment là đơn vị kỹ thuật của transcript; riff là segment được chọn làm đơn vị học. |
-| **shadowing** | **shadow** | Shadowing là kỹ thuật nói chung; `shadow` là một chế độ nói đồng thời với video. |
+| **repeat-after** | **shadowing** | Repeat-after là nghe hết rồi nói; shadowing là nói đồng thời. V1 dạy repeat-after. |
+| **shadow / nói đuổi** | **repeat-after** | Nói đuổi không có gap; cần tai nghe và run dài hơn. |
+| **take** | **attempt** | Take là bản ghi cụ thể; attempt là lượt thử được đếm trong stats. |
+| **status good** | **điểm phát âm** | `good` là quyết định chuyển câu, không phải scoring. |
 | **transcript** | **caption** | Caption là dữ liệu thô từ YouTube; transcript là kết quả parse và gộp thành segment. |
 | **loop mark** | **segment** | Segment do thuật toán tạo; loop mark do người dùng đặt thủ công. |
-| **attempt** | **segment** | Attempt là một lần thu; segment là đơn vị nội dung. |
 
 ## 3. Liên quan
 
 - [`README.md`](README.md) — product overview.
 - [`projects/riff/design-spec.md`](projects/riff/design-spec.md) — hành vi và kiến trúc chi tiết.
-- [`flows/shadowing-loop.md`](flows/shadowing-loop.md) — luồng drill end-to-end.
+- [`flows/drill-loop.md`](flows/drill-loop.md) — luồng drill end-to-end.

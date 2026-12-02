@@ -1,7 +1,7 @@
 ---
 title: Riff Docs
 status: current
-last_updated: 2026-12-01
+last_updated: 2026-12-02
 ---
 
 # Riff Docs
@@ -16,9 +16,10 @@ Tài liệu của Riff — Chrome extension luyện tiếng Anh bằng cách l�
 | Biết v1 gồm những gì, còn gì để sau | [`product-truth/projects/riff/roadmap.md`](product-truth/projects/riff/roadmap.md) |
 | Hiểu hành vi và kiến trúc chi tiết | [`product-truth/projects/riff/design-spec.md`](product-truth/projects/riff/design-spec.md) |
 | Hiểu một thuật ngữ | [`product-truth/glossary.md`](product-truth/glossary.md) |
-| Xem một luồng end-to-end | [`product-truth/flows/shadowing-loop.md`](product-truth/flows/shadowing-loop.md) |
+| Xem một luồng end-to-end | [`product-truth/flows/drill-loop.md`](product-truth/flows/drill-loop.md) |
 | Viết hoặc sửa tài liệu | [`documentation/document-rules.md`](documentation/document-rules.md) |
 | Biết nội dung thuộc nhà nào | [`documentation/source-of-truth-model.md`](documentation/source-of-truth-model.md) |
+| Xem quyết định kiến trúc đã chốt | [`adr/`](adr/) |
 | Cấu hình agent, workflow | `../AGENTS.md` → [`agents/`](agents/) |
 | Đọc spike, điều tra, handoff cũ | [`research/README.md`](research/README.md) |
 
@@ -32,6 +33,7 @@ docs/
 │   ├── glossary.md
 │   ├── projects/riff/        # README, roadmap, design spec
 │   └── flows/                # lifecycle xuyên surface
+├── adr/                      # quyết định kiến trúc (ADR-0001 theme)
 ├── research/                 # KHÔNG phải truth: spike, điều tra, handoff
 └── agents/                   # issue tracker, triage labels, domain docs
 ```
