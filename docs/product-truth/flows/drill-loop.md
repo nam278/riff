@@ -7,7 +7,7 @@ document_type: flow
 
 # Riff Drill Flow
 
-Luồng drill end-to-end của v1.3: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bản dịch EN–VI là tuỳ chọn, mặc định tắt. Nói đuổi để sau.
+Luồng drill end-to-end của v1.6: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
 
 ```mermaid
 sequenceDiagram
@@ -17,6 +17,7 @@ sequenceDiagram
     participant C as Content script (isolated)
     participant M as Content script (MAIN)
     participant Y as YouTube
+    participant A as AI provider (OpenCode Go)
     participant S as chrome.storage.local
 
     U->>P: mở side panel trên video
@@ -36,6 +37,12 @@ sequenceDiagram
         B->>C: route
         C->>Y: fetch timedtext + tlang=vi
         C-->>P: TranscriptResult (lang=vi)
+    end
+    opt Nguồn dịch = AI
+        P->>S: đọc ai:key:opencode-go + Settings.ai*
+        P->>A: chat/completions (system prompt + text riff, x-opencode-session)
+        A-->>P: bản dịch VI
+        P->>S: ai-translation:<videoId> (debounce 1s)
     end
     P->>B: PLAY_RIFF(start, end, rate, repeats=1, gap=0)
     B->>C: route
@@ -87,12 +94,23 @@ Không dùng `playerVars.end`; rAF là cơ chế chính. Tab ẩn → pause cả
 
 ### 1.4. Bản dịch EN–VI (tuỳ chọn)
 
-Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-device` / `YouTube`) trong **Cài đặt → Bản dịch**, lưu toàn cục. Khi có trạng thái cần chú ý, thanh dịch mảnh nằm ngay dưới `VideoHeader` (ngoài vùng scroll); danh sách riff là nơi duy nhất hiện EN + VI, không còn card lặp câu.
+Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-device` / `YouTube` / `AI`) trong **Cài đặt → Bản dịch**, lưu toàn cục. Khi có trạng thái cần chú ý, thanh dịch mảnh nằm ngay dưới `VideoHeader` (ngoài vùng scroll); danh sách riff là nơi duy nhất hiện EN + VI, không còn card lặp câu.
 
-- **Tự động:** Chrome Translator nếu `availability()` là `available`; ngược lại YouTube. Không tự tải gói.
+- **Tự động:** Chrome Translator nếu `availability()` là `available`; ngược lại YouTube. Không tự chọn AI, không tự tải gói.
 - **On-device:** dịch text của riff trong side panel; gói cần tải chỉ tải khi người học chọn/bấm nút, có tiến độ; không gửi text/audio ra ngoài.
 - **YouTube:** fetch track EN đã chọn với `tlang=vi`, ghép cue chồng lấn (fallback cue gần nhất trong 500ms); không ghi đè transcript/cache/drill tiếng Anh.
-- Đổi riff/video → câu active và hàng đợi đổi theo; cache session giữ kết quả đã dịch. Lỗi nguồn → hint + Thử lại trên thanh dịch, không tự đổi nguồn.
+- **AI:** gọi AI adapter dùng chung tới provider BYOK đã cấu hình trong **Cài đặt → AI**. Chỉ text của từng riff được gửi, không gửi title/transcript xung quanh. Active riff request trước, các hàng đang thấy xếp hàng tuần tự; cache theo `provider|model|effort|fnv1a(text)`. Lỗi có copy riêng + **Thử lại**, không tự fallback.
+- Đổi riff/video → câu active và hàng đợi đổi theo; cache session giữ kết quả đã dịch. Bản dịch AI có thêm cache bền theo video (`ai-translation:<videoId>`, TTL 30 ngày, 50 video/2.000 entry) nên mở lại panel không gọi API.
+- Lỗi nguồn → hint + Thử lại trên thanh dịch, không tự đổi nguồn. `Tự động` không bao giờ chọn AI.
+
+#### 1.4.1. Cấu hình AI (BYOK)
+
+**Cài đặt → AI** có provider (OpenCode Go), API key (masked; lưu/xoá), model kèm giá input/output, effort theo model, usage Go và disclosure. Key lưu riêng ở `ai:key:<providerId>` trong `chrome.storage.local`, không sync, không log; storage đặt `TRUSTED_CONTEXTS` để content script không đọc key. Catalog lỗi/rỗng vẫn cho nhập model ID thủ công; catalog/usage timeout 15s. Mặc định `deepseek-v4.1-flash`, effort `low` khi model hỗ trợ.
+
+- Chưa có key → không gọi API; thanh dịch/hint mở **Cài đặt → AI**.
+- Key sai/hết hạn mức/rate limit → copy riêng + **Thử lại**; không tự fallback.
+- Nút **Xoá cache** xoá toàn bộ `ai-translation:*` và session cache; xoá video cũng xoá cache của video đó.
+- OpenCode Go dành cho traffic coding-agent; dịch nhiều có thể chạm giới hạn. Thêm provider mới là thêm preset trong `lib/ai/providers.ts`, không fork client.
 
 ### 1.5. Ghi âm
 
@@ -147,6 +165,9 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 | Fetch transcript lỗi/200 rỗng | Như trên; thông báo đúng lý do, không chặn drill |
 | Bản dịch YouTube lỗi/không có | Danh sách vẫn hiện EN; thanh dịch hiện hint; `not-translatable` không fallback Android |
 | On-device không hỗ trợ | Hint chuyển sang YouTube hoặc tắt bản dịch; không crash |
+| AI chưa có key | Không gọi API; hint mở **Cài đặt → AI**, giữ EN |
+| AI key sai/hết hạn mức/rate limit | Copy riêng + **Thử lại**; giữ EN, không fallback sang nguồn khác |
+| Cache AI hỏng/quá quota | Bỏ entry hỏng hoặc evict cache cũ; dịch live vẫn chạy, lỗi cache không chặn UI |
 | Xem không có transcript | Notice “Xem cần phụ đề”; chuyển Luyện để dùng A/B |
 | Xem bị chặn autoplay | Toast hướng dẫn bấm Play trên YouTube; câu đã chọn vẫn giữ |
 | Ads | Dừng loop, báo “Đang quảng cáo”; sau ad seek lại start |
