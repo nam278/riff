@@ -7,12 +7,16 @@ import {
   YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
   onDeviceStatusCopy,
+  orderSegmentTranslationQueue,
+  readOnDeviceTranslation,
   readTranslatorPort,
   resolveTranslationSource,
+  segmentTranslationsFromCues,
   shouldRetryYouTubeTranslation,
   translationForRange,
   translationSourceLabel,
   translationStatusCopy,
+  writeOnDeviceTranslation,
   youtubeTranslationCacheKey,
   youtubeTranslationHint,
   type TranslatorCreateOptions,
@@ -168,6 +172,64 @@ describe('translationForRange', () => {
     expect(translationForRange([], 0, 1000)).toBeNull();
     expect(translationForRange(cues, 4000, 4000)).toBeNull();
     expect(translationForRange(cues, 2000, 6000)).not.toBeNull();
+  });
+});
+
+describe('segment translation helpers', () => {
+  it('maps every riff to its YouTube cue, skipping misses', () => {
+    const segments = [
+      { id: 'a', startMs: 0, endMs: 2000, text: 'Hello' },
+      { id: 'b', startMs: 2000, endMs: 5000, text: 'everyone' },
+      { id: 'c', startMs: 20000, endMs: 22000, text: 'too far' },
+    ];
+    const cues = [
+      { startMs: 0, endMs: 2000, text: 'Xin chào' },
+      { startMs: 2000, endMs: 5000, text: 'mọi người' },
+    ];
+
+    const translations = segmentTranslationsFromCues(segments, cues);
+    expect(translations.get('a')).toBe('Xin chào');
+    expect(translations.get('b')).toBe('mọi người');
+    expect(translations.has('c')).toBe(false);
+  });
+
+  it('shares one on-device cache keyed by normalized text', () => {
+    writeOnDeviceTranslation('  hello   world ', 'Xin chào thế giới');
+    expect(readOnDeviceTranslation('hello world')).toBe('Xin chào thế giới');
+    expect(readOnDeviceTranslation('missing')).toBeUndefined();
+  });
+
+  it('queues only visible, untranslated riffs in document order', () => {
+    const segments = [
+      { id: 'a', text: 'One' },
+      { id: 'b', text: 'Two' },
+      { id: 'c', text: 'Three' },
+      { id: 'd', text: 'Four' },
+    ];
+    expect(
+      orderSegmentTranslationQueue({
+        segments,
+        activeId: 'a',
+        visibleIds: ['d', 'c', 'b'],
+        translated: new Set(['c']),
+        enqueued: new Set(['d']),
+      }),
+    ).toEqual([{ id: 'b', text: 'Two' }]);
+  });
+
+  it('skips blank riffs and respects the active riff', () => {
+    expect(
+      orderSegmentTranslationQueue({
+        segments: [
+          { id: 'a', text: '   ' },
+          { id: 'b', text: 'Hello' },
+        ],
+        activeId: 'b',
+        visibleIds: ['a', 'b'],
+        translated: new Set(),
+        enqueued: new Set(),
+      }),
+    ).toEqual([]);
   });
 });
 

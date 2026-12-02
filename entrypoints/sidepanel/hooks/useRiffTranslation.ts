@@ -10,15 +10,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { TranscriptResult } from '@/lib/messages';
+import type { Segment, TranscriptResult } from '@/lib/messages';
 import {
   YOUTUBE_TRANSLATION_LANG,
-  createTranslatorClient,
-  readTranslatorPort,
+  readOnDeviceTranslation,
   resolveTranslationSource,
+  sharedTranslatorClient,
   shouldRetryYouTubeTranslation,
   translationForRange,
   translationStatusCopy,
+  writeOnDeviceTranslation,
   youtubeTranslationCacheKey,
   type ResolvedTranslationSource,
   type RiffTranslationStatus,
@@ -53,6 +54,8 @@ type UseRiffTranslationInput = {
 };
 
 export type RiffTranslation = TranslationView & {
+  /** The whole `tlang=vi` track, available once YouTube translation loads. */
+  cues: Segment[] | null;
   label: string;
   hint: string | null;
   action: 'download' | 'retry' | null;
@@ -71,11 +74,6 @@ const OFF: TranslationView = {
 function normalizeText(text: string | null): string | null {
   const trimmed = text?.trim() ?? '';
   return trimmed.length > 0 ? trimmed : null;
-}
-
-function boundClient(): TranslatorClient | null {
-  const port = readTranslatorPort(globalThis);
-  return port ? createTranslatorClient(port) : null;
 }
 
 function clampProgress(value: number): number {
@@ -110,15 +108,18 @@ export function useRiffTranslation(
 
   const clientRef = useRef<TranslatorClient | null | undefined>(undefined);
   if (clientRef.current === undefined) {
-    clientRef.current = boundClient();
+    clientRef.current = sharedTranslatorClient();
   }
 
   const [view, setView] = useState<TranslationView>(OFF);
   const [retryCount, setRetryCount] = useState(0);
+  const [youtubeCues, setYoutubeCues] = useState<{
+    videoId: string;
+    segments: Segment[];
+  } | null>(null);
   const requestRef = useRef(0);
   /** Hides the previous riff's translation for the frame before the effect runs. */
   const translatedKeyRef = useRef<string | null>(null);
-  const onDeviceCacheRef = useRef(new Map<string, string>());
   const youtubeCacheRef = useRef(
     new Map<string, Extract<TranscriptResult, { ok: true }>>(),
   );
@@ -250,6 +251,8 @@ export function useRiffTranslation(
           rangeStart,
           rangeEnd,
         );
+        // One fetch already carries every cue; the riff list reuses it.
+        setYoutubeCues({ videoId, segments: outcome.result.segments });
         if (!translated) {
           setView({
             status: 'missing',
@@ -288,7 +291,7 @@ export function useRiffTranslation(
       }
 
       const translateOnDevice = async (): Promise<void> => {
-        const cached = onDeviceCacheRef.current.get(currentText);
+        const cached = readOnDeviceTranslation(currentText);
         if (cached !== undefined) {
           translatedKeyRef.current = currentKey;
           setView({
@@ -306,7 +309,7 @@ export function useRiffTranslation(
           if (!isCurrent()) {
             return;
           }
-          onDeviceCacheRef.current.set(currentText, translated);
+          writeOnDeviceTranslation(currentText, translated);
           translatedKeyRef.current = currentKey;
           setView({
             status: 'ready',
@@ -459,7 +462,7 @@ export function useRiffTranslation(
         if (requestRef.current !== request) {
           return;
         }
-        onDeviceCacheRef.current.set(currentText, translated);
+        writeOnDeviceTranslation(currentText, translated);
         translatedKeyRef.current = currentKey;
         setView({
           status: 'ready',
@@ -523,6 +526,7 @@ export function useRiffTranslation(
     translation,
     progress,
     failureReason,
+    cues: youtubeCues?.videoId === videoId ? youtubeCues.segments : null,
     ...copy,
     retry,
     download,

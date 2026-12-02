@@ -297,9 +297,9 @@ describe('runAbaSequence', () => {
 });
 
 describe('recorderReduce', () => {
-  it('runs permission -> pause -> arming -> countdown -> recording -> saving', () => {
+  it('runs permission -> pause -> arming -> recording -> saving', () => {
     let state = createRecorderState();
-    expect(state).toEqual({ stage: 'idle', countdown: 0, error: null });
+    expect(state).toEqual({ stage: 'idle', error: null });
 
     state = apply(state, { type: 'REQUEST_PERMISSION' });
     expect(state.stage).toBe('permission');
@@ -311,23 +311,13 @@ describe('recorderReduce', () => {
     expect(state.stage).toBe('arming');
 
     state = apply(state, { type: 'RECORDER_STARTED' });
-    expect(state.stage).toBe('countdown');
-    expect(state.countdown).toBe(3);
-
-    state = apply(state, { type: 'COUNTDOWN_TICK' });
-    state = apply(state, { type: 'COUNTDOWN_TICK' });
-    expect(state.stage).toBe('countdown');
-    expect(state.countdown).toBe(1);
-
-    state = apply(state, { type: 'COUNTDOWN_TICK' });
     expect(state.stage).toBe('recording');
-    expect(state.countdown).toBe(0);
 
     state = apply(state, { type: 'STOP_REQUESTED' });
     expect(state.stage).toBe('saving');
 
     state = apply(state, { type: 'TAKE_SAVED' });
-    expect(state).toEqual({ stage: 'idle', countdown: 0, error: null });
+    expect(state).toEqual({ stage: 'idle', error: null });
   });
 
   it('records a denied mic as an error and resets on cancel', () => {
@@ -353,7 +343,6 @@ describe('recorderReduce', () => {
   it('ignores out-of-order events without changing state', () => {
     const idle = createRecorderState();
     expect(apply(idle, { type: 'PERMISSION_GRANTED' })).toBe(idle);
-    expect(apply(idle, { type: 'COUNTDOWN_TICK' })).toBe(idle);
     expect(apply(idle, { type: 'STOP_REQUESTED' })).toBe(idle);
     expect(apply(idle, { type: 'TAKE_SAVED' })).toBe(idle);
 
@@ -363,25 +352,22 @@ describe('recorderReduce', () => {
       { type: 'PERMISSION_GRANTED' },
       { type: 'PAUSE_CONFIRMED' },
       { type: 'RECORDER_STARTED' },
-      { type: 'COUNTDOWN_TICK' },
-      { type: 'COUNTDOWN_TICK' },
-      { type: 'COUNTDOWN_TICK' },
     );
     expect(apply(recording, { type: 'PERMISSION_GRANTED' })).toBe(recording);
     expect(apply(recording, { type: 'PAUSE_CONFIRMED' })).toBe(recording);
+    expect(apply(recording, { type: 'RECORDER_STARTED' })).toBe(recording);
   });
 
-  it('cancels a countdown without entering the saving state', () => {
-    const counting = apply(
+  it('cancels while arming without entering the saving state', () => {
+    const arming = apply(
       createRecorderState(),
       { type: 'REQUEST_PERMISSION' },
       { type: 'PERMISSION_GRANTED' },
       { type: 'PAUSE_CONFIRMED' },
-      { type: 'RECORDER_STARTED' },
     );
 
-    expect(apply(counting, { type: 'STOP_REQUESTED' })).toBe(counting);
-    expect(apply(counting, { type: 'CANCEL' })).toEqual(createRecorderState());
+    expect(apply(arming, { type: 'STOP_REQUESTED' })).toBe(arming);
+    expect(apply(arming, { type: 'CANCEL' })).toEqual(createRecorderState());
   });
 
   it('maps failures to user-facing copy', () => {

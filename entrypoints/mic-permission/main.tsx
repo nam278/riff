@@ -110,7 +110,7 @@ function MicPermissionPage() {
       } catch {
         // The panel also re-queries on focus; the message is best-effort.
       }
-      window.setTimeout(closeThisPage, 900);
+      window.setTimeout(closeThisPage, 300);
     } catch (caught) {
       const kind = classifyMicError(
         caught instanceof Error ? caught : { name: undefined },
@@ -192,8 +192,8 @@ function MicPermissionPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Chrome sẽ hỏi quyền micro một lần cho extension Riff. Sau khi cấp
-            quyền, quay lại side panel và bấm Ghi âm.
+            Chrome sẽ hỏi quyền micro một lần cho extension Riff. Cấp quyền
+            xong, tab này tự đóng và Riff thu ngay — không cần bấm lại.
           </p>
           <p className="rounded-lg border-2 border-foreground bg-muted/50 px-2 py-1.5 text-[11px] font-bold">
             Riff tắt khử vọng, khử ồn và tự tăng âm lượng để nghe đúng giọng
@@ -228,7 +228,7 @@ function MicPermissionPage() {
           <ShieldCheck aria-hidden="true" />
           <AlertTitle className="text-sm font-black">Đã cấp quyền micro</AlertTitle>
           <AlertDescription className="text-sm">
-            {detail ? `${detail}. ` : ''}Đang đóng trang và quay lại panel…
+            {detail ? `${detail}. ` : ''}Tab sẽ đóng và Riff thu ngay.
           </AlertDescription>
         </Alert>
       ) : null}

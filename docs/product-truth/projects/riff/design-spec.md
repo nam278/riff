@@ -48,7 +48,7 @@ Cụ thể:
 - **Lưu bản ghi** — v1 chỉ giữ 2 take trong memory/session; persist 1 take mốc ở v1.1.
 - Các kỹ thuật drill khác: dictation, ngữ điệu, cụm từ.
 - Chấm điểm phát âm tự động (word-level hoặc phoneme-level).
-- IPA/phiên âm; dịch sang ngôn ngữ đích khác tiếng Việt; dịch toàn bộ danh sách riff.
+- IPA/phiên âm; dịch sang ngôn ngữ đích khác tiếng Việt; dịch eager toàn bộ danh sách riff bằng on-device (YouTube vẫn map một lần).
 - Đồng bộ đám mây, tài khoản, chia sẻ.
 - Mobile / Safari.
 - Tải video hoặc tách audio khỏi YouTube.
@@ -236,10 +236,12 @@ Panel thử lại `FETCH_TRANSCRIPT` tối đa 3 lần, cách nhau 800ms, khi co
 
 Bản dịch là tuỳ chọn, mặc định tắt; toggle ở header cạnh theme và một select **Nguồn dịch** (`Tự động` / `On-device` / `YouTube`) lưu trong `Settings`. Card **“Câu đang luyện”** nằm trong vùng header cố định ngay dưới `VideoHeader`, hiện câu EN + VI + nguồn/trạng thái khi có active segment; manual A/B và lúc chưa chọn câu thì không render.
 
+Khi bật, **danh sách riff** cũng hiện VI ngay dưới EN (màu muted, nhỏ hơn); card vẫn là nơi hiện nguồn, trạng thái tải, lỗi và nút Thử lại. YouTube map toàn bộ cue `tlang=vi` đã fetch một lần; on-device dịch câu đang thấy theo thứ tự tài liệu, active riff do card lo, hàng đợi tuần tự và cache text đã chuẩn hoá trong session — card và list dùng chung cache nên không dịch lại cùng một câu. Cuộn tới đâu dịch tới đó; dòng đang dịch hiện “Đang dịch…”, lỗi giữ EN và không spam lỗi từng dòng.
+
 - **Tự động:** dùng Chrome Translator chỉ khi `availability()` trả `available`; nếu không, dùng YouTube. Không tự tải gói ngôn ngữ.
-- **On-device:** `Translator.availability/create({ sourceLanguage: 'en', targetLanguage: 'vi' })` trong side panel. Gói cần tải chỉ tải khi người học chọn On-device hoặc bấm nút tải; hiện tiến độ. Instance cache trong session; sequence token bỏ kết quả muộn. Không gửi text/audio ra ngoài.
+- **On-device:** `Translator.availability/create({ sourceLanguage: 'en', targetLanguage: 'vi' })` trong side panel. Gói cần tải chỉ tải khi người học chọn On-device hoặc bấm nút tải; hiện tiến độ. Một translator + cache text dùng chung cho card và list trong session; sequence token bỏ kết quả muộn. Không gửi text/audio ra ngoài.
 - **YouTube:** thêm/thay `tlang=vi` trên URL timedtext của đúng track EN đã chọn; chỉ dùng khi track có `isTranslatable: true`. Content script và Android fallback dùng cùng quy tắc. Kết quả có `lang: 'vi'`, giữ `track` nguồn, không ghi cache/`VideoRecord`/drill. `not-translatable` không fallback Android.
-- **Căn thời gian:** `translationForRange` lấy cue dịch chồng lấn `[startMs, endMs]`, ghép theo thứ tự và dedupe; không overlap thì lấy cue gần nhất trong 500ms; vẫn không có thì trả `null` và card hiện hint.
+- **Căn thời gian:** `translationForRange` lấy cue dịch chồng lấn `[startMs, endMs]`, ghép theo thứ tự và dedupe; không overlap thì lấy cue gần nhất trong 500ms; vẫn không có thì trả `null` và card hiện hint. `segmentTranslationsFromCues` áp cùng quy tắc cho mọi riff trong danh sách.
 - **Cache/lỗi:** cache YouTube theo `videoId + lang` trong session; `empty-track`/`fetch-failed` retry tự động một lần rồi hiện nút Thử lại. Không tự đổi nguồn sau khi người học đã chọn.
 
 ## 7. Loop engine
@@ -313,7 +315,8 @@ Chromium mặc định bật cả AEC/NS/AGC; set cả ba `false` khi so sánh g
 - Đợi sự kiện `pause` của video **+ ~150ms**; không chỉ gọi `video.pause()`.
 - Pre-warm stream sau lần grant đầu; giữ stream trong session; `track.stop()` khi panel đóng.
 - `start(1000)`; mime `audio/webm;codecs=opus` (fallback `audio/webm`), `audioBitsPerSecond: 128000`.
-- Đợi `onstart` rồi mới countdown 3-2-1/beep; `MediaRecorder.start()` có thể trễ 0,5–1s.
+- Đợi `onstart` rồi thu **ngay**, không countdown/beep; `MediaRecorder.start()` có thể trễ 0,5–1s nên trạng thái “Đang thu” chỉ hiện khi recorder thật sự chạy.
+- Lần đầu cấp quyền: đóng tab quyền ngay, chờ tab YouTube active lại (tối đa ~0,8s), settle 150ms rồi thu — không bắt người học bấm Ghi âm lần nữa.
 - Auto-stop: `min(15s, max(6s, segmentDuration + 2s))`; cho stop sớm.
 - Giữ **2 take** trong session; take 1 chẩn đoán, take 2 sau khi nghe A/B/A. Take 2 là tùy chọn: người dùng có thể chấm Đạt/Chưa ngay sau take 1 đã review.
 - Đóng panel khi đang thu sẽ mất take; cảnh báo trước. Offscreen document là v2. Cảnh báo hiện là copy tĩnh + `beforeunload`; Chrome side panel có thể bỏ qua `beforeunload`, nên coi đây là biện pháp nhắc nhở, không phải chặn tuyệt đối.
@@ -545,7 +548,8 @@ riff/
 - [ ] Không caption → manual A/B vẫn loop + ghi âm + rating được.
 - [ ] Click riff → phát đúng một lượt, dừng đúng chỗ; Phát lại chạy thêm một lượt; đổi rate không sai điểm kết thúc.
 - [ ] Bật Bản dịch → card EN+VI dưới header; chọn được nguồn Tự động/On-device/YouTube; lỗi nguồn có hint, không crash.
-- [ ] Ghi âm → nghe A/B/A, duration delta, take 1/take 2; không bleed ở repeat-after.
+- [ ] Bật Bản dịch → mỗi câu trong danh sách có VI: YouTube hiện đủ ngay, on-device dịch theo viewport và không dịch lại câu đã có.
+- [ ] Ghi âm → thu ngay, không countdown; nghe A/B/A, duration delta, take 1/take 2; không bleed ở repeat-after.
 - [ ] Đánh dấu Đạt/Chưa; đóng/mở panel → vẫn nhớ riff/tiến độ.
 - [ ] Ads/tab ẩn/video đổi không làm loop chạy sai.
 - [ ] Mic denied/lần đầu → onboarding page hoặc thông báo rõ.

@@ -12,7 +12,6 @@ import { cn } from '@/lib/utils';
 
 type RecorderProps = {
   stage: RecorderStage;
-  countdown: number;
   elapsedMs: number;
   autoStopMs: number;
   error: RecorderError | null;
@@ -21,7 +20,7 @@ type RecorderProps = {
   onOpenMicSettings: () => void;
 };
 
-function stageLabel(stage: RecorderStage, countdown: number): string {
+function stageLabel(stage: RecorderStage): string {
   switch (stage) {
     case 'permission':
       return 'Đang chờ cấp quyền micro…';
@@ -29,8 +28,6 @@ function stageLabel(stage: RecorderStage, countdown: number): string {
       return 'Đang dừng video trước khi thu…';
     case 'arming':
       return 'Đang khởi động micro…';
-    case 'countdown':
-      return `Đếm ngược ${countdown}…`;
     case 'recording':
       return 'Đang thu';
     case 'saving':
@@ -47,7 +44,6 @@ function stageLabel(stage: RecorderStage, countdown: number): string {
  */
 export function Recorder({
   stage,
-  countdown,
   elapsedMs,
   autoStopMs,
   error,
@@ -57,7 +53,6 @@ export function Recorder({
 }: RecorderProps) {
   const active = stage !== 'idle';
   const canStop =
-    stage === 'countdown' ||
     stage === 'recording' ||
     stage === 'permission' ||
     stage === 'waiting-pause' ||
@@ -82,7 +77,7 @@ export function Recorder({
           <Mic aria-hidden="true" className="size-4 shrink-0" />
         )}
         <p aria-live="polite" className="min-w-0 flex-1 text-sm font-black">
-          {showBlocked ? 'Micro đang bị chặn' : stageLabel(stage, countdown)}
+          {showBlocked ? 'Micro đang bị chặn' : stageLabel(stage)}
         </p>
         {canStop ? (
           <Button
@@ -100,15 +95,6 @@ export function Recorder({
           </Button>
         ) : null}
       </div>
-
-      {stage === 'countdown' ? (
-        <p
-          aria-label={`Bắt đầu nói sau ${countdown} giây`}
-          className="comic-title mt-1 text-4xl leading-none tabular-nums"
-        >
-          {countdown}
-        </p>
-      ) : null}
 
       {stage === 'recording' || stage === 'saving' ? (
         <div className="mt-1.5 flex items-center gap-2">

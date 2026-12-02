@@ -63,7 +63,6 @@ export function resolveTranslationSource(
 
 /** How far outside the riff a translated cue may still be a match. */
 export const TRANSLATION_NEAREST_MS = 500;
-
 function cleanCueText(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
@@ -125,6 +124,54 @@ export function translationForRange(
     }
   }
   return best?.text ?? null;
+}
+
+/**
+ * Map every riff to the Vietnamese cue that overlaps it. YouTube returns the
+ * whole `tlang=vi` track in one fetch, so the list can show all translations
+ * without waiting for scroll.
+ */
+export function segmentTranslationsFromCues(
+  segments: readonly Pick<Segment, 'id' | 'startMs' | 'endMs'>[],
+  cues: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[],
+): Map<string, string> {
+  const translations = new Map<string, string>();
+  for (const segment of segments) {
+    const text = translationForRange(cues, segment.startMs, segment.endMs);
+    if (text !== null) {
+      translations.set(segment.id, text);
+    }
+  }
+  return translations;
+}
+
+/**
+ * Pick the visible rows that still need an on-device translation, in document
+ * order. The active riff is the card's job, so it stays out of this queue.
+ */
+export function orderSegmentTranslationQueue(input: {
+  segments: readonly Pick<Segment, 'id' | 'text'>[];
+  activeId: string | null;
+  visibleIds: Iterable<string>;
+  translated: ReadonlySet<string>;
+  enqueued: ReadonlySet<string>;
+}): Array<{ id: string; text: string }> {
+  const visible = new Set(input.visibleIds);
+  const queue: Array<{ id: string; text: string }> = [];
+  for (const segment of input.segments) {
+    const text = segment.text.trim();
+    if (
+      text.length === 0 ||
+      segment.id === input.activeId ||
+      !visible.has(segment.id) ||
+      input.translated.has(segment.id) ||
+      input.enqueued.has(segment.id)
+    ) {
+      continue;
+    }
+    queue.push({ id: segment.id, text: segment.text });
+  }
+  return queue;
 }
 
 export type YouTubeTranslationFailure =
@@ -351,6 +398,39 @@ const OPTIONS: TranslatorLanguageOptions = {
   sourceLanguage: TRANSLATION_SOURCE_LANG,
   targetLanguage: TRANSLATION_TARGET_LANG,
 };
+
+/**
+ * One on-device translator for the panel session. The active card and the
+ * riff list share the instance, its download progress, and its cache so the
+ * same sentence is never translated twice.
+ */
+let sharedClient: TranslatorClient | null | undefined;
+
+export function sharedTranslatorClient(): TranslatorClient | null {
+  if (sharedClient === undefined) {
+    const port = readTranslatorPort(globalThis);
+    sharedClient = port ? createTranslatorClient(port) : null;
+  }
+  return sharedClient;
+}
+
+const onDeviceTextCache = new Map<string, string>();
+
+function normalizeCachedText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/** Session cache for on-device text, shared by the card and the riff list. */
+export function readOnDeviceTranslation(text: string): string | undefined {
+  return onDeviceTextCache.get(normalizeCachedText(text));
+}
+
+export function writeOnDeviceTranslation(
+  text: string,
+  translation: string,
+): void {
+  onDeviceTextCache.set(normalizeCachedText(text), translation);
+}
 
 /**
  * Bind `self.Translator` into the injectable port. An absent or partial
