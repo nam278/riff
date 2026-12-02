@@ -16,6 +16,8 @@ export type AiProvider = {
   usageUrl?: string;
   /** Header used for routing/prompt-cache affinity, when the provider needs it. */
   sessionHeader?: string;
+  /** Provider-specific disclosure or policy line shown in Settings. */
+  note?: string;
   requiresKey: boolean;
 };
 

@@ -49,7 +49,7 @@ export function useRiffTranslation(
   const failureReason = stale ? null : view.failureReason;
   const aiHint =
     activeSource === 'ai' && isAiFailureKind(failureReason)
-      ? aiTranslationFailureCopy(failureReason)
+      ? aiTranslationFailureCopy(failureReason, aiConfig.providerLabel)
       : null;
   const copy = translationStatusCopy(status, activeSource, {
     progress,

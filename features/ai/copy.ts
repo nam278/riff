@@ -5,26 +5,29 @@
 
 import type { AiFailureKind, AiModel, AiUsageMeter } from '@/lib/ai';
 
-export function aiFailureCopy(kind: AiFailureKind): string {
+export function aiFailureCopy(
+  kind: AiFailureKind,
+  providerLabel: string = 'AI',
+): string {
   switch (kind) {
     case 'not-configured':
-      return 'Chưa có API key. Dán key OpenCode Go rồi lưu.';
+      return `Chưa có API key. Dán key ${providerLabel} rồi lưu.`;
     case 'unauthorized':
       return 'API key không hợp lệ hoặc đã bị thu hồi. Kiểm tra lại key.';
     case 'forbidden':
-      return 'Key không có quyền dùng model này, hoặc gói OpenCode Go đã hết hạn.';
+      return `Key không có quyền dùng model này, hoặc tài khoản ${providerLabel} chưa bật model.`;
     case 'rate-limited':
-      return 'Đã chạm giới hạn tạm thời của OpenCode. Thử lại sau ít phút.';
+      return `Đã chạm giới hạn tạm thời của ${providerLabel}. Thử lại sau ít phút.`;
     case 'no-model':
       return 'Không tìm thấy model này. Chọn model khác hoặc nhập ID thủ công.';
     case 'server':
-      return 'Máy chủ OpenCode đang lỗi. Thử lại sau.';
+      return `Máy chủ ${providerLabel} đang lỗi. Thử lại sau.`;
     case 'network':
-      return 'Không kết nối được tới OpenCode. Kiểm tra mạng rồi thử lại.';
+      return `Không kết nối được tới ${providerLabel}. Kiểm tra mạng rồi thử lại.`;
     case 'empty':
-      return 'OpenCode trả về nội dung rỗng. Thử lại.';
+      return `${providerLabel} trả về nội dung rỗng. Thử lại.`;
     case 'failed':
-      return 'Không gọi được OpenCode. Thử lại.';
+      return `Không gọi được ${providerLabel}. Thử lại.`;
   }
 }
 

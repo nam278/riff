@@ -192,7 +192,7 @@ export function AiSettingsSection({
         </div>
         <div className="flex items-center gap-1">
           <Input
-            aria-label="API key OpenCode Go"
+            aria-label={`API key ${ai.providerLabel}`}
             autoComplete="off"
             className="h-7 border-2 border-foreground text-sm font-bold"
             id="ai-key"
@@ -200,7 +200,7 @@ export function AiSettingsSection({
             placeholder={
               ai.keyConfigured
                 ? 'Dán key mới để thay key đã lưu'
-                : 'Dán API key OpenCode Go'
+                : `Dán API key ${ai.providerLabel}`
             }
             spellCheck={false}
             type={showKey ? 'text' : 'password'}
@@ -244,7 +244,7 @@ export function AiSettingsSection({
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
             {ai.keyConfigured
               ? 'Key đã được lưu trên máy. Nhập key mới nếu muốn thay.'
-              : 'Chưa có key. Lấy key từ OpenCode Console rồi dán vào đây.'}
+              : `Chưa có key. Lấy key từ ${ai.providerLabel} rồi dán vào đây.`}
           </p>
         )}
         {keyError ? (
@@ -319,7 +319,7 @@ export function AiSettingsSection({
 
         {ai.modelsStatus === 'error' ? (
           <p className="text-[10px] leading-snug font-bold text-destructive">
-            {aiFailureCopy(ai.modelsError ?? 'failed')}
+            {aiFailureCopy(ai.modelsError ?? 'failed', ai.providerLabel)}
           </p>
         ) : null}
 
@@ -416,7 +416,7 @@ export function AiSettingsSection({
 
         {!ai.keyConfigured ? (
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            Lưu key để xem giới hạn 5 giờ, tuần và tháng của OpenCode Go.
+            Lưu key để xem giới hạn 5 giờ, tuần và tháng của {ai.providerLabel}.
           </p>
         ) : ai.usageStatus === 'loading' ? (
           <p className="text-[10px] font-bold text-muted-foreground">
@@ -425,7 +425,7 @@ export function AiSettingsSection({
         ) : ai.usageStatus === 'error' ? (
           <div className="flex flex-col gap-1">
             <p className="text-[10px] leading-snug font-bold text-destructive">
-              {aiFailureCopy(ai.usageError ?? 'failed')}
+              {aiFailureCopy(ai.usageError ?? 'failed', ai.providerLabel)}
             </p>
             <Button
               className="self-start"
@@ -479,9 +479,9 @@ export function AiSettingsSection({
       <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
         Key chỉ lưu trong chrome.storage.local trên máy này, không đồng bộ và
         không được mã hoá — ai mở được profile Chrome có thể đọc key. Chỉ khi
-        bật nguồn dịch AI, câu đang chọn và các câu đang thấy mới được gửi tới
-        OpenCode. OpenCode Go dành cho traffic coding-agent; dịch nhiều có thể
-        chạm giới hạn.
+        bật nguồn dịch AI, câu đang chọn và các câu đang thấy mới được gửi tới{' '}
+        {ai.providerLabel}.
+        {ai.providerNote ? ` ${ai.providerNote}` : ''}
       </p>
     </div>
   );

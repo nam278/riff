@@ -34,6 +34,10 @@ type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 export type AiSettingsController = {
   provider: AiProvider;
   providerId: string;
+  /** Provider label for status copy; matches `provider.label`. */
+  providerLabel: string;
+  /** Optional provider disclosure/policy line. */
+  providerNote: string | null;
   modelId: string;
   effort: string;
   keyConfigured: boolean;
@@ -346,6 +350,8 @@ export function useAiSettings(): AiSettingsController {
   return {
     provider,
     providerId,
+    providerLabel: provider.label,
+    providerNote: provider.note ?? null,
     modelId,
     effort,
     keyConfigured,

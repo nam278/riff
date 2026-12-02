@@ -42,6 +42,9 @@ describe('AI translation failure copy', () => {
   it('points a missing key at Settings', () => {
     expect(aiTranslationFailureCopy('not-configured')).toContain('Cài đặt');
     expect(aiTranslationFailureCopy('not-configured')).toContain('API key');
+    expect(aiTranslationFailureCopy('not-configured', 'OpenAI')).toContain(
+      'OpenAI',
+    );
   });
 
   it('keeps provider-specific errors actionable', () => {

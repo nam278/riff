@@ -45,6 +45,10 @@ describe('AI settings copy', () => {
     expect(aiFailureCopy('unauthorized')).toContain('API key');
     expect(aiFailureCopy('network')).toContain('mạng');
     expect(aiFailureCopy('not-configured')).toContain('Chưa có API key');
+    expect(aiFailureCopy('network', 'OpenAI')).toContain('OpenAI');
+    expect(aiFailureCopy('not-configured', 'OpenCode Go')).toContain(
+      'OpenCode Go',
+    );
   });
 
   it('formats catalog prices per million tokens', () => {

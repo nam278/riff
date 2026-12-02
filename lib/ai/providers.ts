@@ -18,6 +18,7 @@ export const OPENCODE_GO_PROVIDER: AiProvider = {
   chatBaseUrl: 'https://opencode.ai/inference/go/openai/v1',
   usageUrl: 'https://opencode.ai/inference/go/v1/usage',
   sessionHeader: 'x-opencode-session',
+  note: 'Dịch vụ này dành cho traffic coding-agent; dịch nhiều có thể chạm giới hạn.',
   requiresKey: true,
 };
 

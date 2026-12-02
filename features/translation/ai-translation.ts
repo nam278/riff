@@ -36,11 +36,14 @@ export function normalizeAiTranslation(text: string): string {
   return (fenced?.[1] ?? trimmed).trim();
 }
 
-export function aiTranslationFailureCopy(kind: AiFailureKind): string {
+export function aiTranslationFailureCopy(
+  kind: AiFailureKind,
+  providerLabel: string = 'AI',
+): string {
   if (kind === 'not-configured') {
-    return 'Chưa có API key OpenCode. Mở Cài đặt → AI để thêm key.';
+    return `Chưa có API key ${providerLabel}. Mở Cài đặt → AI để thêm key.`;
   }
-  return aiFailureCopy(kind);
+  return aiFailureCopy(kind, providerLabel);
 }
 
 function normalizeCacheText(text: string): string {
