@@ -278,5 +278,3 @@ export function usePanelDrill(state: PanelState) {
     handleSelectMark,
   };
 }
-
-export type PanelDrill = ReturnType<typeof usePanelDrill>;

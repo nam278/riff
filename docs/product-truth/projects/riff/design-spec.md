@@ -229,7 +229,7 @@ Không hardcode một client/version. Thứ tự:
 - Fallback json3: bỏ event `aAppend`/newline, dedupe overlap; `end = next start`; **không dùng `dDurationMs` làm end** — đó là thời gian hiển thị.
 - Cắt câu khi: gap > 700ms, buffer > 90 ký tự, hoặc gặp `.?!`; dấu phẩy chỉ là soft boundary khi buffer > 60 ký tự hoặc > 8 giây.
 - Target 4–8s; min 2,5s; max 12s. Merge mảnh < 1,5s; split câu > 12s tại event boundary/pause > 250ms, không cắt giữa từ.
-- **Ngoại lệ đã chốt (implementation fact):** một cue đơn dài hơn 12s được giữ nguyên thay vì cắt giữa từ; đoạn bị chặn hai đầu bởi gap có thể ngắn hơn 2,5s. Cả hai có test riêng trong `tests/youtube.test.ts`.
+- **Ngoại lệ đã chốt (implementation fact):** một cue đơn dài hơn 12s được giữ nguyên thay vì cắt giữa từ; đoạn bị chặn hai đầu bởi gap có thể ngắn hơn 2,5s. Cả hai có test riêng trong `tests/lib/youtube.test.ts`.
 - ASR 2026 có thể có dấu câu; thuật toán phải xử lý cả có và không.
 - Pre-roll 150ms + tail padding 200ms khi play; timestamp lưu vẫn là gốc.
 

@@ -295,5 +295,3 @@ export function useMicPermission({
     openSettings: openMicSettings,
   };
 }
-
-export type MicPermission = ReturnType<typeof useMicPermission>;

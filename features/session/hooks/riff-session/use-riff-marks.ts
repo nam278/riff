@@ -137,5 +137,3 @@ export function useRiffMarks({ stopLoopIfNeeded, playRiff }: PlaybackSlice) {
     [setPointA, setPointB, nudgePoint, saveMark, selectMark, deleteMark],
   );
 }
-
-export type RiffMarks = ReturnType<typeof useRiffMarks>;
