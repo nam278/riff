@@ -1,16 +1,15 @@
 import { RefreshCw, Search, Volume2, X } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { LookupErrorCode } from '@/lib/lookup';
-import { cn } from '@/lib/utils';
-
 import type {
   LookupAnchor,
+  LookupErrorCode,
   LookupState,
-} from '@/entrypoints/sidepanel/hooks/useTextLookup';
+} from '@/lib/lookup';
+import { cn } from '@/lib/utils';
 
 type LookupCardProps = {
   state: LookupState;
@@ -56,6 +55,62 @@ function positionFor(anchor: LookupAnchor): {
   };
 }
 
+/** On-device pronunciation. Dictionary CDN audio URLs are dead (404), so the
+ * card speaks the word with the browser's speech synthesis instead. */
+function SpeakButton({ text }: { text: string }) {
+  const [failed, setFailed] = useState(false);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+
+  useEffect(
+    () => () => {
+      utteranceRef.current = null;
+      window.speechSynthesis?.cancel();
+    },
+    [],
+  );
+
+  const speak = () => {
+    const synth = window.speechSynthesis;
+    if (
+      synth === undefined ||
+      typeof SpeechSynthesisUtterance === 'undefined'
+    ) {
+      setFailed(true);
+      return;
+    }
+
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-US';
+    utterance.rate = 0.9;
+    utterance.onstart = () => setFailed(false);
+    utterance.onerror = () => setFailed(true);
+    utteranceRef.current = utterance;
+    setFailed(false);
+    synth.speak(utterance);
+  };
+
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-0.5">
+      <Button
+        aria-label={`Nghe phát âm ${text}`}
+        onClick={speak}
+        size="icon-xs"
+        title="Nghe phát âm"
+        type="button"
+        variant="ghost"
+      >
+        <Volume2 aria-hidden="true" />
+      </Button>
+      {failed ? (
+        <span className="max-w-24 text-right text-[9px] leading-tight font-bold text-muted-foreground">
+          Máy không phát được âm thanh
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function LookupBody({ state, onRetry }: Pick<LookupCardProps, 'state' | 'onRetry'>) {
   if (state.status === 'loading') {
     return (
@@ -93,15 +148,6 @@ function LookupBody({ state, onRetry }: Pick<LookupCardProps, 'state' | 'onRetry
   }
 
   const { result } = state;
-  const playAudio = () => {
-    if (!result.audioUrl) {
-      return;
-    }
-    const audio = new Audio(result.audioUrl);
-    void audio.play().catch(() => {
-      // A blocked/failed pronunciation clip must not break the card.
-    });
-  };
 
   return (
     <div className="flex min-h-0 flex-col gap-2">
@@ -115,22 +161,9 @@ function LookupBody({ state, onRetry }: Pick<LookupCardProps, 'state' | 'onRetry
       ) : null}
 
       {result.phonetic ? (
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs font-bold text-muted-foreground">
-            {result.phonetic}
-          </span>
-          {result.audioUrl ? (
-            <Button
-              aria-label={`Nghe phát âm ${result.text}`}
-              onClick={playAudio}
-              size="icon-xs"
-              type="button"
-              variant="ghost"
-            >
-              <Volume2 aria-hidden="true" />
-            </Button>
-          ) : null}
-        </div>
+        <span className="font-mono text-xs font-bold text-muted-foreground">
+          {result.phonetic}
+        </span>
       ) : null}
 
       {result.definitions.length > 0 ? (
@@ -161,7 +194,7 @@ function LookupBody({ state, onRetry }: Pick<LookupCardProps, 'state' | 'onRetry
       ) : null}
 
       <p className="text-[10px] font-bold text-muted-foreground">
-        Tra từ online · dictionaryapi.dev + MyMemory
+        Tra từ online · dictionaryapi.dev + MyMemory · phát âm trên máy
       </p>
     </div>
   );
@@ -206,6 +239,7 @@ export function LookupCard({ state, onOpen, onRetry, onClose }: LookupCardProps)
         <p className="min-w-0 flex-1 text-sm leading-snug font-black break-words">
           {state.text}
         </p>
+        {state.status === 'ready' ? <SpeakButton text={state.text} /> : null}
         <Button
           aria-label="Đóng tra từ"
           className="shrink-0"

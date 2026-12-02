@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { LookupPreference } from '@/lib/lookup';
 import { DEFAULT_SETTINGS, getRiffStorage } from '@/lib/storage';
 
 type LookupSettings = {
@@ -13,17 +14,6 @@ type LookupSettings = {
   lookupSelection: boolean;
   lookupDoubleClick: boolean;
   lookupAutoOpen: boolean;
-};
-
-export type LookupPreference = {
-  enabled: boolean;
-  selection: boolean;
-  doubleClick: boolean;
-  autoOpen: boolean;
-  setEnabled: (enabled: boolean) => void;
-  setSelection: (enabled: boolean) => void;
-  setDoubleClick: (enabled: boolean) => void;
-  setAutoOpen: (enabled: boolean) => void;
 };
 
 function fromSettings(settings: LookupSettings): Omit<LookupPreference, 'setEnabled' | 'setSelection' | 'setDoubleClick' | 'setAutoOpen'> {

@@ -65,11 +65,7 @@ export const SegmentList = memo(function SegmentList({
     segmentId: string,
   ) => {
     const selection = window.getSelection();
-    const clickedText = (event.target as Element | null)?.closest(
-      '[data-lookup-text]',
-    );
     if (
-      clickedText &&
       selection !== null &&
       !selection.isCollapsed &&
       selection.toString().trim().length > 0
@@ -79,6 +75,8 @@ export const SegmentList = memo(function SegmentList({
           ? selection.anchorNode
           : selection.anchorNode?.parentElement;
       const rowElement = event.currentTarget.closest('[data-segment-id]');
+      // Releasing a drag over padding/timestamp/translation still belongs to
+      // the row; a selection must never seek or play the riff.
       if (anchorElement?.closest('[data-segment-id]') === rowElement) {
         return;
       }
@@ -111,6 +109,11 @@ export const SegmentList = memo(function SegmentList({
 
   useEffect(() => {
     if (!autoScroll || !playingId) {
+      return;
+    }
+    // Do not shift the list under an in-progress drag selection either.
+    const selection = window.getSelection();
+    if (selection !== null && !selection.isCollapsed) {
       return;
     }
     // Scroll only when the sentence changes, not on every 500ms state poll.

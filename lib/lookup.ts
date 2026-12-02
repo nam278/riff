@@ -2,9 +2,10 @@
  * External English word/phrase lookup (issue #28). Pure fetch + parse so the
  * side panel only renders results and Vitest can mock `fetch` without Chrome.
  *
- * Word lookups combine Free Dictionary API (definitions, phonetics, audio)
- * with MyMemory (Vietnamese gloss). Phrases only use MyMemory. Neither needs
- * a key or a backend.
+ * Word lookups combine Free Dictionary API (definitions, phonetics) with
+ * MyMemory (Vietnamese gloss). Phrases only use MyMemory. Neither needs a key
+ * or a backend. Pronunciation stays on-device via the browser's speech
+ * synthesis; dictionary audio URLs are not used.
  */
 
 export const MAX_LOOKUP_LENGTH = 80;
@@ -22,12 +23,49 @@ export type LookupDefinition = {
 
 export type LookupSource = 'dictionary+translation' | 'dictionary' | 'translation';
 
+/** Viewport rect of the selection, in page coordinates. */
+export type LookupAnchor = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
+
+/** UI state shared by the panel hook and the lookup card. */
+export type LookupState =
+  | { status: 'idle' }
+  | { status: 'preview'; text: string; anchor: LookupAnchor }
+  | { status: 'loading'; text: string; anchor: LookupAnchor }
+  | {
+      status: 'ready';
+      text: string;
+      anchor: LookupAnchor;
+      result: LookupResult;
+    }
+  | {
+      status: 'error';
+      text: string;
+      anchor: LookupAnchor;
+      error: LookupErrorCode;
+    };
+
+/** Persisted lookup controls, in the shape the settings dialog consumes. */
+export type LookupPreference = {
+  enabled: boolean;
+  selection: boolean;
+  doubleClick: boolean;
+  autoOpen: boolean;
+  setEnabled: (enabled: boolean) => void;
+  setSelection: (enabled: boolean) => void;
+  setDoubleClick: (enabled: boolean) => void;
+  setAutoOpen: (enabled: boolean) => void;
+};
+
 export type LookupResult = {
   /** Normalised text that was looked up. */
   text: string;
   translation: string | null;
   phonetic: string | null;
-  audioUrl: string | null;
   definitions: LookupDefinition[];
   source: LookupSource;
 };
@@ -119,7 +157,6 @@ type DictionaryMeaning = {
 
 type DictionaryEntry = {
   phonetic: string | null;
-  audioUrl: string | null;
   meanings: DictionaryMeaning[];
 };
 
@@ -134,7 +171,6 @@ function parseDictionary(payload: unknown): DictionaryEntry {
     typeof entry.phonetic === 'string' && entry.phonetic.trim().length > 0
       ? entry.phonetic.trim()
       : null;
-  let audioUrl: string | null = null;
   const phonetics = Array.isArray(entry.phonetics) ? entry.phonetics : [];
   for (const item of phonetics) {
     if (!isRecord(item)) {
@@ -142,10 +178,6 @@ function parseDictionary(payload: unknown): DictionaryEntry {
     }
     if (!phonetic && typeof item.text === 'string' && item.text.trim()) {
       phonetic = item.text.trim();
-    }
-    if (!audioUrl && typeof item.audio === 'string' && item.audio.trim()) {
-      const url = item.audio.trim();
-      audioUrl = url.startsWith('//') ? `https:${url}` : url;
     }
   }
 
@@ -197,7 +229,6 @@ function parseDictionary(payload: unknown): DictionaryEntry {
 
   return {
     phonetic,
-    audioUrl,
     meanings,
   };
 }
@@ -231,7 +262,7 @@ function parseTranslation(payload: unknown): string {
 }
 
 function flattenDefinitions(entry: DictionaryEntry): LookupDefinition[] {
-  return entry.meanings.flatMap((meaning) => meaning.definitions).slice(0, 5);
+  return entry.meanings.flatMap((meaning) => meaning.definitions).slice(0, 6);
 }
 
 async function translate(text: string): Promise<string> {
@@ -275,7 +306,6 @@ export async function lookupText(raw: string): Promise<LookupResult> {
       text,
       translation,
       phonetic: null,
-      audioUrl: null,
       definitions: [],
       source: 'translation',
     };
@@ -308,7 +338,6 @@ export async function lookupText(raw: string): Promise<LookupResult> {
       text,
       translation,
       phonetic: entry?.phonetic ?? null,
-      audioUrl: entry?.audioUrl ?? null,
       definitions: entry ? flattenDefinitions(entry) : [],
       source:
         entry && translation

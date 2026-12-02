@@ -23,10 +23,7 @@ function dictionaryPayload() {
     {
       word: 'try',
       phonetic: '/traɪ/',
-      phonetics: [
-        { text: '/traɪ/' },
-        { audio: 'https://example.com/try.mp3' },
-      ],
+      phonetics: [{ text: '/traɪ/' }],
       meanings: [
         {
           partOfSpeech: 'verb',
@@ -102,7 +99,6 @@ describe('lookupText', () => {
       text: 'Try',
       translation: 'thử',
       phonetic: '/traɪ/',
-      audioUrl: 'https://example.com/try.mp3',
       source: 'dictionary+translation',
     });
     expect(result.definitions).toHaveLength(3);
@@ -133,7 +129,6 @@ describe('lookupText', () => {
       text: 'give it a try',
       translation: 'thử xem',
       phonetic: null,
-      audioUrl: null,
       definitions: [],
       source: 'translation',
     });

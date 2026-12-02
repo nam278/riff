@@ -6,7 +6,7 @@ Extension Chrome: mở video → side panel lấy caption và chia câu → nghe
 
 ## Chế độ
 
-- **Xem** — video phát liên tục bằng control của YouTube; side panel hiện transcript + bản dịch, highlight câu đang phát, tự cuộn theo câu (bật/tắt ở footer), bấm một câu để tua tới đó và phát tiếp. Không ghi âm, không tự lặp. Đây là chế độ mặc định.
+- **Xem** — video phát liên tục bằng control của YouTube; side panel hiện transcript + bản dịch, highlight câu đang phát, tự cuộn theo câu (bật/tắt trong Cài đặt), bấm một câu để tua tới đó và phát tiếp. Không ghi âm, không tự lặp. Đây là chế độ mặc định.
 - **Luyện** — repeat-after: nghe một riff đúng một lượt, video dừng, rồi ghi âm nhắc lại; nghe A/B/A, đánh dấu Đạt/Chưa. Không caption vẫn luyện được bằng A/B thủ công.
 
 Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube**. Theme, tự cuộn, bản dịch và trigger tra từ nằm trong **Cài đặt** (bánh răng ở header).

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { TranslationBar } from '@/components/TranslationBar';
+import type { LookupPreference } from '@/lib/lookup';
 import { isThemeMode, themeLabel, THEME_ORDER } from '@/lib/theme';
 import type { ThemeMode } from '@/lib/storage';
 import type {
@@ -32,17 +33,6 @@ type TranslationSettings = {
   retry: () => void;
 };
 
-type LookupSettings = {
-  enabled: boolean;
-  selection: boolean;
-  doubleClick: boolean;
-  autoOpen: boolean;
-  setEnabled: (enabled: boolean) => void;
-  setSelection: (enabled: boolean) => void;
-  setDoubleClick: (enabled: boolean) => void;
-  setAutoOpen: (enabled: boolean) => void;
-};
-
 type SettingsDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -51,7 +41,7 @@ type SettingsDialogProps = {
   autoScroll: boolean;
   onAutoScrollChange: (enabled: boolean) => void;
   translation: TranslationSettings;
-  lookup: LookupSettings;
+  lookup: LookupPreference;
 };
 
 function Section({

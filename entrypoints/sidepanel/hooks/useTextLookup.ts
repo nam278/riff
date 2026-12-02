@@ -11,28 +11,9 @@ import {
   LookupError,
   lookupText,
   normalizeLookupText,
-  type LookupErrorCode,
-  type LookupResult,
+  type LookupAnchor,
+  type LookupState,
 } from '@/lib/lookup';
-
-export type LookupAnchor = {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-};
-
-export type LookupState =
-  | { status: 'idle' }
-  | { status: 'preview'; text: string; anchor: LookupAnchor }
-  | { status: 'loading'; text: string; anchor: LookupAnchor }
-  | { status: 'ready'; text: string; anchor: LookupAnchor; result: LookupResult }
-  | {
-      status: 'error';
-      text: string;
-      anchor: LookupAnchor;
-      error: LookupErrorCode;
-    };
 
 type UseTextLookupOptions = {
   enabled: boolean;
@@ -63,6 +44,15 @@ function elementForNode(node: Node | null): Element | null {
     return null;
   }
   return node instanceof Element ? node : node.parentElement;
+}
+
+/** Scroll/pointer events can originate inside the card's own scroll area. */
+function isInsideCard(event: Event): boolean {
+  return event
+    .composedPath()
+    .some(
+      (node) => node instanceof Element && node.closest(LOOKUP_CARD) !== null,
+    );
 }
 
 export function useTextLookup({
@@ -134,19 +124,16 @@ export function useTextLookup({
     }
 
     const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (target?.closest(LOOKUP_CARD)) {
+      if (isInsideCard(event)) {
         return;
       }
       pointerRef.current = { x: event.clientX, y: event.clientY };
-      setState((previous) =>
-        previous.status === 'idle' ? previous : { status: 'idle' },
-      );
+      // Bump the sequence too, so an in-flight lookup cannot reopen the card.
+      close();
     };
 
     const handleMouseUp = (event: MouseEvent) => {
-      const target = event.target as Element | null;
-      if (target?.closest(LOOKUP_CARD)) {
+      if (isInsideCard(event)) {
         return;
       }
 
@@ -197,7 +184,12 @@ export function useTextLookup({
       }
     };
 
-    const handleScroll = () => close();
+    const handleScroll = (event: Event) => {
+      if (isInsideCard(event)) {
+        return;
+      }
+      close();
+    };
 
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('mouseup', handleMouseUp);
@@ -213,9 +205,6 @@ export function useTextLookup({
   }, [close, doubleClickTrigger, enabled, run, selectionTrigger]);
 
   useEffect(() => {
-    if (videoId === null) {
-      return;
-    }
     close();
   }, [close, videoId]);
 
