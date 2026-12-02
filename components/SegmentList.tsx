@@ -1,16 +1,15 @@
-import { Check, ChevronRight, Repeat2 } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { memo } from 'react';
 
 import { formatTime } from '@/lib/format';
 import type { Segment } from '@/lib/messages';
-import { riffRepeats, riffStatus, type Progress } from '@/lib/storage';
+import { riffStatus, type Progress } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 
 type SegmentListProps = {
   segments: Segment[];
   activeId: string | null;
   progress: Progress;
-  repeatsFallback: number;
   onSelect: (id: string) => void;
 };
 
@@ -31,7 +30,6 @@ export const SegmentList = memo(function SegmentList({
   segments,
   activeId,
   progress,
-  repeatsFallback,
   onSelect,
 }: SegmentListProps) {
   return (
@@ -50,7 +48,6 @@ export const SegmentList = memo(function SegmentList({
           const active = segment.id === activeId;
           const status = riffStatus(progress, segment.id);
           const attempts = progress.riffState[segment.id]?.attempts ?? 0;
-          const repeats = riffRepeats(progress, segment.id, repeatsFallback);
 
           return (
             <li key={segment.id}>
@@ -105,11 +102,8 @@ export const SegmentList = memo(function SegmentList({
                     {attempts > 0 ? (
                       <span className="text-muted-foreground">{attempts} lần</span>
                     ) : null}
-                    <span className="ml-auto inline-flex items-center gap-0.5 text-muted-foreground">
-                      <Repeat2 aria-hidden="true" className="size-3" />×{repeats}
-                    </span>
                     {active ? (
-                      <span className="rounded-sm border border-foreground bg-primary px-1 text-primary-foreground">
+                      <span className="ml-auto rounded-sm border border-foreground bg-primary px-1 text-primary-foreground">
                         Hiện tại
                       </span>
                     ) : null}

@@ -9,19 +9,13 @@ import type { DrillPhase } from '@/lib/drill';
 import { formatTimeMs } from '@/lib/format';
 import type { LoopPhase } from '@/lib/loop';
 import type { RecorderStage } from '@/lib/recorder';
-import type { GapMode } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 
 type DrillControlsProps = {
   range: { startMs: number; endMs: number } | null;
   rangeLabel: string;
   phase: LoopPhase;
-  repeatIndex: number;
-  loopRepeats: number;
-  repeats: number;
   rate: number;
-  gapMode: GapMode;
-  gapMs: number;
   disabled: boolean;
   disabledReason: string | null;
   manualActive: boolean;
@@ -42,26 +36,19 @@ type DrillControlsProps = {
   onCompare: () => void;
   onRecord: () => void;
   onStopRecord: () => void;
-  onRepeatsChange: (repeats: number) => void;
   onRateChange: (rate: number) => void;
   onRateCommit: (rate: number) => void;
-  onGapModeChange: (mode: GapMode) => void;
   onOpenManual: () => void;
   onOpenMicSettings: () => void;
 };
 
-function phaseLabel(
-  phase: LoopPhase,
-  repeatIndex: number,
-  repeats: number,
-): string {
+function phaseLabel(phase: LoopPhase): string {
   switch (phase) {
     case 'playing':
-      return `Đang phát ${Math.max(1, repeatIndex)}/${repeats}`;
     case 'gap':
-      return `Tới lượt bạn ${Math.max(1, repeatIndex)}/${repeats}`;
+      return 'Đang phát';
     case 'done':
-      return `Xong ${repeats} lượt`;
+      return 'Đã phát';
     default:
       return 'Sẵn sàng';
   }
@@ -70,10 +57,10 @@ function phaseLabel(
 function recordDisabledCopy(drillPhase: DrillPhase): string {
   switch (drillPhase) {
     case 'idle':
-      return 'Chọn một riff rồi phát loop trước khi ghi âm.';
+      return 'Chọn một riff rồi nghe mẫu trước khi ghi âm.';
     case 'listening':
     case 'loop':
-      return 'Nghe hết riff trước — hết lượt mới tới lượt bạn nói.';
+      return 'Nghe hết riff trước rồi mới ghi âm.';
     case 'reviewing':
       return 'Nghe cặp A/B/A rồi chọn Đạt hoặc Chưa.';
     case 'rated':
@@ -97,12 +84,7 @@ export function DrillControls({
   range,
   rangeLabel,
   phase,
-  repeatIndex,
-  loopRepeats,
-  repeats,
   rate,
-  gapMode,
-  gapMs,
   disabled,
   disabledReason,
   manualActive,
@@ -123,15 +105,12 @@ export function DrillControls({
   onCompare,
   onRecord,
   onStopRecord,
-  onRepeatsChange,
   onRateChange,
   onRateCommit,
-  onGapModeChange,
   onOpenManual,
   onOpenMicSettings,
 }: DrillControlsProps) {
   const active = phase === 'playing' || phase === 'gap';
-  const effectiveRepeats = loopRepeats > 0 ? loopRepeats : repeats;
   const canPlay = range !== null && !disabled;
   const canStopRecording =
     recorderStage === 'countdown' || recorderStage === 'recording';
@@ -198,7 +177,7 @@ export function DrillControls({
           )}
           variant={phase === 'playing' ? 'default' : 'secondary'}
         >
-          <span aria-live="polite">{phaseLabel(phase, repeatIndex, effectiveRepeats)}</span>
+          <span aria-live="polite">{phaseLabel(phase)}</span>
         </Badge>
         <span className="min-w-0 truncate text-[11px] font-bold text-muted-foreground">
           {rangeLabel}
@@ -299,14 +278,9 @@ export function DrillControls({
       <LoopBar
         className="mt-2.5"
         disabled={disabled}
-        gapMode={gapMode}
-        gapMs={gapMs}
-        onGapModeChange={onGapModeChange}
         onRateChange={onRateChange}
         onRateCommit={onRateCommit}
-        onRepeatsChange={onRepeatsChange}
         rate={rate}
-        repeats={repeats}
       />
 
       {micBlocked ? (

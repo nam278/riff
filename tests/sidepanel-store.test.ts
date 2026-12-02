@@ -8,22 +8,20 @@ import type {
 } from '../lib/messages';
 import type { Progress, VideoRecord } from '../lib/storage';
 import {
-  GAP_MIN_MS,
   canStartRecording,
   canStartTake2,
   clampRate,
-  clampRepeats,
   commandErrorMessage,
   countPracticed,
   createDefaultProgress,
   createRiffStore,
   freshPointMs,
-  gapMsForRange,
   isManualRangeValid,
   loopStoppedMessage,
   nextRiffState,
   nextSegmentId,
   normalizeLoopRange,
+  oneShotPlayback,
   planTranscriptLoad,
   pollTabId,
   retryFocusHint,
@@ -104,23 +102,25 @@ const CACHED_RECORD: VideoRecord = {
 };
 
 describe('side-panel store defaults', () => {
-  it('starts from the design-spec loop defaults', () => {
+  it('starts from the one-shot playback defaults', () => {
     const state = createRiffStore().getState();
 
     expect(state.status).toBe('loading');
-    expect(state.repeats).toBe(3);
     expect(state.rate).toBe(1);
-    expect(state.gapMode).toBe('normal');
     expect(state.loopPhase).toBe('idle');
     expect(state.progressReady).toBe(false);
   });
 });
 
-describe('gap and manual range rules', () => {
-  it('computes the normal gap as 55% with a 1s floor', () => {
-    expect(gapMsForRange(1000, 5000, 'normal')).toBe(2200);
-    expect(gapMsForRange(1000, 2000, 'short')).toBe(GAP_MIN_MS);
-    expect(gapMsForRange(0, 8000, 'long')).toBe(7200);
+describe('playback and manual range rules', () => {
+  it('builds a one-pass playback request with no gap', () => {
+    expect(oneShotPlayback({ startMs: 1000, endMs: 5000 }, 1.25)).toEqual({
+      startMs: 1000,
+      endMs: 5000,
+      rate: 1.25,
+      repeats: 1,
+      gapMs: 0,
+    });
   });
 
   it('keeps B at least 500ms after A', () => {
@@ -184,9 +184,7 @@ describe('session transitions', () => {
 
   it('clears transcript and loop data when the video changes, keeping preferences', () => {
     const store = readyStore();
-    store.getState().setRepeats(5);
     store.getState().setRate(1.25);
-    store.getState().setGapMode('long');
     store.getState().addLoopMark({ id: 'mark_1000_5000', startMs: 1000, endMs: 5000 });
 
     const result = store
@@ -202,9 +200,7 @@ describe('session transitions', () => {
     expect(state.progress.loopMarks).toHaveLength(0);
     expect(state.activeSegmentId).toBeNull();
     expect(state.progressReady).toBe(false);
-    expect(state.repeats).toBe(5);
     expect(state.rate).toBe(1.25);
-    expect(state.gapMode).toBe('long');
   });
 
   it('pins the polled tab only while the mic permission page is open', () => {
@@ -485,14 +481,7 @@ describe('manual point refresh', () => {
   });
 });
 
-describe('loop setting rules', () => {
-  it('clamps repeats to 1..9 and rounds', () => {
-    expect(clampRepeats(0)).toBe(1);
-    expect(clampRepeats(4.6)).toBe(5);
-    expect(clampRepeats(12)).toBe(9);
-    expect(clampRepeats(Number.NaN)).toBeNull();
-  });
-
+describe('playback setting rules', () => {
   it('clamps rate to 0.5..2.0 in steps of 0.05', () => {
     expect(clampRate(0.2)).toBe(0.5);
     expect(clampRate(1.234)).toBe(1.25);
@@ -500,20 +489,20 @@ describe('loop setting rules', () => {
     expect(clampRate(Number.POSITIVE_INFINITY)).toBeNull();
   });
 
-  it('derives the next rating state from the previous attempt', () => {
-    const first = nextRiffState(undefined, 'good', 3, 1000);
+  it('derives the next rating state with one pass per attempt', () => {
+    const first = nextRiffState(undefined, 'good', 1000);
     expect(first).toEqual({
       status: 'good',
-      repeats: 3,
+      repeats: 1,
       attempts: 1,
       goodCount: 1,
       lastAt: 1000,
     });
 
-    const second = nextRiffState(first, 'again', 5, 2000);
+    const second = nextRiffState(first, 'again', 2000);
     expect(second).toEqual({
       status: 'again',
-      repeats: 5,
+      repeats: 1,
       attempts: 2,
       goodCount: 1,
       lastAt: 2000,
@@ -731,8 +720,6 @@ describe('loop events and copy', () => {
       repeats: 3,
     });
     expect(store.getState().loopPhase).toBe('gap');
-    expect(store.getState().loopRepeatIndex).toBe(2);
-    expect(store.getState().loopRepeats).toBe(3);
 
     store.getState().applyLoopEvent({ type: 'LOOP_STOPPED', reason: 'hidden' });
     expect(store.getState().loopPhase).toBe('idle');

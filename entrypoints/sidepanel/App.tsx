@@ -41,7 +41,6 @@ import {
   canStartRecording,
   canStartTake2,
   countPracticed,
-  gapMsForRange,
   nextSegmentId,
   selectActiveSegment,
   selectLoopRange,
@@ -88,12 +87,8 @@ export default function App() {
       activeMarkId: state.activeMarkId,
       rangeSource: state.rangeSource,
       manualDraft: state.manualDraft,
-      repeats: state.repeats,
       rate: state.rate,
-      gapMode: state.gapMode,
       loopPhase: state.loopPhase,
-      loopRepeatIndex: state.loopRepeatIndex,
-      loopRepeats: state.loopRepeats,
       loopDoneCount: state.loopDoneCount,
       progress: state.progress,
     })),
@@ -115,7 +110,6 @@ export default function App() {
       view.segments,
     ],
   );
-  const gapMs = range ? gapMsForRange(range.startMs, range.endMs, view.gapMode) : 0;
   const practiced = countPracticed(view.progress, view.segments);
   const riffCount = view.segments?.length ?? 0;
   const activeIndex = view.segments
@@ -203,7 +197,7 @@ export default function App() {
                 : aba.running
                   ? 'Đang phát cặp A/B/A — đợi xong rồi ghi.'
                   : drill.state.phase === 'recording' && !drill.state.recordingStarted
-                    ? 'Hết lượt — bấm Ghi âm để nói.'
+                    ? 'Riff đã dừng — bấm Ghi âm để nói.'
                     : drill.state.phase === 'take2'
                       ? 'Lượt ghi thứ 2 — bấm Ghi âm.'
                       : drill.state.phase === 'reviewing' && !drill.state.reviewed
@@ -543,7 +537,6 @@ export default function App() {
             activeId={view.activeSegmentId}
             onSelect={handleSelectRiff}
             progress={view.progress}
-            repeatsFallback={view.repeats}
             segments={view.segments}
           />
         ) : (
@@ -624,9 +617,6 @@ export default function App() {
           disabled={controlsDisabled}
           disabledReason={disabledReason}
           drillPhase={drill.state.phase}
-          gapMode={view.gapMode}
-          gapMs={gapMs}
-          loopRepeats={view.loopRepeats}
           manualActive={view.rangeSource === 'manual'}
           manualDisabled={manualDisabled || recorder.active}
           micBlocked={recorder.micBlocked}
@@ -636,7 +626,6 @@ export default function App() {
             }
             void aba.play();
           }}
-          onGapModeChange={session.setGapMode}
           onOpenManual={handleOpenManual}
           onOpenMicSettings={recorder.openSettings}
           onPlay={handlePlay}
@@ -644,7 +633,6 @@ export default function App() {
           onRateChange={session.setRate}
           onRateCommit={session.commitRate}
           onRecord={handleRecord}
-          onRepeatsChange={session.setRepeats}
           onStop={() => {
             aba.cancel();
             void session.stopRiff();
@@ -658,8 +646,6 @@ export default function App() {
           ratingValue={drill.state.rating}
           recordHint={recordHint}
           recorderStage={recorder.stage}
-          repeatIndex={view.loopRepeatIndex}
-          repeats={view.repeats}
         />
 
         <Dialog onOpenChange={setManualOpen} open={manualOpen}>

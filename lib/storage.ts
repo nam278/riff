@@ -30,6 +30,7 @@ export type RiffStatus = 'new' | 'again' | 'good';
 
 export type RiffState = {
   status: RiffStatus;
+  /** Legacy v1.1 repeat count; v1.2 writes 1 (one pass per attempt). */
   repeats: number;
   attempts: number;
   goodCount: number;
@@ -74,8 +75,10 @@ export type UiLang = 'vi' | 'en';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export type Settings = {
+  /** Legacy v1.1 repeat default; v1.2 one-shot playback no longer reads it. */
   defaultRepeats: number;
   defaultRate: number;
+  /** Legacy v1.1 gap preset; v1.2 one-shot playback no longer reads it. */
   gapMode: GapMode;
   uiLang: UiLang;
   theme: ThemeMode;
@@ -129,15 +132,6 @@ export function segmentId(startMs: number): string {
 /** Current rating for a riff; a missing entry is `new` (design spec §9). */
 export function riffStatus(progress: Progress, segmentId: string): RiffStatus {
   return progress.riffState[segmentId]?.status ?? 'new';
-}
-
-/** Repeats for a riff, falling back to the session setting. */
-export function riffRepeats(
-  progress: Progress,
-  segmentId: string,
-  fallback: number,
-): number {
-  return progress.riffState[segmentId]?.repeats ?? fallback;
 }
 
 export function createDefaultIndex(): Index {
