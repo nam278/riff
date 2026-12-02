@@ -1,5 +1,5 @@
 ---
-title: Riff Design Spec v1.2
+title: Riff Design Spec v1.3
 status: current
 last_updated: 2026-12-02
 document_type: reference
@@ -8,11 +8,11 @@ document_type: reference
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Phiên bản:** 1.2 — riff phát một lượt, phát lại thủ công; bản dịch EN–VI bật/tắt
-**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02)
+**Phiên bản:** 1.3 — Luyện/Xem, thanh dịch mảnh, panel fluid width
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02)
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
-> Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. V1 dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc. Riff phát **một lượt**; người học tự bấm Phát lại. Nói đuổi (shadow đồng thời) để v1.1.
+> Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. **Luyện** dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc; riff phát **một lượt**, người học tự bấm Phát lại. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Nói đuổi (shadow đồng thời) để sau.
 
 ---
 
@@ -30,7 +30,7 @@ Riff nhắm vào tổ hợp đó, không nhắm vào “app shadowing đầu ti�
 
 ## 2. Mục tiêu v1
 
-V1 làm **một** kỹ thuật: **Nhắc lại (repeat-after)**. Hạ tầng vẫn thiết kế quanh *riff* để thêm kỹ thuật mới sau này chỉ là thêm một chế độ drill.
+V1 làm **một kỹ thuật drill**: **Nhắc lại (repeat-after)** trong chế độ **Luyện**, cộng thêm chế độ **Xem** để đọc–nghe video liên tục. Hạ tầng vẫn thiết kế quanh *riff* để thêm kỹ thuật mới sau này chỉ là thêm một chế độ drill.
 
 Cụ thể:
 
@@ -38,12 +38,13 @@ Cụ thể:
 2. Vòng drill hoàn chỉnh: chia câu → phát một lượt → ghi âm → nghe A/B/A → đánh dấu Đạt/Chưa → next; nghe lại bằng nút Phát lại.
 3. Chạy hoàn toàn local: không server, không tài khoản, không chi phí vận hành, không API key. Bản dịch EN–VI là tuỳ chọn, mặc định tắt.
 4. Không caption vẫn drill được bằng manual A/B; đây là mode hạng nhất, không phải màn lỗi.
-5. Mục tiêu trải nghiệm: **time-to-first-loop < 60 giây**; người dùng tự chọn một phiên 5–8 phút (session-lite 8–10 phút ở v1.1); không chấm điểm phát âm.
-6. “Đủ tốt” = người nghe hiểu câu ngay lần đầu và mục tiêu của riff có mặt (đuôi/trọng âm/nối), **không** phải giống accent native.
+5. Chế độ **Xem** phát liên tục bằng control YouTube, highlight câu đang phát, bấm câu để tua + phát; không ghi âm.
+6. Mục tiêu trải nghiệm: **time-to-first-loop < 60 giây**; người dùng tự chọn một phiên 5–8 phút (session-lite 8–10 phút ở v1.1); không chấm điểm phát âm.
+7. “Đủ tốt” = người nghe hiểu câu ngay lần đầu và mục tiêu của riff có mặt (đuôi/trọng âm/nối), **không** phải giống accent native.
 
 ## 3. Không nằm trong v1
 
-- **Nói đuổi (shadow đồng thời)** — cần tai nghe, run 20–60s, không thu hoặc thu có cảnh báo; để v1.1.
+- **Nói đuổi (shadow đồng thời)** — cần tai nghe, run 20–60s, không thu hoặc thu có cảnh báo; sau v1.3.
 - **Session 8–10 phút** (queue 3 mới + 2 ôn, summary) — v1.1.
 - **Lưu bản ghi** — v1 chỉ giữ 2 take trong memory/session; persist 1 take mốc ở v1.1.
 - Các kỹ thuật drill khác: dictation, ngữ điệu, cụm từ.
