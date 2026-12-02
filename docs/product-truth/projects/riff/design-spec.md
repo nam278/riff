@@ -81,7 +81,7 @@ Extension Manifest V3, bốn context chính và một trang phụ:
 
 - Background gọi `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`.
 - User bấm icon Riff một lần; Chrome không cho extension tự mở panel khi vào trang.
-- Panel **global** (không tab-specific). Background re-resolve active tab cho **mỗi command**; side panel poll `GET_VIDEO_STATE` thích ứng (1s khi video đang phát và tab hiển thị, 2s khi pause, 5s khi tab YouTube ẩn) và reset khi `videoId`/`tabId` đổi hoặc không còn video. Không cần `tabs.onActivated` listener trong background; panel tự nghe `chrome.tabs.onActivated` để poll ngay khi quay lại tab và sở hữu việc hiển thị EmptyState khi tab không phải YouTube.
+- Panel **global** (không tab-specific). Background re-resolve active tab cho **mỗi command**; side panel poll `GET_VIDEO_STATE` thích ứng (1s khi video đang phát và tab hiển thị, 2s khi pause, 5s khi tab YouTube hoặc panel bị ẩn) và reset khi `videoId`/`tabId` đổi hoặc không còn video. Không cần `tabs.onActivated` listener trong background; panel tự nghe `chrome.tabs.onActivated` để poll ngay khi quay lại tab và sở hữu việc hiển thị EmptyState khi tab không phải YouTube.
 - Nếu extension vừa cài/reload mà tab YouTube đang mở, cần reload tab một lần để content script inject.
 
 ### 4.2. Tab resolution
@@ -104,7 +104,7 @@ Side panel không nhận được `sender.tab`; background resolve tab YouTube �
                                                           fetch timedtext (same-origin, srv3)
 ```
 
-Side panel nghe event; không poll 100ms. Fallback poll `GET_VIDEO_STATE` thích ứng (1s khi đang phát, 2s khi pause, 5s khi tab YouTube ẩn) để không đánh thức service worker liên tục khi màn hình không đổi.
+Side panel nghe event; không poll 100ms. Fallback poll `GET_VIDEO_STATE` thích ứng (1s khi đang phát, 2s khi pause, 5s khi tab YouTube hoặc panel ẩn) để không đánh thức service worker liên tục khi màn hình không đổi.
 
 ## 5. Hợp đồng message
 
@@ -598,7 +598,7 @@ riff/
 - **Luyện:** giữ nguyên transport, recorder, rating, A/B/A, manual A/B, take review và hợp đồng `PLAY_RIFF` một lượt. Click câu = chọn + phát riff.
 - **Xem:**
   - Ẩn `DrillControls`, `TakeReview`, manual A/B/dialog.
-  - Video do YouTube điều khiển; Riff poll `GET_VIDEO_STATE` thích ứng (1s khi đang phát, 2s khi pause, 5s khi tab YouTube ẩn) để highlight. Panel derive câu đang phát từ clock trong store, nên chỉ re-render khi câu đổi chứ không re-render toàn panel theo từng tick.
+  - Video do YouTube điều khiển; Riff poll `GET_VIDEO_STATE` thích ứng (1s khi đang phát, 2s khi pause, 5s khi tab YouTube hoặc panel ẩn) để highlight. Panel derive câu đang phát từ clock trong store, nên chỉ re-render khi câu đổi chứ không re-render toàn panel theo từng tick.
   - `playingSegmentId(segments, currentTimeMs)` trả câu đang chứa clock; ở khoảng lặng giữ câu vừa đi qua để highlight không nhấp nháy; trước câu đầu trả `null`.
   - **Tự cuộn** (mặc định bật, toggle trong **Cài đặt → Học**, lưu `Settings.autoScroll`): khi câu đang phát đổi, cuộn mượt để neo hàng ở **giữa** viewport; nếu hàng đã ở giữa thì không cuộn. Tắt toggle → danh sách đứng yên khi video chạy. Tạm dừng tự cuộn khi card tra từ đang mở.
   - Click câu gửi `SEEK_TO { timeMs: startMs, play: true }`: dừng loop cũ nếu còn, cập nhật câu đang chọn + progress, tua và phát. Không dùng `PLAY_RIFF`.

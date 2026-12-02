@@ -160,7 +160,7 @@ pnpm install           # first time
 pnpm dev               # WXT dev (Chrome, HMR)
 pnpm run compile       # tsc --noEmit — ticket-gate typecheck
 pnpm test              # Vitest, full lane
-pnpm exec vitest run tests/youtube.test.ts   # focused ticket-gate test
+pnpm exec vitest run tests/lib/youtube.test.ts  # focused ticket-gate test
 pnpm run build         # production build → .output/chrome-mv3
 pnpm dlx shadcn@latest add <component>       # add a shadcn (Base UI) component
 gh auth setup-git      # git credential helper for github.com (once)

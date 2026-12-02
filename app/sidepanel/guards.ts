@@ -4,7 +4,7 @@
  * The background router returns `RouteResponse`, a union of four shapes. The
  * side panel must never trust a `sendMessage` reply blindly: a stale extension
  * or a route error can produce an unexpected payload. These guards are pure
- * (no Chrome, no React) and covered by `tests/sidepanel-messaging.test.ts`.
+ * (no Chrome, no React) and covered by `tests/app/sidepanel/guards.test.ts`.
  */
 
 import type {
