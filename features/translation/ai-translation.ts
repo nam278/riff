@@ -67,3 +67,14 @@ export function aiTranslationCacheKey(input: {
     fnv1a(normalizeCacheText(input.text)),
   ].join('|');
 }
+
+/** Panel-session cache shared by the active riff and the visible rows. */
+const aiSessionCache = new Map<string, string>();
+
+export function readAiTranslationCache(key: string): string | undefined {
+  return aiSessionCache.get(key);
+}
+
+export function writeAiTranslationCache(key: string, text: string): void {
+  aiSessionCache.set(key, text);
+}

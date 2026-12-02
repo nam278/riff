@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  createAiSessionId,
   DEFAULT_AI_MODEL_ID,
   getAiProvider,
   listModels,
@@ -19,7 +20,7 @@ import {
   type AiModel,
   type AiProvider,
 } from '@/lib/ai';
-import { getRiffStorage } from '@/lib/storage';
+import { getRiffStorage, INDEX_KEY } from '@/lib/storage';
 
 import { AI_REQUEST_TIMEOUT_MS } from '../constants';
 
@@ -31,18 +32,45 @@ export type AiRequestConfig = {
 };
 
 export type AiConfig = {
+  /** Opaque per-panel routing id shared by every AI request. */
+  sessionId: string;
   /** Provider label for status copy; defaults to the first preset. */
   providerLabel: string;
+  /** Changes when provider/model/effort change, invalidating row queues. */
+  revision: number;
   /** Read the current settings and key; null means no key is configured. */
   getRequestConfig: () => Promise<AiRequestConfig | null>;
 };
 
+function settingsSignature(value: unknown): string | null {
+  if (value === null || typeof value !== 'object') {
+    return null;
+  }
+  const settings = (value as {
+    settings?: {
+      aiProvider?: unknown;
+      aiModel?: unknown;
+      aiEffort?: unknown;
+    };
+  }).settings;
+  if (settings === undefined) {
+    return null;
+  }
+  return [
+    String(settings.aiProvider),
+    String(settings.aiModel),
+    String(settings.aiEffort),
+  ].join('|');
+}
+
 export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
   const modelsRef = useRef<AiModel[]>([]);
   const catalogRef = useRef<Promise<void> | null>(null);
+  const [sessionId] = useState(createAiSessionId);
   const [providerLabel, setProviderLabel] = useState(
     OPENCODE_GO_PROVIDER.label,
   );
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!enabled) {
@@ -95,6 +123,57 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
     };
   }, [enabled]);
 
+  useEffect(() => {
+    if (
+      typeof chrome === 'undefined' ||
+      chrome.storage?.onChanged === undefined
+    ) {
+      return;
+    }
+
+    let lastSignature: string | null = null;
+    const listener = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string,
+    ) => {
+      if (areaName !== 'local') {
+        return;
+      }
+      const change = changes[INDEX_KEY];
+      if (change === undefined) {
+        return;
+      }
+      const next = settingsSignature(change.newValue);
+      if (next === null) {
+        return;
+      }
+      if (lastSignature === null || next !== lastSignature) {
+        lastSignature = next;
+        setRevision((value) => value + 1);
+      }
+    };
+
+    chrome.storage.onChanged.addListener(listener);
+    void getRiffStorage()
+      .getIndex()
+      .then((index) => {
+        if (lastSignature === null) {
+          lastSignature = [
+            index.settings.aiProvider,
+            index.settings.aiModel,
+            index.settings.aiEffort,
+          ].join('|');
+        }
+      })
+      .catch(() => {
+        // The next storage change seeds the signature instead.
+      });
+
+    return () => {
+      chrome.storage.onChanged.removeListener(listener);
+    };
+  }, []);
+
   const getRequestConfig = useCallback(async (): Promise<AiRequestConfig | null> => {
     try {
       const storage = getRiffStorage();
@@ -138,7 +217,7 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
   }, []);
 
   return useMemo(
-    () => ({ getRequestConfig, providerLabel }),
-    [getRequestConfig, providerLabel],
+    () => ({ sessionId, getRequestConfig, providerLabel, revision }),
+    [getRequestConfig, providerLabel, revision, sessionId],
   );
 }

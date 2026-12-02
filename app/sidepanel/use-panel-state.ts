@@ -178,6 +178,7 @@ export function usePanelState() {
     visibleIds,
     youtubeCues: translation.cues,
     activeTranslation: translation.translation,
+    ai: aiConfig,
   });
   const riffDurationMs = range ? range.endMs - range.startMs : 0;
   const cue = useMemo(

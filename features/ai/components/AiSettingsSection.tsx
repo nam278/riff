@@ -437,8 +437,9 @@ export function AiSettingsSection() {
       <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
         Key chỉ lưu trong chrome.storage.local trên máy này, không đồng bộ và
         không được mã hoá — ai mở được profile Chrome có thể đọc key. Chỉ khi
-        bật nguồn dịch AI, câu đang chọn mới được gửi tới OpenCode. OpenCode Go
-        dành cho traffic coding-agent; dịch nhiều có thể chạm giới hạn.
+        bật nguồn dịch AI, câu đang chọn và các câu đang thấy mới được gửi tới
+        OpenCode. OpenCode Go dành cho traffic coding-agent; dịch nhiều có thể
+        chạm giới hạn.
       </p>
     </div>
   );

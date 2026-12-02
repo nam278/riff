@@ -7,6 +7,8 @@ import {
   buildAiTranslationMessages,
   fnv1a,
   normalizeAiTranslation,
+  readAiTranslationCache,
+  writeAiTranslationCache,
 } from '@/features/translation/ai-translation';
 
 describe('AI translation prompt', () => {
@@ -89,5 +91,12 @@ describe('AI translation cache key', () => {
         text: 'the quick brown fox',
       }),
     ).toBe(key);
+  });
+
+  it('shares results through the panel session cache', () => {
+    const key = 'test|session|cache';
+    expect(readAiTranslationCache(key)).toBeUndefined();
+    writeAiTranslationCache(key, 'xin chào');
+    expect(readAiTranslationCache(key)).toBe('xin chào');
   });
 });

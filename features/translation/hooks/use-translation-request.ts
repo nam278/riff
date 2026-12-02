@@ -5,12 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import {
-  aiFailureKind,
-  complete,
-  createAiSessionId,
-  isAiAbortError,
-} from '@/lib/ai';
+import { aiFailureKind, complete, isAiAbortError } from '@/lib/ai';
 import type { Segment, TranscriptResult } from '@/lib/messages';
 import {
   activeSourceFor,
@@ -25,8 +20,11 @@ import {
 } from '@/lib/translation';
 
 import {
+  aiTranslationCacheKey,
   buildAiTranslationMessages,
   normalizeAiTranslation,
+  readAiTranslationCache,
+  writeAiTranslationCache,
 } from '../ai-translation';
 import {
   OFF,
@@ -50,8 +48,6 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
 
   const [view, setView] = useState<TranslationView>(OFF);
   const [retryCount, setRetryCount] = useState(0);
-  /** Opaque per-panel routing id; never derived from video metadata. */
-  const [sessionId] = useState(createAiSessionId);
   const [youtubeCues, setYoutubeCues] = useState<{
     videoId: string;
     segments: Segment[];
@@ -192,13 +188,32 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
           return;
         }
 
+        const cacheKey = aiTranslationCacheKey({
+          providerId: config.provider.id,
+          modelId: config.model.id,
+          effort: config.effort,
+          text: currentText,
+        });
+        const cached = readAiTranslationCache(cacheKey);
+        if (cached !== undefined) {
+          translatedKeyRef.current = currentKey;
+          setView({
+            status: 'ready',
+            activeSource: 'ai',
+            translation: cached,
+            progress: null,
+            failureReason: null,
+          });
+          return;
+        }
+
         try {
           const completion = await complete(config.provider, {
             apiKey: config.apiKey,
             model: config.model,
             effort: config.effort,
             messages: buildAiTranslationMessages(currentText),
-            sessionId,
+            sessionId: ai.sessionId,
             signal: controller.signal,
           });
           if (!isCurrent()) {
@@ -215,6 +230,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
             });
             return;
           }
+          writeAiTranslationCache(cacheKey, translated);
           translatedKeyRef.current = currentKey;
           setView({
             status: 'ready',
