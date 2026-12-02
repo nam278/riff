@@ -11,9 +11,9 @@ document_type: product-overview
 
 Riff là Chrome extension (Manifest V3) để luyện tiếng Anh bằng cách **lặp lại những đoạn lời nói thật, ngắn** lấy từ video YouTube.
 
-Một **riff** là một đoạn **4–12 giây** (target 4–8 giây). Người dùng mở một video bất kỳ, side panel lấy caption và chia thành từng câu, chọn một câu, nghe nó phát một lượt, bấm phát lại khi cần, ghi âm giọng mình, rồi nghe lại và so với bản gốc. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Chế độ **Xem** (mặc định) cho phát liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bôi đen một từ/cụm trong transcript để tra nghĩa.
+Một **riff** là một đoạn **4–12 giây** (target 4–8 giây). Người dùng mở một video bất kỳ, side panel lấy caption và chia thành từng câu, chọn một câu, nghe nó phát một lượt, bấm phát lại khi cần, ghi âm giọng mình, rồi nghe lại và so với bản gốc. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Chế độ **Xem** (mặc định) cho phát liên tục như YouTube, highlight câu đang phát và bấm câu để tua; chế độ **Nghe chép** nghe từng câu, gõ lại và chấm word-level diff. Bôi đen một từ/cụm trong transcript để tra nghĩa.
 
-V1.6 có hai chế độ: **Xem** chỉ đọc–nghe, không ghi âm; **Luyện** drill bằng **Nhắc lại (repeat-after)** — nghe hết riff rồi nói. Cài đặt gom trong một dialog: kiểu giao diện (Comic/Gọn), sáng/tối, tự cuộn, bản dịch (kể cả AI) và trigger tra từ. Tra từ chạy cả trên transcript lẫn bất kỳ trang web nào. **Nói đuổi (shadow đồng thời)** và dictation để sau. Hạ tầng được thiết kế quanh riff — segment, loop, ghi âm, lưu trữ — để các kỹ thuật sau chỉ là thêm một chế độ.
+V1.10 có ba chế độ: **Xem** chỉ đọc–nghe, không ghi âm; **Luyện** drill bằng **Nhắc lại (repeat-after)** — nghe hết riff rồi nói; **Nghe chép** nghe một câu rồi gõ lại, ẩn đáp án tới khi kiểm tra/xem, không ghi âm. Cài đặt gom trong một dialog: kiểu giao diện (Comic/Gọn), sáng/tối, tự cuộn, bản dịch (kể cả AI) và trigger tra từ. Tra từ chạy cả trên transcript lẫn bất kỳ trang web nào. **Nói đuổi (shadow đồng thời)** để sau. Hạ tầng được thiết kế quanh riff — segment, loop, ghi âm, lưu trữ — để các kỹ thuật sau chỉ là thêm một chế độ.
 
 ## 2. Ai dùng và để làm gì
 
@@ -48,7 +48,7 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 6. Lưu video, segment, loop mark, progress trong `chrome.storage.local`.
 7. Hoạt động xuyên navigation của YouTube SPA; xử lý ads/tab ẩn/video đổi.
 8. Bật/tắt bản dịch EN–VI; chọn nguồn Tự động/On-device/YouTube/AI; danh sách hiện EN+VI và thanh dịch mảnh giữ control. Nguồn AI là BYOK opt-in: cấu hình key/model/effort trong Cài đặt → AI, chỉ gửi text của riff, cache theo video.
-9. Chuyển **Xem / Luyện**: Xem phát liên tục, highlight câu đang phát, tự cuộn theo câu (bật/tắt), bấm câu để tua (mặc định); Luyện giữ drill repeat-after; đổi mode dừng sạch loop/ghi âm và giữ vị trí video.
+9. Chuyển **Xem / Luyện / Nghe chép**: Xem phát liên tục, highlight câu đang phát, tự cuộn theo câu (bật/tắt), bấm câu để tua (mặc định); Luyện giữ drill repeat-after; Nghe chép có hàng đợi ẩn chữ, một lượt phát, chấm word-level diff, toggle từ thừa đầu/cuối và summary, phiên chỉ trong bộ nhớ panel; đổi mode dừng sạch loop/ghi âm và giữ vị trí video.
 10. **Cài đặt** trong panel, chia tab Giao diện/Học/AI/Dịch/Tra từ: kiểu giao diện (Comic/Gọn), sáng/tối, tự cuộn, bản dịch, AI và trigger tra từ; áp dụng ngay, lưu local.
 11. **Tra từ/cụm từ**: bôi đen text EN trong transcript hoặc trên bất kỳ trang web (click đúp một từ là tuỳ chọn) → card nghĩa VI; từ đơn có phiên âm/definition/ví dụ từ `dictionaryapi.dev`, nghĩa VI từ MyMemory, phát âm TTS trên máy; cache session, lỗi có Thử lại.
 12. **`/btw` chat hỏi AI**: bật trong Cài đặt → AI; gõ `/btw` trong ô tra từ để mở chat (drawer ở panel hẹp, dialog ở panel rộng), chọn ngữ cảnh Không/Câu này/Cả video một lần, hỏi nối tiếp tối đa 12 lượt theo từng video trong phiên panel; system prompt tuỳ chỉnh được trong Cài đặt → AI (mặc định + khôi phục mặc định, đóng băng theo cuộc chat); không lưu storage, dùng key/model/effort AI hiện tại.
@@ -56,7 +56,7 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 ## 5. V1 không làm gì
 
 - Chấm điểm phát âm tự động.
-- Nói đuổi (shadow đồng thời) và dictation — sau v1.3.
+- Nói đuổi (shadow đồng thời) — sau v1.10.
 - Session 8–10 phút — sau v1.3.
 - Persist bản ghi — v1 chỉ 2 take trong session.
 - Dịch sang ngôn ngữ khác tiếng Việt; IPA/phiên âm; chấm điểm phát âm.
@@ -64,7 +64,7 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 - Lưu từ/cụm vào vocab list; Alt+click; từ điển offline.
 - Mobile / Safari.
 - Tải video hoặc tách audio khỏi YouTube.
-- Các drill khác ngoài Nhắc lại (Xem là chế độ đọc–nghe, không phải drill).
+- Các drill khác ngoài Nhắc lại (Xem và Nghe chép là chế độ, không phải drill).
 
 ## 6. Đọc tiếp
 
