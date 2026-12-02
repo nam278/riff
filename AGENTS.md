@@ -99,7 +99,7 @@ Rules:
 9. **All UI primitives come from shadcn copy-ins** (Base UI, `base-nova`); no custom design system.
 10. **Microphone permission is granted from `mic-permission.html`**, not directly from the side panel.
 11. **Translation is optional and session-only.** On-device translation never sends text/audio off-device; YouTube translation reuses the caption fetch with `tlang=vi` and never overwrites the English transcript, cache, or drill state.
-12. **Luyện and Xem are usage modes, not drills.** Capabilities live in `lib/modes.ts`; Xem never starts a loop or records, only polls state and sends `SEEK_TO`. New techniques add a mode entry, not layout forks.
+12. **Luyện and Xem are usage modes, not drills.** Capabilities live in `lib/modes.ts`; Xem never starts a loop or records, only polls state, auto-scrolls the playing riff (toggleable) and sends `SEEK_TO`. New techniques add a mode entry, not layout forks.
 
 ### File layout
 

@@ -380,7 +380,8 @@ type Index = {
     theme: 'light' | 'dark' | 'system'; // system
     translationEnabled: boolean;        // false
     translationSource: 'auto' | 'on-device' | 'youtube'; // auto
-    practiceMode: 'practice' | 'watch'; // practice
+    practiceMode: 'practice' | 'watch'; // watch
+    autoScroll: boolean;               // true; Xem tự cuộn theo câu đang phát
   };
 };
 
@@ -393,7 +394,7 @@ type Index = {
 - `id = seg_<startMs>`; ổn định qua re-fetch. Không dùng `segmentIndex` làm key stats.
 - `defaultRepeats`, `gapMode`, `RiffState.repeats` giữ trong schema để index cũ đọc được; v1.2 không dùng để điều khiển playback.
 - Bản dịch là **session-only** trong v1.2: không thêm field vào `VideoRecord`/`TranscriptRecord`, không persist text dịch.
-- `practiceMode` là preference toàn cục từ v1.3, không thuộc video; đổi video không reset mode. Index cũ thiếu field nhận `practice` qua zod default.
+- `practiceMode` và `autoScroll` là preference toàn cục từ v1.3, không thuộc video; đổi video không reset. Mặc định `watch` + `autoScroll: true`; index cũ thiếu field nhận default qua zod.
 - `done` suy ra từ `status === 'good'`; progress bar tính theo số riff **đã có ít nhất 1 take**, không theo `good`.
 - `parserVersion` tăng mỗi lần đổi merge; cache chỉ dùng nếu khớp.
 - Cache transcript 7 ngày; mở panel dùng cache ngay, refresh nền.
@@ -429,7 +430,7 @@ riff/
 │       ├── apply-theme.ts       # áp .dark, mirror localStorage
 │       ├── ManualAbPanel.tsx    # đặt A/B + mark
 │       ├── SavedVideosDialog.tsx # danh sách + xoá video đã lưu
-│       ├── hooks/               # useRiffSession, useDrill, useRecorder, useAbaPlayback, useProgressPersistence, useThemePreference, usePracticeModePreference, useTranslationPreference, useRiffTranslation
+│       ├── hooks/               # useRiffSession, useDrill, useRecorder, useAbaPlayback, useProgressPersistence, useThemePreference, usePracticeModePreference, useAutoScrollPreference, useTranslationPreference, useRiffTranslation
 │       └── style.css
 ├── lib/
 │   ├── messages.ts              # contract
@@ -562,7 +563,7 @@ riff/
 - [ ] Click riff → phát đúng một lượt, dừng đúng chỗ; Phát lại chạy thêm một lượt; đổi rate không sai điểm kết thúc.
 - [ ] Bật Bản dịch → thanh dịch mảnh dưới header; chọn được nguồn Tự động/On-device/YouTube; lỗi nguồn có hint, không crash; danh sách hiện EN+VI, không còn card lặp câu.
 - [ ] Bật Bản dịch → mỗi câu trong danh sách có VI: YouTube hiện đủ ngay, on-device dịch theo viewport và không dịch lại câu đã có.
-- [ ] Chuyển Luyện ↔ Xem → dừng sạch loop/ghi âm/A-B/A, giữ vị trí video và câu đang chọn; Xem highlight câu đang phát, bấm câu để tua + phát; Luyện giữ nguyên flow cũ.
+- [ ] Chuyển Luyện ↔ Xem → dừng sạch loop/ghi âm/A-B/A, giữ vị trí video và câu đang chọn; Xem highlight câu đang phát, bấm câu để tua + phát, tự cuộn theo câu (toggle được); Luyện giữ nguyên flow cũ.
 - [ ] Ghi âm → thu ngay, không countdown; nghe A/B/A, duration delta, take 1/take 2; không bleed ở repeat-after.
 - [ ] Đánh dấu Đạt/Chưa; đóng/mở panel → vẫn nhớ riff/tiến độ.
 - [ ] Ads/tab ẩn/video đổi không làm loop chạy sai.
@@ -571,23 +572,24 @@ riff/
 
 ## 15. Chế độ Luyện / Xem (v1.3, issue #25)
 
-**Chế độ** là cách dùng panel, không phải kỹ thuật drill. `PracticeMode = 'practice' | 'watch'`, lưu ở `Settings.practiceMode`, mặc định `practice`. Đổi video không đổi mode.
+**Chế độ** là cách dùng panel, không phải kỹ thuật drill. `PracticeMode = 'practice' | 'watch'`, lưu ở `Settings.practiceMode`, mặc định `watch` (Xem đứng đầu picker). Đổi video không đổi mode.
 
 | Mode | Nhãn | Drill | Playback |
 | --- | --- | --- | --- |
-| `practice` | Luyện | Có | Riff một lượt; người học bấm Phát lại/Ghi âm |
 | `watch` | Xem | Không | Video phát liên tục bằng control của YouTube |
+| `practice` | Luyện | Có | Riff một lượt; người học bấm Phát lại/Ghi âm |
 
 - Capability thuần ở `lib/modes.ts` (`drill`, `continuousPlayback`, `label`, `hint`) để UI chỉ hỏi “mode này có drill không?”. Nói đuổi/Dictation sau này thêm entry + option, không sửa layout hiện tại.
-- Header có segmented control Luyện/Xem; chip thương hiệu đổi “Luyện nói” ↔ “Đang xem”. Panel **fluid width**: Chrome quản lý độ rộng, layout kéo giãn khi người học kéo panel; vẫn một cột, không dashboard.
+- Header có segmented control Xem/Luyện (Xem đứng trước, mặc định); chip thương hiệu đổi “Luyện nói” ↔ “Đang xem”. Panel **fluid width**: Chrome quản lý độ rộng, layout kéo giãn khi người học kéo panel; vẫn một cột, không dashboard.
 - **Luyện:** giữ nguyên transport, recorder, rating, A/B/A, manual A/B, take review và hợp đồng `PLAY_RIFF` một lượt. Click câu = chọn + phát riff.
 - **Xem:**
   - Ẩn `DrillControls`, `TakeReview`, manual A/B/dialog.
   - Video do YouTube điều khiển; Riff chỉ poll `GET_VIDEO_STATE` nhanh hơn (500ms) để highlight.
   - `playingSegmentId(segments, currentTimeMs)` trả câu đang chứa clock; ở khoảng lặng giữ câu vừa đi qua để highlight không nhấp nháy; trước câu đầu trả `null`.
+  - **Tự cuộn** (mặc định bật, toggle ở footer Xem, lưu `Settings.autoScroll`): khi câu đang phát đổi và hàng của nó ra khỏi viewport, cuộn mượt để neo hàng ở khoảng 40% chiều cao danh sách; hàng còn trong viewport thì không cuộn, nên không giật theo mỗi poll 500ms. Tắt toggle → danh sách đứng yên khi video chạy.
   - Click câu gửi `SEEK_TO { timeMs: startMs, play: true }`: dừng loop cũ nếu còn, cập nhật câu đang chọn + progress, tua và phát. Không dùng `PLAY_RIFF`.
   - Không transcript → notice “Xem cần phụ đề”, gợi ý chuyển Luyện để dùng A/B.
 - **Chuyển mode:** `aba.cancel()`, `recorder.reset()` (dừng mic, bỏ take dở, đóng trang quyền nếu còn), `drill.cancel()`. Luyện→Xem dừng loop nếu đang chạy và đặt video rate 1; Xem→Luyện gửi `STOP` để pause tại chỗ. Không seek, không tự phát riff, giữ `activeSegmentId`.
 - **Bản dịch:** bỏ card “Câu đang luyện” (lặp câu); thay bằng `TranslationBar` mảnh (nguồn dịch + trạng thái + tải/thử lại). Danh sách là nơi duy nhất hiện EN+VI. Ở Xem, target dịch là câu đang phát (fallback câu đang chọn trước câu đầu); ở Luyện là câu đang chọn. Cache text dùng chung controller/list.
 - **Không đổi:** loop engine, drill state machine, recorder state machine, `PLAY_RIFF`/`STOP`/`SET_RATE`, storage transcript/progress, privacy (không gửi text/audio ra ngoài).
-- **Để sau:** auto-scroll danh sách theo câu đang phát, nút play/pause riêng trong panel Xem, shadowing/dictation.
+- **Để sau:** nút play/pause riêng trong panel Xem, auto-scroll thông minh tạm dừng khi người học tự cuộn, shadowing/dictation.

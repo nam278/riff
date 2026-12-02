@@ -10,7 +10,7 @@
 
 import type { Segment } from './messages';
 
-export const PRACTICE_MODES = ['practice', 'watch'] as const;
+export const PRACTICE_MODES = ['watch', 'practice'] as const;
 
 export type PracticeMode = (typeof PRACTICE_MODES)[number];
 

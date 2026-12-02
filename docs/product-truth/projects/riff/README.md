@@ -50,7 +50,7 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 
 ## 5. Trạng thái
 
-V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Luyện / Xem**, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
+V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Xem / Luyện** (mặc định Xem, Xem đứng đầu picker) với tự cuộn câu đang phát bật/tắt được, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
 
 ## 6. Đọc tiếp
 

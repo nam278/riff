@@ -19,8 +19,8 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **transcript** | Tập caption đã capture, parse (srv3/json3) và gộp thành segment. |
 | **loop mark** | Cặp `startMs`/`endMs` do người dùng đặt thủ công khi không có caption hoặc muốn drill một đoạn khác. |
 | **drill** | Một chế độ luyện trên riff. Hiện có **Nhắc lại (repeat-after)** trong chế độ Luyện; sau này thêm nói đuổi, dictation, ngữ điệu, cụm từ. |
-| **chế độ Luyện** | Cách dùng panel để drill repeat-after: chọn câu, nghe một lượt, ghi âm, A/B/A, Đạt/Chưa. Lưu ở `Settings.practiceMode = 'practice'`, mặc định. |
-| **chế độ Xem** | Cách dùng panel để xem video liên tục như YouTube: transcript + bản dịch, highlight câu đang phát, bấm câu để tua + phát. Không ghi âm, không phải drill. Lưu ở `Settings.practiceMode = 'watch'`. |
+| **chế độ Xem** | Cách dùng panel để xem video liên tục như YouTube: transcript + bản dịch, highlight câu đang phát, bấm câu để tua + phát. Không ghi âm, không phải drill. Lưu ở `Settings.practiceMode = 'watch'`, mặc định. |
+| **chế độ Luyện** | Cách dùng panel để drill repeat-after: chọn câu, nghe một lượt, ghi âm, A/B/A, Đạt/Chưa. Lưu ở `Settings.practiceMode = 'practice'`. |
 | **repeat-after** | Kỹ thuật mặc định của v1: nghe hết riff → video pause → nói lại → ghi âm. Riff phát **một lượt**; nghe lại bằng nút **Phát lại**. UI gọi là **Nhắc lại**. |
 | **shadowing** | Kỹ thuật nói **đồng thời** với speaker, trễ khoảng 0,5–1 giây, bắt chước rhythm/stress/ngắt. V1 **không** làm; để v1.1 với tên **Nói đuổi**. |
 | **shadow / nói đuổi** | Chế độ nói đồng thời với video. Cần tai nghe; run 20–60 giây; v1.1. |
@@ -37,6 +37,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **video state** | `tabId`, `videoId`, `currentTime`, `duration`, `paused`, `hasVideo`, `isLive`, `isAd` mà side panel hỏi content script. |
 | **manual A/B** | Mode đặt điểm start/end thủ công để loop khi không có transcript. Là mode hạng nhất, không phải màn lỗi. |
 | **bản dịch** | Câu tiếng Việt của riff, hiện ngay dưới EN trong danh sách khi toggle Bản dịch bật. Tuỳ chọn, mặc định tắt, chỉ lưu trong session. |
+| **tự cuộn** | Ở chế độ Xem, danh sách tự đưa câu đang phát vào viewport khi câu đổi và hàng đã ra khỏi màn hình. Bật/tắt ở footer Xem, lưu `Settings.autoScroll`, mặc định bật. |
 | **nguồn dịch** | Cách lấy bản dịch: `Tự động` (on-device nếu sẵn sàng, ngược lại YouTube), `On-device` (Chrome Translator), hoặc `YouTube` (`tlang=vi` trên track EN). Lưu toàn cục. |
 | **on-device translation** | Dịch EN→VI bằng Chrome Translator API ngay trên máy; không gửi text/audio lên server. Gói ngôn ngữ do Chrome quản lý. |
 

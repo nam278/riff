@@ -111,6 +111,7 @@ Người dùng bấm “Nghe cặp” để chạy **A/B/A**: original → 0,4s 
 Sau khi nghe A/B/A, người dùng chọn **Đạt** hoặc **Chưa**. Take 2 là tùy chọn: có thể chấm ngay sau take 1 đã review, hoặc ghi thêm take 2 rồi mới chấm.
 
 - `good` = chuyển câu; `again` = luyện lại; `new` = chưa đụng.
+- Danh sách chỉ hiện tag trạng thái **Luyện lại** / **Đạt** sau khi câu đã được chấm; **Mới** là mặc định nên không hiện, chỉ còn số thứ tự với màu trạng thái.
 - Progress bar tính theo số riff đã có ít nhất 1 take, không theo `good`.
 - “Chưa” 2 lần → câu khó (v1.1).
 
@@ -118,10 +119,11 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 
 ### 1.7. Chế độ Xem
 
-Người dùng chuyển segmented control ở header sang **Xem**. Panel dừng sạch loop/ghi âm/A-B/A, giữ nguyên vị trí video và câu đang chọn.
+**Xem** là chế độ mặc định; người dùng chuyển segmented control ở header sang **Luyện** khi muốn drill. Khi ở Xem, panel đã dừng sạch loop/ghi âm/A-B/A, giữ nguyên vị trí video và câu đang chọn.
 
 - Video chạy liên tục bằng control của YouTube; panel poll `GET_VIDEO_STATE` mỗi 500ms.
 - `playingSegmentId(segments, currentTime)` highlight câu đang phát; ở khoảng lặng giữ câu vừa đi qua.
+- Khi câu đang phát đổi và hàng của nó ra khỏi viewport, danh sách tự cuộn mượt để neo hàng ở khoảng 40% chiều cao; hàng còn trong viewport thì không cuộn. Toggle **Tự cuộn** ở footer Xem, mặc định bật, lưu `Settings.autoScroll`; tắt thì danh sách đứng yên.
 - Bấm một câu → chọn câu + lưu progress, gửi `SEEK_TO { timeMs: startMs, play: true }`; content script dừng loop cũ (nếu còn), tua và phát. Không dùng `PLAY_RIFF`.
 - Ẩn transport, Ghi âm, Đạt/Chưa, A/B/A, manual A/B và take review; danh sách + thanh dịch vẫn hiện.
 - Không transcript → notice “Xem cần phụ đề”, gợi ý chuyển Luyện để dùng A/B.

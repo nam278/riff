@@ -43,8 +43,8 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 
 ## 3. V1.3 — chế độ Luyện / Xem
 
-- Thêm segmented **Luyện / Xem** ở header, lưu `Settings.practiceMode`, mặc định Luyện.
-- **Xem:** video phát liên tục bằng control YouTube; side panel highlight câu đang phát, bấm câu để tua + phát; ẩn ghi âm/rating/A-B/take.
+- Thêm segmented **Xem / Luyện** ở header (Xem đứng đầu), lưu `Settings.practiceMode`, mặc định Xem.
+- **Xem:** video phát liên tục bằng control YouTube; side panel highlight câu đang phát, tự cuộn theo câu (toggle ở footer, mặc định bật), bấm câu để tua + phát; ẩn ghi âm/rating/A-B/take.
 - Chuyển mode dừng sạch loop/ghi âm/A-B/A, giữ vị trí video và câu đang chọn.
 - Bỏ card “Câu đang luyện” lặp câu; thay bằng thanh dịch mảnh (nguồn + trạng thái + tải/thử lại); danh sách là nơi duy nhất hiện EN+VI.
 - Panel fluid width theo Chrome; thêm license MIT.

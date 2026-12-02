@@ -93,6 +93,8 @@ export type Settings = {
   translationSource: TranslationSource;
   /** v1.3 usage mode; `practice` keeps the repeat-after drill. */
   practiceMode: PracticeMode;
+  /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
+  autoScroll: boolean;
 };
 
 export type Index = {
@@ -112,7 +114,8 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   translationEnabled: false,
   translationSource: DEFAULT_TRANSLATION_SOURCE,
-  practiceMode: 'practice',
+  practiceMode: 'watch',
+  autoScroll: true,
 };
 
 export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -272,8 +275,10 @@ const settingsSchema = z
     // Optional so indexes written before v1.2 default translation off/auto.
     translationEnabled: z.boolean().default(false),
     translationSource: z.enum(['auto', 'on-device', 'youtube']).default('auto'),
-    // Optional so indexes written before v1.3 keep the practice mode.
-    practiceMode: z.enum(['practice', 'watch']).default('practice'),
+    // Optional so indexes written before v1.3 default to watch mode.
+    practiceMode: z.enum(['practice', 'watch']).default('watch'),
+    // Optional so indexes written before watch auto-scroll existed keep it on.
+    autoScroll: z.boolean().default(true),
   })
   .strict();
 

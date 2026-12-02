@@ -1,4 +1,11 @@
-import { Clapperboard, Eye, Radio, Sparkles, TriangleAlert } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  Clapperboard,
+  Eye,
+  Radio,
+  Sparkles,
+  TriangleAlert,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
@@ -26,6 +33,7 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster } from '@/components/ui/sonner';
+import { Toggle } from '@/components/ui/toggle';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { cueForText } from '@/lib/cues';
@@ -40,6 +48,7 @@ import { cn } from '@/lib/utils';
 import { ManualAbPanel } from './ManualAbPanel';
 import { SavedVideosDialog } from './SavedVideosDialog';
 import { useAbaPlayback } from './hooks/useAbaPlayback';
+import { useAutoScrollPreference } from './hooks/useAutoScrollPreference';
 import { useDrill } from './hooks/useDrill';
 import { usePracticeModePreference } from './hooks/usePracticeModePreference';
 import { useProgressPersistence } from './hooks/useProgressPersistence';
@@ -80,6 +89,7 @@ export default function App() {
   const modePreference = usePracticeModePreference();
   const mode = modePreference.mode;
   const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
+  const autoScrollPreference = useAutoScrollPreference();
   const session = useRiffSession(mode);
   useProgressPersistence();
   const { theme, resolved, setTheme } = useThemePreference();
@@ -654,6 +664,9 @@ export default function App() {
         {view.segments && view.segments.length > 0 ? (
           <SegmentList
             activeId={view.activeSegmentId}
+            autoScroll={
+              modeCapabilities.continuousPlayback && autoScrollPreference.enabled
+            }
             onSelect={handleSegmentSelect}
             onVisibleChange={handleVisibleChange}
             pending={segmentTranslations.pending}
@@ -801,12 +814,25 @@ export default function App() {
             recorderStage={recorder.stage}
           />
         ) : (
-          <div className="shrink-0 border-t-2 border-foreground bg-card px-3 py-2">
-            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          <div className="flex shrink-0 items-start justify-between gap-2 border-t-2 border-foreground bg-card px-3 py-2">
+            <p className="min-w-0 flex-1 text-[11px] leading-snug font-bold text-muted-foreground">
               {view.paused
                 ? 'Video đang tạm dừng — bấm Play trên YouTube, hoặc bấm một câu để tua và phát.'
                 : 'Đang phát liên tục như YouTube — bấm một câu để tua tới đó.'}
             </p>
+            <Toggle
+              aria-label={`Tự cuộn theo câu đang phát: ${
+                autoScrollPreference.enabled ? 'bật' : 'tắt'
+              }. Bấm để ${autoScrollPreference.enabled ? 'tắt' : 'bật'}`}
+              className="h-6 shrink-0 gap-1 rounded-md border-2 border-foreground px-1.5 text-[10px] font-black tracking-[0.08em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+              onPressedChange={autoScrollPreference.setEnabled}
+              pressed={autoScrollPreference.enabled}
+              size="sm"
+              type="button"
+            >
+              <ArrowDownToLine aria-hidden="true" className="size-3" />
+              Tự cuộn
+            </Toggle>
           </div>
         )}
 

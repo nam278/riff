@@ -30,7 +30,7 @@ export function usePracticeModePreference(): {
         }
         setModeState(index.settings.practiceMode);
       } catch {
-        // Storage unavailable: keep the default practice mode.
+        // Storage unavailable: keep the default watch mode.
       }
     })();
 

@@ -11,9 +11,9 @@ document_type: product-overview
 
 Riff là Chrome extension (Manifest V3) để luyện tiếng Anh bằng cách **lặp lại những đoạn lời nói thật, ngắn** lấy từ video YouTube.
 
-Một **riff** là một đoạn **4–12 giây** (target 4–8 giây). Người dùng mở một video bất kỳ, side panel lấy caption và chia thành từng câu, chọn một câu, nghe nó phát một lượt, bấm phát lại khi cần, ghi âm giọng mình, rồi nghe lại và so với bản gốc. Bản dịch EN–VI là tuỳ chọn, mặc định tắt. Chế độ **Xem** cho phát liên tục như YouTube, highlight câu đang phát và bấm câu để tua.
+Một **riff** là một đoạn **4–12 giây** (target 4–8 giây). Người dùng mở một video bất kỳ, side panel lấy caption và chia thành từng câu, chọn một câu, nghe nó phát một lượt, bấm phát lại khi cần, ghi âm giọng mình, rồi nghe lại và so với bản gốc. Bản dịch EN–VI là tuỳ chọn, mặc định tắt. Chế độ **Xem** (mặc định) cho phát liên tục như YouTube, highlight câu đang phát và bấm câu để tua.
 
-V1.3 có hai chế độ: **Luyện** drill bằng **Nhắc lại (repeat-after)** — nghe hết riff rồi nói; **Xem** chỉ đọc–nghe, không ghi âm. **Nói đuổi (shadow đồng thời)** và dictation để sau. Hạ tầng được thiết kế quanh riff — segment, loop, ghi âm, lưu trữ — để các kỹ thuật sau chỉ là thêm một chế độ.
+V1.3 có hai chế độ: **Xem** chỉ đọc–nghe, không ghi âm; **Luyện** drill bằng **Nhắc lại (repeat-after)** — nghe hết riff rồi nói. **Nói đuổi (shadow đồng thời)** và dictation để sau. Hạ tầng được thiết kế quanh riff — segment, loop, ghi âm, lưu trữ — để các kỹ thuật sau chỉ là thêm một chế độ.
 
 ## 2. Ai dùng và để làm gì
 
@@ -48,7 +48,7 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 6. Lưu video, segment, loop mark, progress trong `chrome.storage.local`.
 7. Hoạt động xuyên navigation của YouTube SPA; xử lý ads/tab ẩn/video đổi.
 8. Bật/tắt bản dịch EN–VI; chọn nguồn Tự động/On-device/YouTube; danh sách hiện EN+VI và thanh dịch mảnh giữ control.
-9. Chuyển **Luyện / Xem**: Luyện giữ drill repeat-after; Xem phát liên tục, highlight câu đang phát, bấm câu để tua; đổi mode dừng sạch loop/ghi âm và giữ vị trí video.
+9. Chuyển **Xem / Luyện**: Xem phát liên tục, highlight câu đang phát, tự cuộn theo câu (bật/tắt), bấm câu để tua (mặc định); Luyện giữ drill repeat-after; đổi mode dừng sạch loop/ghi âm và giữ vị trí video.
 
 ## 5. V1 không làm gì
 

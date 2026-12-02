@@ -11,6 +11,8 @@ type SegmentListProps = {
   activeId: string | null;
   /** Xem: the sentence under the video clock; falls back to `activeId`. */
   playingId?: string | null;
+  /** Xem: keep the playing sentence in view without jumping every poll. */
+  autoScroll?: boolean;
   progress: Progress;
   onSelect: (id: string) => void;
   /** Vietnamese translations keyed by segment id. */
@@ -22,13 +24,11 @@ type SegmentListProps = {
 };
 
 const STATUS_LABEL = {
-  new: 'Mới',
   again: 'Luyện lại',
   good: 'Đạt',
 } as const;
 
 const STATUS_CLASS = {
-  new: 'border-foreground/25 bg-card text-muted-foreground',
   again: 'border-foreground bg-secondary text-secondary-foreground',
   good: 'border-foreground bg-accent text-accent-foreground',
 } as const;
@@ -38,6 +38,7 @@ export const SegmentList = memo(function SegmentList({
   segments,
   activeId,
   playingId,
+  autoScroll = false,
   progress,
   onSelect,
   translations,
@@ -45,6 +46,44 @@ export const SegmentList = memo(function SegmentList({
   onVisibleChange,
 }: SegmentListProps) {
   const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (!autoScroll || !playingId) {
+      return;
+    }
+    // Scroll only when the sentence changes, not on every 500ms state poll.
+    // Keeping the active row around two-fifths of the viewport leaves the
+    // previous and next lines readable instead of pinning it to an edge.
+    const list = listRef.current;
+    if (!list) {
+      return;
+    }
+    const row = Array.from(
+      list.querySelectorAll<HTMLElement>('[data-segment-id]'),
+    ).find((node) => node.dataset.segmentId === playingId);
+    if (!row) {
+      return;
+    }
+    const viewport = list.closest<HTMLElement>(
+      '[data-slot="scroll-area-viewport"]',
+    );
+    if (!viewport) {
+      row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
+    const rowRect = row.getBoundingClientRect();
+    const viewportRect = viewport.getBoundingClientRect();
+    const padding = 8;
+    const rowVisible =
+      rowRect.top >= viewportRect.top + padding &&
+      rowRect.bottom <= viewportRect.bottom - padding;
+    if (rowVisible) {
+      return;
+    }
+    const anchorY = viewportRect.top + viewportRect.height * 0.4;
+    const rowCenterY = rowRect.top + rowRect.height / 2;
+    viewport.scrollBy({ top: rowCenterY - anchorY, behavior: 'smooth' });
+  }, [autoScroll, playingId, segments]);
 
   useEffect(() => {
     if (!onVisibleChange) {
@@ -154,14 +193,20 @@ export const SegmentList = memo(function SegmentList({
                     <span className="font-mono tabular-nums">
                       {formatTime(segment.startMs / 1000)}–{formatTime(segment.endMs / 1000)}
                     </span>
-                    <span
-                      className={cn(
-                        'rounded-sm border px-1 text-[11px] tracking-normal',
-                        STATUS_CLASS[status],
-                      )}
-                    >
-                      {STATUS_LABEL[status]}
-                    </span>
+                    {/* "Mới" is the default for every untouched riff; showing
+                        it on each row is noise. The number circle already
+                        carries that state, so only surface a tag once the
+                        learner has rated the riff. */}
+                    {status !== 'new' ? (
+                      <span
+                        className={cn(
+                          'rounded-sm border px-1 text-[11px] tracking-normal',
+                          STATUS_CLASS[status],
+                        )}
+                      >
+                        {STATUS_LABEL[status]}
+                      </span>
+                    ) : null}
                     {attempts > 0 ? (
                       <span className="text-muted-foreground">{attempts} lần</span>
                     ) : null}
