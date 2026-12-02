@@ -8,6 +8,7 @@
  * create/translate. No text leaves the device.
  */
 
+import type { AiFailureKind } from './ai';
 import type { Segment, TranscriptFailureReason } from './messages';
 
 export const TRANSLATION_SOURCE_LANG = 'en';
@@ -183,6 +184,29 @@ export type YouTubeTranslationFailure =
   | 'missing'
   | 'route-failed';
 
+/** YouTube alignment/transport failures plus shared AI adapter failures. */
+export type TranslationFailure = YouTubeTranslationFailure | AiFailureKind;
+
+const YOUTUBE_FAILURES: ReadonlySet<string> = new Set([
+  'no-captions',
+  'no-video',
+  'blocked',
+  'login-required',
+  'live-unsupported',
+  'empty-track',
+  'parse-failed',
+  'fetch-failed',
+  'not-translatable',
+  'missing',
+  'route-failed',
+]);
+
+export function isYouTubeTranslationFailure(
+  value: TranslationFailure | null,
+): value is YouTubeTranslationFailure {
+  return value !== null && YOUTUBE_FAILURES.has(value);
+}
+
 export type RiffTranslationStatus =
   | OnDeviceTranslationStatus
   | 'not-translatable'
@@ -196,8 +220,36 @@ export function translationStatusCopy(
   status: RiffTranslationStatus,
   activeSource: ResolvedTranslationSource | null,
   progress: number | null = null,
-  failureReason: YouTubeTranslationFailure | null = null,
+  failureReason: TranslationFailure | null = null,
+  aiHint: string | null = null,
 ): TranslationStatusCopy {
+  if (activeSource === 'ai') {
+    switch (status) {
+      case 'off':
+        return { label: '', hint: null, action: null };
+      case 'ready':
+        return { label: 'AI', hint: null, action: null };
+      case 'checking':
+        return {
+          label: 'AI',
+          hint: 'Đang dịch bằng OpenCode…',
+          action: null,
+        };
+      case 'error':
+        return {
+          label: 'Lỗi dịch',
+          hint: aiHint ?? 'Không dịch được bằng AI. Thử lại.',
+          action: 'retry',
+        };
+      default:
+        return {
+          label: 'AI',
+          hint: aiHint,
+          action: 'retry',
+        };
+    }
+  }
+
   switch (status) {
     case 'ready':
       return {
@@ -244,7 +296,11 @@ export function translationStatusCopy(
       if (activeSource === 'youtube') {
         return {
           label: 'Lỗi dịch',
-          hint: youtubeTranslationHint(failureReason ?? 'fetch-failed'),
+          hint: youtubeTranslationHint(
+            isYouTubeTranslationFailure(failureReason)
+              ? failureReason
+              : 'fetch-failed',
+          ),
           action: 'retry',
         };
       }

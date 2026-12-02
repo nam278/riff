@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
@@ -37,6 +38,10 @@ export function usePanelState() {
   useProgressPersistence();
   const { theme, style: themeStyle, setTheme, setStyle } = useThemePreference();
   const translationPreference = useTranslationPreference();
+  const aiConfig = useAiConfig({
+    enabled:
+      translationPreference.enabled && translationPreference.source === 'ai',
+  });
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -156,6 +161,7 @@ export function usePanelState() {
     range: translationRange,
     videoId: view.videoId,
     tabId: view.tabId,
+    ai: aiConfig,
   });
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
   const handleVisibleChange = useCallback((ids: string[]) => {

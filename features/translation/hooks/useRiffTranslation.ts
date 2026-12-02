@@ -8,8 +8,10 @@
  * late reply can never overwrite a newer riff/video/source.
  */
 
+import { isAiFailureKind } from '@/lib/ai';
 import { translationStatusCopy } from '@/lib/translation';
 
+import { aiTranslationFailureCopy } from '../ai-translation';
 import {
   makeTranslationKey,
   type RiffTranslation,
@@ -46,16 +48,23 @@ export function useRiffTranslation(
       ? 'youtube'
       : source === 'on-device'
         ? 'on-device'
-        : null
+        : source === 'ai'
+          ? 'ai'
+          : null
     : view.activeSource;
   const translation = stale ? null : view.translation;
   const progress = stale ? null : view.progress;
   const failureReason = stale ? null : view.failureReason;
+  const aiHint =
+    activeSource === 'ai' && isAiFailureKind(failureReason)
+      ? aiTranslationFailureCopy(failureReason)
+      : null;
   const copy = translationStatusCopy(
     status,
     activeSource,
     progress,
     failureReason,
+    aiHint,
   );
 
   return {

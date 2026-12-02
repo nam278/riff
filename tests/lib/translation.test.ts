@@ -266,6 +266,36 @@ describe('translationStatusCopy', () => {
       translationStatusCopy('downloading', 'on-device', 0.5).label,
     ).toBe('Đang tải 50%');
   });
+
+  it('shows the AI translating state without starting a fallback', () => {
+    expect(translationStatusCopy('checking', 'ai')).toEqual({
+      label: 'AI',
+      hint: 'Đang dịch bằng OpenCode…',
+      action: null,
+    });
+    expect(translationStatusCopy('ready', 'ai')).toEqual({
+      label: 'AI',
+      hint: null,
+      action: null,
+    });
+  });
+
+  it('keeps AI errors specific and retryable', () => {
+    expect(
+      translationStatusCopy(
+        'error',
+        'ai',
+        null,
+        'unauthorized',
+        'API key không hợp lệ hoặc đã bị thu hồi.',
+      ),
+    ).toEqual({
+      label: 'Lỗi dịch',
+      hint: 'API key không hợp lệ hoặc đã bị thu hồi.',
+      action: 'retry',
+    });
+    expect(translationStatusCopy('error', 'ai').hint).toContain('AI');
+  });
 });
 
 describe('youtubeTranslationHint', () => {

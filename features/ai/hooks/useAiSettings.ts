@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  AiError,
+  aiFailureKind,
   DEFAULT_AI_EFFORT,
   DEFAULT_AI_MODEL_ID,
   DEFAULT_AI_PROVIDER_ID,
@@ -26,12 +26,10 @@ import {
 } from '@/lib/ai';
 import { getRiffStorage, type Settings } from '@/lib/storage';
 
+import { AI_REQUEST_TIMEOUT_MS } from '../constants';
 import { pickEffortFor, resolveAiSelection } from '../settings-view';
 
 type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
-
-/** Keep a stalled catalog/usage request from freezing the section. */
-const AI_REQUEST_TIMEOUT_MS = 15_000;
 
 export type AiSettingsController = {
   provider: AiProvider;
@@ -56,10 +54,6 @@ export type AiSettingsController = {
   deleteKey: () => Promise<void>;
   refreshUsage: () => void;
 };
-
-function failureKind(error: unknown): AiFailureKind {
-  return error instanceof AiError ? error.kind : 'failed';
-}
 
 function persist(patch: Partial<Settings>): void {
   void (async () => {
@@ -173,7 +167,7 @@ export function useAiSettings(): AiSettingsController {
           return;
         }
         setModelsStatus('error');
-        setModelsError(timedOut ? 'network' : failureKind(error));
+        setModelsError(timedOut ? 'network' : aiFailureKind(error));
       })
       .finally(() => {
         clearTimeout(timeout);
@@ -242,7 +236,7 @@ export function useAiSettings(): AiSettingsController {
         }
         setUsage(null);
         setUsageStatus('error');
-        setUsageError(timedOut ? 'network' : failureKind(error));
+        setUsageError(timedOut ? 'network' : aiFailureKind(error));
       } finally {
         clearTimeout(timeout);
       }

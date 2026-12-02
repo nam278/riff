@@ -3,11 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   AiError,
   OPENCODE_GO_PROVIDER,
+  aiFailureKind,
   buildAiChatRequest,
   complete,
   extractAiText,
   extractAiUsage,
   getUsage,
+  isAiFailureKind,
   listModels,
   manualAiModel,
   parseAiModels,
@@ -89,6 +91,16 @@ function model(overrides: Partial<AiModel> = {}): AiModel {
     ...overrides,
   };
 }
+
+describe('failure helpers', () => {
+  it('normalises adapter errors and recognises known kinds', () => {
+    expect(aiFailureKind(new AiError('unauthorized'))).toBe('unauthorized');
+    expect(aiFailureKind(new Error('boom'))).toBe('failed');
+    expect(isAiFailureKind('empty')).toBe(true);
+    expect(isAiFailureKind('not-a-kind')).toBe(false);
+    expect(isAiFailureKind(null)).toBe(false);
+  });
+});
 
 describe('parseAiModels', () => {
   it('keeps chat text models and reads efforts, base URL and prices', () => {

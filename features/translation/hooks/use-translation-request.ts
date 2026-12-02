@@ -5,6 +5,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import {
+  aiFailureKind,
+  complete,
+  isAiAbortError,
+} from '@/lib/ai';
 import type { Segment, TranscriptResult } from '@/lib/messages';
 import {
   readOnDeviceTranslation,
@@ -18,6 +23,10 @@ import {
 } from '@/lib/translation';
 
 import {
+  buildAiTranslationMessages,
+  normalizeAiTranslation,
+} from '../ai-translation';
+import {
   OFF,
   clampProgress,
   makeTranslationKey,
@@ -28,7 +37,7 @@ import {
 import { loadYouTubeTranslation } from './youtube-translation';
 
 export function useTranslationRequest(input: UseRiffTranslationInput) {
-  const { enabled, source, text, range, videoId, tabId } = input;
+  const { enabled, source, text, range, videoId, tabId, ai } = input;
   const rangeStart = range?.startMs ?? null;
   const rangeEnd = range?.endMs ?? null;
 
@@ -53,6 +62,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
   useEffect(() => {
     const request = ++requestRef.current;
     const isCurrent = () => requestRef.current === request;
+    const controller = new AbortController();
     const currentText = normalizeText(text);
 
     if (
@@ -80,7 +90,9 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
           ? 'youtube'
           : source === 'on-device'
             ? 'on-device'
-            : null,
+            : source === 'ai'
+              ? 'ai'
+              : null,
       translation: null,
       progress: null,
       failureReason: null,
@@ -94,6 +106,8 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
         activeSource = 'youtube';
       } else if (source === 'on-device') {
         activeSource = 'on-device';
+      } else if (source === 'ai') {
+        activeSource = 'ai';
       } else if (!local) {
         activeSource = 'youtube';
       } else {
@@ -162,6 +176,68 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
           progress: null,
           failureReason: null,
         });
+        return;
+      }
+
+      if (activeSource === 'ai') {
+        const config = await ai.getRequestConfig();
+        if (!isCurrent()) {
+          return;
+        }
+        if (config === null) {
+          setView({
+            status: 'error',
+            activeSource: 'ai',
+            translation: null,
+            progress: null,
+            failureReason: 'not-configured',
+          });
+          return;
+        }
+
+        try {
+          const completion = await complete(config.provider, {
+            apiKey: config.apiKey,
+            model: config.model,
+            effort: config.effort,
+            messages: buildAiTranslationMessages(currentText),
+            sessionId: `riff-${videoId}`,
+            signal: controller.signal,
+          });
+          if (!isCurrent()) {
+            return;
+          }
+          const translated = normalizeAiTranslation(completion.text);
+          if (translated.length === 0) {
+            setView({
+              status: 'error',
+              activeSource: 'ai',
+              translation: null,
+              progress: null,
+              failureReason: 'empty',
+            });
+            return;
+          }
+          translatedKeyRef.current = currentKey;
+          setView({
+            status: 'ready',
+            activeSource: 'ai',
+            translation: translated,
+            progress: null,
+            failureReason: null,
+          });
+        } catch (error) {
+          if (!isCurrent() || isAiAbortError(error)) {
+            return;
+          }
+          setView({
+            status: 'error',
+            activeSource: 'ai',
+            translation: null,
+            progress: null,
+            failureReason: aiFailureKind(error),
+          });
+        }
         return;
       }
 
@@ -290,6 +366,10 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
 
       await translateOnDevice();
     })();
+
+    return () => {
+      controller.abort();
+    };
   }, [
     enabled,
     source,
@@ -299,6 +379,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     videoId,
     tabId,
     retryCount,
+    ai,
   ]);
 
   const download = useCallback(() => {

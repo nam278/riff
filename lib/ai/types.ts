@@ -65,6 +65,30 @@ export class AiError extends Error {
   }
 }
 
+const AI_FAILURE_KINDS: readonly AiFailureKind[] = [
+  'not-configured',
+  'unauthorized',
+  'forbidden',
+  'rate-limited',
+  'no-model',
+  'server',
+  'network',
+  'empty',
+  'failed',
+];
+
+export function isAiFailureKind(value: unknown): value is AiFailureKind {
+  return (
+    typeof value === 'string' &&
+    (AI_FAILURE_KINDS as readonly string[]).includes(value)
+  );
+}
+
+/** Normalise adapter failures for UI copy; unknown errors are `failed`. */
+export function aiFailureKind(error: unknown): AiFailureKind {
+  return error instanceof AiError ? error.kind : 'failed';
+}
+
 export type AiUsage = {
   inputTokens: number | null;
   outputTokens: number | null;

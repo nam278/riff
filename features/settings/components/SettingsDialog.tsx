@@ -206,7 +206,7 @@ export function SettingsDialog({
         <Section title="Bản dịch">
           <PreferenceToggle
             checked={translation.enabled}
-            hint="Bản dịch transcript chạy local hoặc qua YouTube, không gửi text ra ngoài."
+            hint="On-device và YouTube không gửi text ra ngoài. Nguồn AI chỉ gửi câu đang chọn tới OpenCode."
             label="Bật bản dịch EN–VI"
             onChange={translation.setEnabled}
           />

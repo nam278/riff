@@ -3,10 +3,12 @@
  * side-panel composition.
  */
 
+import type { AiConfig } from '@/features/ai/hooks/useAiConfig';
 import type { Segment, TranscriptResult } from '@/lib/messages';
 import type {
   ResolvedTranslationSource,
   RiffTranslationStatus,
+  TranslationFailure,
   TranslationSource,
   YouTubeTranslationFailure,
 } from '@/lib/translation';
@@ -16,7 +18,7 @@ export type TranslationView = {
   activeSource: ResolvedTranslationSource | null;
   translation: string | null;
   progress: number | null;
-  failureReason: YouTubeTranslationFailure | null;
+  failureReason: TranslationFailure | null;
 };
 
 export type YouTubeLoad =
@@ -30,6 +32,7 @@ export type UseRiffTranslationInput = {
   range: { startMs: number; endMs: number } | null;
   videoId: string | null;
   tabId: number | null;
+  ai: AiConfig;
 };
 
 export type RiffTranslation = TranslationView & {
