@@ -11,7 +11,7 @@ Extension Chrome: mở video → side panel lấy caption và chia câu → nghe
 
 Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube**. Kiểu giao diện **Comic / Gọn**, chế độ **Sáng / Tối / Hệ thống**, tự cuộn, bản dịch và trigger tra từ nằm trong **Cài đặt** (bánh răng ở header).
 
-**Tra từ:** bôi đen text tiếng Anh trong transcript hoặc trên bất kỳ trang web nào (hoặc bật click đúp một từ trong Cài đặt). Từ đơn có phiên âm, definition, ví dụ, nghĩa VI và phát âm bằng TTS trên máy; cụm từ có nghĩa VI. Kết quả cache trong phiên. Đây là tính năng duy nhất gửi chữ đã chọn ra ngoài, tới `dictionaryapi.dev` và MyMemory; có thể tắt trong Cài đặt. Tra trên mọi trang cần quyền đọc trang khi cài; tắt toggle thì không chạy. Transcript, bản ghi, tiến độ và bản dịch transcript vẫn nằm trên máy — không tài khoản, không API key, không backend.
+**Tra từ:** bôi đen text tiếng Anh trong transcript hoặc trên bất kỳ trang web nào (hoặc bật click đúp một từ trong Cài đặt). Từ đơn có phiên âm, definition, ví dụ, nghĩa VI và phát âm bằng TTS trên máy; cụm từ có nghĩa VI. Kết quả cache trong phiên. Đây là tính năng duy nhất gửi chữ đã chọn ra ngoài, tới `dictionaryapi.dev` và MyMemory; có thể tắt trong Cài đặt. Tra trên mọi trang cần quyền đọc trang khi cài; tắt toggle thì card không dựng và không có yêu cầu tra nào từ trang. Transcript, bản ghi, tiến độ và bản dịch transcript vẫn nằm trên máy — không tài khoản, không API key, không backend.
 
 Nói đuổi (shadowing đồng thời) và dictation vẫn ở roadmap.
 
