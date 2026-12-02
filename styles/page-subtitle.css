@@ -1,53 +1,76 @@
 /*
- * Read-only subtitle strip under the YouTube player (v1.11).
+ * Page subtitle strip (v1.12).
  *
- * The host page's CSS variables carry the actual colors, so the strip follows
- * YouTube's light/dark theme; the hardcoded fallbacks only matter when the
- * variables are missing. `data-theme` is set from <html dark> for that fallback.
+ * The strip follows YouTube's light/dark theme so it blends with the player;
+ * `--yt-spec-*` carries the real colors and `data-theme` supplies fallbacks.
+ * The panel style import only feeds the lookup card (tokens, Nunito, skins).
+ * `rem` still resolves against YouTube's 10px root, so pin the token baseline
+ * here (same trick as the page-wide lookup card).
  */
 
+@import "../app/sidepanel/style.css";
+@import "@fontsource-variable/nunito";
+
 :host {
-  display: block;
-  width: 100%;
-  margin: 0;
+  display: block !important;
+  width: 100% !important;
+  margin: 0 !important;
 }
 
 .riff-page-subtitle {
+  --spacing: 4px;
+  --radius: 8px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
   --riff-page-subtitle-bg: var(--yt-spec-base-background, #fff);
   --riff-page-subtitle-fg: var(--yt-spec-text-primary, #0f0f0f);
   --riff-page-subtitle-muted: var(--yt-spec-text-secondary, #606060);
-  --riff-page-subtitle-border: var(--yt-spec-10-percent-layer, rgba(0, 0, 0, 0.1));
+  --riff-page-subtitle-border: var(
+    --yt-spec-10-percent-layer,
+    rgba(0, 0, 0, 0.1)
+  );
 
   display: block;
   width: 100%;
+  box-sizing: border-box;
+}
+
+.riff-page-subtitle[data-theme="dark"] {
+  --riff-page-subtitle-bg: var(--yt-spec-base-background, #0f0f0f);
+  --riff-page-subtitle-fg: var(--yt-spec-text-primary, #f1f1f1);
+  --riff-page-subtitle-muted: var(--yt-spec-text-secondary, #aaa);
+  --riff-page-subtitle-border: var(
+    --yt-spec-10-percent-layer,
+    rgba(255, 255, 255, 0.16)
+  );
+}
+
+/* Keep the 16px-equivalent minimal-skin radius instead of comic's 8px. */
+.riff-page-subtitle[data-theme-style="minimal"] {
+  --radius: 10px;
+}
+
+.riff-page-subtitle__bar {
+  width: 100%;
   margin: 0;
+  padding: 12px 16px 14px;
   border-bottom: 1px solid var(--riff-page-subtitle-border);
   background: var(--riff-page-subtitle-bg);
   color: var(--riff-page-subtitle-fg);
   font-family:
-    'Roboto',
-    'YouTube Sans',
+    "Roboto",
+    "YouTube Sans",
     system-ui,
     -apple-system,
-    'Segoe UI',
+    "Segoe UI",
     sans-serif;
   font-synthesis: none;
-  text-rendering: optimizeLegibility;
-}
-
-.riff-page-subtitle[data-theme='dark'] {
-  --riff-page-subtitle-bg: var(--yt-spec-base-background, #0f0f0f);
-  --riff-page-subtitle-fg: var(--yt-spec-text-primary, #f1f1f1);
-  --riff-page-subtitle-muted: var(--yt-spec-text-secondary, #aaaaaa);
-  --riff-page-subtitle-border: var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.16));
-}
-
-.riff-page-subtitle__inner {
-  box-sizing: border-box;
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 10px 16px 12px;
   text-align: center;
+  text-rendering: optimizeLegibility;
+  box-sizing: border-box;
 }
 
 .riff-page-subtitle__en,
@@ -73,7 +96,7 @@
 }
 
 @media (max-width: 700px) {
-  .riff-page-subtitle__inner {
+  .riff-page-subtitle__bar {
     padding: 8px 12px 10px;
   }
 
@@ -84,4 +107,13 @@
   .riff-page-subtitle__vi {
     font-size: 13px;
   }
+}
+
+/*
+ * Lookup cards are fixed-position siblings of the strip. Lift them above
+ * YouTube's masthead/player chrome without giving the strip itself a stacking
+ * context that would cover the page header.
+ */
+.riff-page-subtitle [data-lookup-card-id] {
+  z-index: 2147483647;
 }

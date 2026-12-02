@@ -1,76 +1,220 @@
 /**
- * Read-only subtitle strip under the YouTube player (v1.11).
+ * Page subtitle contract (v1.12).
  *
- * The side panel owns the sentence and its translation; this contract carries
- * the already-normalized pair over a long-lived port. Keeping it pure means the
- * payload rules are testable without Chrome or the page DOM.
+ * The strip under the YouTube player is standalone: it asks the background for
+ * the settings slice it cannot read from storage, then fetches the transcript
+ * and translates the current sentence itself. Closing the side panel never
+ * removes it. This module stays pure so the payload rules are testable without
+ * Chrome or the page DOM.
  */
 
-import type { Segment } from './messages';
+import type { TranscriptResult } from './messages';
+import { isPracticeMode, type PracticeMode } from './modes';
+import {
+  isPageLookupSettings,
+  pickPageLookupSettings,
+  samePageLookupSettings,
+  type PageLookupSettings,
+} from './lookup-settings';
+import type { Settings, ThemeMode, ThemeStyle } from './storage';
+import {
+  isTranslationSource,
+  type TranslationSource,
+} from './translation';
 
-/** Port opened by the side panel and accepted by the page-subtitle script. */
-export const PAGE_SUBTITLE_PORT = 'riff-page-subtitle';
-
-export type PageSubtitleState = {
-  videoId: string;
-  segmentId: string;
-  text: string;
-  /** Vietnamese translation, or null when translation is off/not ready. */
-  translation: string | null;
-};
-
-export type PageSubtitleInput = {
-  /** Setting on, panel ready, and the current mode may show sentences. */
+export type PageSubtitleSettings = {
+  /** `Settings.pageSubtitle`; the only on/off switch. */
   enabled: boolean;
-  isAd: boolean;
-  videoId: string | null;
-  segment: Pick<Segment, 'id' | 'text'> | null;
-  translation: string | null;
+  /** Nghe chép hides every sentence, so the strip stays off in that mode. */
+  practiceMode: PracticeMode;
+  theme: ThemeMode;
+  themeStyle: ThemeStyle;
+  translationEnabled: boolean;
+  translationSource: TranslationSource;
+  /** Same lookup slice the page-wide overlay uses. */
+  lookup: PageLookupSettings;
 };
 
-/**
- * Build the payload the page bar renders. Nghe chép never calls this with a
- * sentence; the side panel disables the port for the whole mode.
- */
-export function makePageSubtitleState(
-  input: PageSubtitleInput,
-): PageSubtitleState | null {
-  if (!input.enabled || input.isAd || !input.videoId || !input.segment) {
-    return null;
-  }
-
-  const text = input.segment.text.trim();
-  if (text.length === 0) {
-    return null;
-  }
-
-  const translation = input.translation?.trim() ?? '';
+export function pickPageSubtitleSettings(
+  settings: Settings,
+): PageSubtitleSettings {
   return {
-    videoId: input.videoId,
-    segmentId: input.segment.id,
-    text,
-    translation: translation.length > 0 ? translation : null,
+    enabled: settings.pageSubtitle,
+    practiceMode: settings.practiceMode,
+    theme: settings.theme,
+    themeStyle: settings.themeStyle,
+    translationEnabled: settings.translationEnabled,
+    translationSource: settings.translationSource,
+    lookup: pickPageLookupSettings(settings),
   };
 }
 
-/** Validate a port message before it reaches the page UI. */
-export function isPageSubtitleState(
+export function samePageSubtitleSettings(
+  left: PageSubtitleSettings,
+  right: PageSubtitleSettings,
+): boolean {
+  return (
+    left.enabled === right.enabled &&
+    left.practiceMode === right.practiceMode &&
+    left.theme === right.theme &&
+    left.themeStyle === right.themeStyle &&
+    left.translationEnabled === right.translationEnabled &&
+    left.translationSource === right.translationSource &&
+    samePageLookupSettings(left.lookup, right.lookup)
+  );
+}
+
+export function isPageSubtitleSettings(
   value: unknown,
-): value is PageSubtitleState {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+): value is PageSubtitleSettings {
+  if (!isRecord(value)) {
     return false;
   }
-
-  const record = value as Record<string, unknown>;
   return (
-    typeof record.videoId === 'string' &&
-    record.videoId.length > 0 &&
-    typeof record.segmentId === 'string' &&
-    record.segmentId.length > 0 &&
-    typeof record.text === 'string' &&
-    record.text.trim().length > 0 &&
-    (record.translation === null ||
-      (typeof record.translation === 'string' &&
-        record.translation.trim().length > 0))
+    typeof value.enabled === 'boolean' &&
+    isPracticeMode(value.practiceMode) &&
+    (value.theme === 'light' ||
+      value.theme === 'dark' ||
+      value.theme === 'system') &&
+    (value.themeStyle === 'comic' || value.themeStyle === 'minimal') &&
+    typeof value.translationEnabled === 'boolean' &&
+    isTranslationSource(value.translationSource) &&
+    isPageLookupSettings(value.lookup)
   );
+}
+
+/** The page strip asks for this slice on load (content scripts cannot read storage). */
+export type PageSubtitleSettingsRequest = {
+  type: 'GET_PAGE_SUBTITLE_SETTINGS';
+};
+
+export const PAGE_SUBTITLE_SETTINGS_REQUEST: PageSubtitleSettingsRequest = {
+  type: 'GET_PAGE_SUBTITLE_SETTINGS',
+};
+
+/** Background broadcast after any index change (toggle, mode, theme, translation, lookup). */
+export type PageSubtitleSettingsMessage = {
+  type: 'PAGE_SUBTITLE_SETTINGS_CHANGED';
+  settings: PageSubtitleSettings;
+};
+
+export type PageSubtitleSettingsResponse =
+  | { ok: true; settings: PageSubtitleSettings }
+  | { ok: false; error: 'unavailable' };
+
+export function isPageSubtitleSettingsRequest(
+  value: unknown,
+): value is PageSubtitleSettingsRequest {
+  return isRecord(value) && value.type === 'GET_PAGE_SUBTITLE_SETTINGS';
+}
+
+export function isPageSubtitleSettingsMessage(
+  value: unknown,
+): value is PageSubtitleSettingsMessage {
+  return (
+    isRecord(value) &&
+    value.type === 'PAGE_SUBTITLE_SETTINGS_CHANGED' &&
+    isPageSubtitleSettings(value.settings)
+  );
+}
+
+export function isPageSubtitleSettingsResponse(
+  value: unknown,
+): value is PageSubtitleSettingsResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.ok === true) {
+    return isPageSubtitleSettings(value.settings);
+  }
+  return value.ok === false && value.error === 'unavailable';
+}
+
+/**
+ * The strip fetches captions through the background router, which resolves the
+ * sender tab and keeps the Android fallback. A translated request reuses the
+ * same path with `translateTo: 'vi'`.
+ */
+export type PageSubtitleTranscriptRequest = {
+  type: 'PAGE_SUBTITLE_TRANSCRIPT';
+  videoId: string;
+  translateTo?: 'vi';
+};
+
+export type PageSubtitleTranscriptResponse =
+  | { ok: true; result: TranscriptResult }
+  | { ok: false; error: string };
+
+export function isPageSubtitleTranscriptRequest(
+  value: unknown,
+): value is PageSubtitleTranscriptRequest {
+  return (
+    isRecord(value) &&
+    value.type === 'PAGE_SUBTITLE_TRANSCRIPT' &&
+    typeof value.videoId === 'string' &&
+    value.videoId.length > 0 &&
+    (value.translateTo === undefined || value.translateTo === 'vi')
+  );
+}
+
+export function isPageSubtitleTranscriptResponse(
+  value: unknown,
+): value is PageSubtitleTranscriptResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.ok === true) {
+    return (
+      isRecord(value.result) && typeof value.result.ok === 'boolean'
+    );
+  }
+  return value.ok === false && typeof value.error === 'string';
+}
+
+/**
+ * AI translation runs in the background because the content script can neither
+ * read the key nor reliably reach the provider under YouTube's CSP. Only the
+ * current sentence crosses this seam; the key stays in storage.
+ */
+export type PageSubtitleAiRequest = {
+  type: 'PAGE_SUBTITLE_TRANSLATE_AI';
+  videoId: string;
+  text: string;
+};
+
+export type PageSubtitleAiResponse =
+  | { ok: true; translation: string | null }
+  | { ok: false; error: string };
+
+export function isPageSubtitleAiRequest(
+  value: unknown,
+): value is PageSubtitleAiRequest {
+  return (
+    isRecord(value) &&
+    value.type === 'PAGE_SUBTITLE_TRANSLATE_AI' &&
+    typeof value.videoId === 'string' &&
+    value.videoId.length > 0 &&
+    typeof value.text === 'string' &&
+    value.text.trim().length > 0
+  );
+}
+
+export function isPageSubtitleAiResponse(
+  value: unknown,
+): value is PageSubtitleAiResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.ok === true) {
+    return (
+      value.translation === null ||
+      (typeof value.translation === 'string' &&
+        value.translation.trim().length > 0)
+    );
+  }
+  return value.ok === false && typeof value.error === 'string';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

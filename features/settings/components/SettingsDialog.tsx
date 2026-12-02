@@ -256,7 +256,7 @@ export function SettingsDialog({
               />
               <PreferenceToggle
                 checked={pageSubtitle}
-                hint="Hiện câu đang phát (EN + VI nếu bật dịch) ngay dưới video trên trang YouTube. Đóng panel thì thanh tự ẩn."
+                hint="Hiện câu đang phát (EN + VI nếu bật dịch) ngay dưới video trên trang YouTube. Chạy cả khi panel đóng; chọn từ để tra như bình thường."
                 label="Phụ đề trên trang"
                 onChange={onPageSubtitleChange}
               />
