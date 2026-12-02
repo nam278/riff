@@ -153,7 +153,7 @@ riff/
 ├── public/theme-init.js           # áp theme + skin trước paint (CSP-safe)
 ├── styles/page-lookup.css         # token/utility dùng chung cho card trên trang
 └── tests/
-    ├── app/sidepanel/{apply-theme,guards,store}.test.ts
+    ├── app/sidepanel/{apply-theme,guards,polling,store}.test.ts
     ├── entrypoints/content/transcript.test.ts
     ├── features/ai/{copy,settings-view}.test.ts
     ├── features/translation/{ai-translation,ai-translation-cache}.test.ts

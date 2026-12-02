@@ -269,7 +269,7 @@ Khi bật, **danh sách riff** hiện VI ngay dưới EN (màu muted, nhỏ hơn
 
 ### 6.7. AI adapter dùng chung + nguồn dịch AI (v1.6, issue #31)
 
-**Adapter dùng chung.** `lib/ai/` là TypeScript thuần: không `chrome.*`, React, hay type của translation/drill. Public shape gồm `AiProvider` (`id`, `label`, `modelsUrl`, `chatBaseUrl`, `usageUrl?`, `sessionHeader?`, `requiresKey`), `AiModel` (`id`, `name`, `providerId`, `efforts`, `baseUrl`, `inputPrice`, `outputPrice`), `AiMessage`/`AiCompletion`/`AiUsage` và `AiError`/`AiFailureKind`. Hàm thuần nhận `fetch` inject: `listModels`, `complete`, `getUsage`. Preset đầu tiên `opencode-go` dùng catalog `https://opencode.ai/inference/go/v1/models`, chat fallback `.../openai/v1`, usage `.../v1/usage`, `requiresKey: true`. Catalog lọc `type === 'chat'` và model có output text; `efforts` đọc `capabilities.reasoning.effort`; `baseUrl` ưu tiên `api['chat-completions'].base_url`; giá đọc `cost.text`.
+**Adapter dùng chung.** `lib/ai/` là TypeScript thuần: không `chrome.*`, React, hay type của translation/drill. Public shape gồm `AiProvider` (`id`, `label`, `modelsUrl`, `chatBaseUrl`, `usageUrl?`, `sessionHeader?`, `note?`, `requiresKey`), `AiModel` (`id`, `name`, `providerId`, `efforts`, `baseUrl`, `inputPrice`, `outputPrice`), `AiMessage`/`AiCompletion`/`AiUsage` và `AiError`/`AiFailureKind`. Hàm thuần nhận `fetch` inject: `listModels`, `complete`, `getUsage`. Preset đầu tiên `opencode-go` dùng catalog `https://opencode.ai/inference/go/v1/models`, chat fallback `.../openai/v1`, usage `.../v1/usage`, `requiresKey: true`. Catalog lọc `type === 'chat'` và model có output text; `efforts` đọc `capabilities.reasoning.effort`; `baseUrl` ưu tiên `api['chat-completions'].base_url`; giá đọc `cost.text`.
 
 **Cấu hình.** `Settings` thêm `aiProvider` (mặc định `opencode-go`), `aiModel`, `aiEffort`; zod default để index cũ vẫn đọc được. API key nằm riêng ở `ai:key:<providerId>`, không nằm trong `Index.settings`, không sync, không log; storage đặt `TRUSTED_CONTEXTS` để content script không đọc key. **Cài đặt → AI** gồm provider, key (masked, lưu/xoá), model kèm giá input/output, effort theo model, usage Go và disclosure. Catalog lỗi/rỗng vẫn cho nhập model ID thủ công (không gửi effort vì không biết capabilities); catalog/usage timeout 15s. Mặc định `deepseek-v4.1-flash`, effort `low` khi model hỗ trợ.
 
@@ -277,7 +277,7 @@ Khi bật, **danh sách riff** hiện VI ngay dưới EN (màu muted, nhỏ hơn
 
 **Lỗi.** Map `not-configured` / `unauthorized` / `forbidden` / `rate-limited` / `no-model` / `server` / `network` / `empty` / `failed`. Copy tiếng Việt + **Thử lại** trên thanh dịch; lỗi fatal dừng hàng đợi để không spam, khi active retry thành công thì hàng đợi chạy lại. Không tự fallback sang YouTube/on-device, không tự đổi nguồn.
 
-**Cache.** Key `provider|model|effort|fnv1a(text chuẩn hoá)`; value chỉ là bản dịch tiếng Việt, không lưu text EN. Cache session dùng chung cho active + rows. Cache bền theo video `ai-translation:<videoId>` shape `{ version: 1, updatedAt, entries }`; TTL 30 ngày, tối đa 2.000 entry/video và 50 video (LRU), ghi debounce 1s, flush khi `pagehide`/`visibilitychange`; xoá khi xoá video hoặc bằng **Xoá cache** trong **Cài đặt → AI**. Đọc một lần mỗi video để seed session; entry hết hạn/bản ghi hỏng bị bỏ. Xoá cache tăng generation để response đang bay không ghi lại; xoá video cũng xoá session cache và chặn write cho video đó.
+**Cache.** Key `provider|model|effort|fnv1a(text chuẩn hoá)`; value chỉ là bản dịch tiếng Việt, không lưu text EN. Cache session dùng chung cho active + rows. Cache bền theo video `ai-translation:<videoId>` shape `{ version: 1, updatedAt, entries }`; TTL 30 ngày, tối đa 2.000 entry/video và 50 video (LRU), ghi debounce 1s, flush khi `pagehide`/`visibilitychange`; xoá khi xoá video hoặc bằng **Xoá cache** trong **Cài đặt → AI**. Đọc một lần mỗi video để seed session; entry hết hạn/bản ghi hỏng bị bỏ. Xoá cache tăng generation để response đang bay không ghi lại; xoá video xoá cache hiện có và session cache. Request bắt đầu **sau** khi video bị xoá vẫn có thể tạo lại document nếu panel còn mở video đó; đóng/reload panel sẽ dừng.
 
 **Privacy.** AI là đường text ra ngoài thứ hai, chỉ chạy khi người học chủ động chọn nguồn AI và đã nhập key. Key lưu `chrome.storage.local` không mã hoá; cảnh báo rõ, không sync. OpenCode Go dành cho traffic coding-agent; dịch nhiều có thể chạm rate limit — nếu cần ổn định lâu dài, thêm preset Console sau.
 
@@ -532,7 +532,7 @@ riff/
 ├── styles/page-lookup.css       # token/utility dùng chung cho card trên trang
 ├── docs/
 └── tests/
-    ├── app/sidepanel/{apply-theme,guards,store}.test.ts
+    ├── app/sidepanel/{apply-theme,guards,polling,store}.test.ts
     ├── entrypoints/content/transcript.test.ts
     ├── features/ai/{copy,settings-view}.test.ts
     ├── features/translation/{ai-translation,ai-translation-cache}.test.ts
@@ -576,7 +576,7 @@ riff/
 | `lib/translation.ts` | resolve Auto/On-device/YouTube/AI theo availability; `translationForRange` overlap/không overlap/ngưỡng 500ms; copy lỗi; cache key + retry predicate |
 | `lib/ai/client.ts` | parse catalog `type: chat` + output text; effort/base URL/giá; build chat request + `reasoning_effort`; extract text/usage; map 401/402/403/404/429/5xx/network/abort |
 | `features/translation/ai-translation.ts` | prompt EN→VI; chuẩn hoá output; cache key `provider\|model\|effort\|fnv1a(text)`; empty result → `null`; session cache |
-| `features/translation/ai-translation-cache.ts` | một load/video; debounce 1s; flush; clear/delete tăng generation và chặn write cũ; session cache không bị stale |
+| `features/translation/ai-translation-cache.ts` | một load/video; debounce 1s; flush; clear/delete tăng generation và chặn write cũ; session cache không bị stale; helper request→cache dùng chung cho active + rows |
 | `lib/drill.ts` | select→listen→loop→record→review→rate→next; cancel giữa; video change; take 2; mic denied/granted |
 | `lib/lookup.ts` | chuẩn hoá text; word vs phrase; gọi dictionary + translation; dictionary 404 vẫn giữ VI; translation lỗi vẫn giữ definition; rate-limit; cache session |
 | `lib/storage.ts` | id ổn định khi re-parse; key tách; migration (kể cả `translationEnabled`/`translationSource`/`ai*`/`lookup*`/`themeStyle`); quota eviction; cache transcript TTL; key AI theo provider; cache AI round-trip/TTL/caps/hỏng; serialize/flush |
