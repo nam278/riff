@@ -7,7 +7,7 @@ document_type: flow
 
 # Riff Drill Flow
 
-Luồng drill end-to-end của v1: từ video YouTube đến một lượt so giọng. V1 dạy **Nhắc lại (repeat-after)**; nói đuổi để v1.1.
+Luồng drill end-to-end của v1: từ video YouTube đến một lượt so giọng. V1 dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. Bản dịch EN–VI là tuỳ chọn, mặc định tắt. Nói đuổi để v1.1.
 
 ```mermaid
 sequenceDiagram
@@ -31,11 +31,17 @@ sequenceDiagram
     C->>Y: fetch timedtext (srv3, same-origin)
     C-->>P: TranscriptResult
     P->>P: chọn riff / manual A/B
-    P->>B: PLAY_RIFF(start, end, rate, repeats, gap)
+    opt Bản dịch bật
+        P->>B: FETCH_TRANSCRIPT(videoId, translateTo=vi)
+        B->>C: route
+        C->>Y: fetch timedtext + tlang=vi
+        C-->>P: TranscriptResult (lang=vi)
+    end
+    P->>B: PLAY_RIFF(start, end, rate, repeats=1, gap=0)
     B->>C: route
     C->>Y: seek + play + rAF loop
     C-->>P: LOOP_PHASE playing/gap/done
-    U->>P: bấm Record
+    U->>P: bấm Record (sau khi riff dứt)
     P->>P: mic permission (nếu chưa có)
     P->>P: chờ video pause + 150ms
     P->>P: countdown + MediaRecorder take 1
@@ -64,22 +70,31 @@ Content script (isolated) gọi MAIN-world để đọc `ytInitialPlayerResponse
 - Parse srv3 `<p>`; fallback json3 có dedupe; `end = next.t`.
 - Chọn track `en` manual trước, `en` ASR sau; không có → `no-captions`.
 
-**Thất bại:** trả `no-captions` / `blocked` / `login-required` / `live-unsupported` / `empty-track` / `parse-failed` / `fetch-failed`. Side panel vẫn cho drill bằng manual A/B.
+**Thất bại:** trả `no-captions` / `blocked` / `login-required` / `live-unsupported` / `empty-track` / `parse-failed` / `fetch-failed`. Side panel vẫn cho drill bằng manual A/B. Bản dịch YouTube có thêm `not-translatable` (không fallback Android).
 
-### 1.3. Chọn riff và loop
+### 1.3. Chọn riff và phát một lượt
 
-Side panel hiện danh sách riff (4–12 giây, target 4–8). Người dùng click một riff → gửi `PLAY_RIFF(startMs, endMs, rate, repeats, gapMs)`.
+Side panel hiện danh sách riff (4–12 giây, target 4–8). Người dùng click một riff → gửi `PLAY_RIFF(startMs, endMs, rate, repeats: 1, gapMs: 0)`. Nút Ghi âm disabled với hint “Nghe mẫu trước” cho tới lượt phát đầu.
 
 Content script:
 
 1. Seek `startMs - 150ms`, play.
 2. Khi `currentTime >= endMs + 200ms - safety` → pause, seek `startMs`, chờ `seeked`.
-3. Vào `gap` để người học nói; hết `gapMs` → lặp lại.
-4. Đủ `repeats` → `done`, pause ở `startMs`.
+3. `gapMs: 0` → `done` ngay tick kế tiếp; pause tại `startMs`, phát `LOOP_PHASE done`.
+4. Không tự lặp. Người học bấm **Phát lại** để chạy thêm một lượt; phát lại không khoá mic và không làm mất trạng thái arm.
 
 Không dùng `playerVars.end`; rAF là cơ chế chính. Tab ẩn → pause cả video + loop; ads → pause loop; video đổi → `LOOP_STOPPED`.
 
-### 1.4. Ghi âm
+### 1.4. Bản dịch EN–VI (tuỳ chọn)
+
+Toggle **Bản dịch** ở header (mặc định tắt) và select **Nguồn dịch** (`Tự động` / `On-device` / `YouTube`) lưu toàn cục. Khi bật và có active segment, card “Câu đang luyện” nằm ngay dưới `VideoHeader` (ngoài vùng scroll) hiện EN + VI + nguồn/trạng thái.
+
+- **Tự động:** Chrome Translator nếu `availability()` là `available`; ngược lại YouTube. Không tự tải gói.
+- **On-device:** dịch text của riff trong side panel; gói cần tải chỉ tải khi người học chọn/bấm nút, có tiến độ; không gửi text/audio ra ngoài.
+- **YouTube:** fetch track EN đã chọn với `tlang=vi`, ghép cue chồng lấn (fallback cue gần nhất trong 500ms); không ghi đè transcript/cache/drill tiếng Anh.
+- Đổi riff → card đổi theo; đổi video → reset. Lỗi nguồn → hint + Thử lại, không tự đổi nguồn.
+
+### 1.5. Ghi âm
 
 Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nên không bleed.
 
@@ -89,7 +104,7 @@ Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nê
 - Auto-stop `min(15s, max(6s, segmentDuration + 2s))`.
 - Giữ take 1 và take 2 trong session; không persist audio.
 
-### 1.5. So và đánh dấu
+### 1.6. So và đánh dấu
 
 Người dùng bấm “Nghe cặp” để chạy **A/B/A**: original → 0,4s → take → 0,4s → original. Hiện duration delta và một cue nghe (đuôi / trọng âm / nối).
 
@@ -107,6 +122,8 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 | --- | --- |
 | Video không có caption | Manual A/B: đặt A/B, nudge ±0,1s, loop, lưu mark; vẫn record/rating |
 | Fetch transcript lỗi/200 rỗng | Như trên; thông báo đúng lý do, không chặn drill |
+| Bản dịch YouTube lỗi/không có | Card vẫn hiện câu EN + hint; `not-translatable` không fallback Android |
+| On-device không hỗ trợ | Hint chuyển sang YouTube hoặc tắt bản dịch; không crash |
 | Ads | Dừng loop, báo “Đang quảng cáo”; sau ad seek lại start |
 | Tab ẩn | Pause video + loop; báo “loop tạm dừng vì tab ẩn” |
 | Video đổi (SPA) | Reset panel, load transcript mới; nếu đang thu thì huỷ take |

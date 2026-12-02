@@ -20,7 +20,7 @@ Repo duy nhất của sản phẩm: extension Chrome MV3 xây bằng WXT, React 
 | Surface | Entrypoint | Vai trò |
 | --- | --- | --- |
 | Side panel | `entrypoints/sidepanel/` | UI, recording, drill orchestration, storage |
-| Content script — isolated | `entrypoints/content.ts` | Điều khiển `#movie_player video`, loop có gap, báo video state/events |
+| Content script — isolated | `entrypoints/content.ts` | Điều khiển `#movie_player video`, phát một lượt riff, báo video state/events |
 | Content script — MAIN world | `entrypoints/youtube-main.content.ts` | Đọc player response + `getAudioTrack`, gửi caption track/metadata |
 | Background | `entrypoints/background.ts` | Message router, resolve tab, fallback fetch transcript |
 | Mic permission | `entrypoints/mic-permission/` | Xin quyền micro một lần, disclosure |
@@ -32,8 +32,9 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 | Domain | Sở hữu | Không sở hữu |
 | --- | --- | --- |
 | **transcript** | Capture caption (runtime pot/ANDROID fallback), parse srv3/json3, gộp event thành segment, chọn track | Loop, recording |
-| **playback** | Đồng bộ video state, loop một riff có gap, tốc độ phát, ads/visibility/SPA | Nội dung câu, lưu trữ |
+| **playback** | Đồng bộ video state, phát một riff một lượt, phát lại thủ công, tốc độ phát, ads/visibility/SPA | Nội dung câu, lưu trữ |
 | **drill** | Repeat-after, recording, A/B/A, rating Đạt/Chưa | Transcript, playback timing |
+| **translation** | Bản dịch EN–VI: source resolution, on-device Translator, YouTube `tlang=vi`, căn cue, card EN+VI | Loop, drill state |
 | **library** | `chrome.storage.local`: video, progress, loop mark, riff status | UI, playback |
 
 ## 4. Nguyên tắc
@@ -42,12 +43,13 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 - **Side panel là UI duy nhất**; không overlay trong trang YouTube.
 - **Content script chỉ phụ thuộc** `#movie_player video` + `getVideoData()`; ad state class là ngoại lệ có tài liệu.
 - **Transcript là best-effort**; luôn có manual A/B. Caption lấy qua MAIN world/runtime pot, fallback ANDROID 20.x.
+- **Bản dịch là tuỳ chọn**: on-device không gửi text ra ngoài; nguồn YouTube chỉ thêm `tlang=vi` vào caption hiện có.
 - **Không giữ state trong service worker**; state ở `chrome.storage.local` và side panel.
 - **UI dùng shadcn copy-ins** (Base UI, `base-nova`); state UI bằng zustand, logic thuần vẫn ở `lib/`.
 
 ## 5. Trạng thái
 
-Spec v1.1 đã được patch sau rà soát (2026-12-01): loop có gap, caption pipeline, storage key, mic onboarding, drill state. Spike WXT + Tailwind v4 + shadcn đã xong; scaffold build được và side panel render shadcn/Base UI với theme comic. **Chưa có code sản phẩm.** Việc tiếp theo là spike caption 20–30 video (go/no-go) rồi implement theo [`roadmap.md`](roadmap.md).
+V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 (issue #14, nhánh `spec/v1.2`) chuyển riff sang phát một lượt + phát lại thủ công và thêm bản dịch EN–VI bật/tắt với ba nguồn; đã review, đang chờ merge. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
 
 ## 6. Đọc tiếp
 

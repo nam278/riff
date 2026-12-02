@@ -2,7 +2,7 @@
  * Pure side-panel presentation rules (design spec §7.1, §9, §12.1).
  *
  * No React, no zustand, no Chrome. `store.ts` keeps the mutable snapshot; this
- * module owns the range math, gap presets, progress derivation and the
+ * module owns the range math, playback request, progress derivation and the
  * Vietnamese copy maps. Vitest covers both through `tests/sidepanel-store.test.ts`.
  */
 
@@ -20,25 +20,16 @@ import type {
   VideoState,
 } from '../../lib/messages';
 import type {
-  GapMode,
   Progress,
   RiffState,
   RiffStatus,
   VideoRecord,
 } from '../../lib/storage';
 
-export const GAP_MIN_MS = 1000;
 /** Manual A/B needs a real span so the loop has something to play. */
 export const MIN_MANUAL_SPAN_MS = 500;
 export const MANUAL_NUDGE_MS = 100;
 export const DEFAULT_MANUAL_SPAN_MS = 5000;
-
-/** Gap ratio by preset; `normal` matches design spec §7.1. */
-export const GAP_RATIO: Record<GapMode, number> = {
-  short: 0.35,
-  normal: 0.55,
-  long: 0.9,
-};
 
 export type PanelStatus =
   | 'no-youtube-tab'
@@ -85,13 +76,27 @@ export function createDefaultProgress(now: number = Date.now()): Progress {
   };
 }
 
-export function gapMsForRange(
-  startMs: number,
-  endMs: number,
-  mode: GapMode = 'normal',
-): number {
-  const span = Math.max(0, endMs - startMs);
-  return Math.max(GAP_MIN_MS, Math.round(GAP_RATIO[mode] * span));
+/**
+ * v1.2 plays a riff once and leaves repetition to the learner. Keep the
+ * content-loop contract unchanged: one pass, no learner gap.
+ */
+export function oneShotPlayback(
+  range: { startMs: number; endMs: number },
+  rate: number,
+): {
+  startMs: number;
+  endMs: number;
+  rate: number;
+  repeats: 1;
+  gapMs: 0;
+} {
+  return {
+    startMs: range.startMs,
+    endMs: range.endMs,
+    rate,
+    repeats: 1,
+    gapMs: 0,
+  };
 }
 
 /**
@@ -207,14 +212,6 @@ export function countPracticed(progress: Progress, segments: Segment[] | null): 
   );
 }
 
-/** Repeats slider: 1..9, rounded; null for non-finite input. */
-export function clampRepeats(repeats: number): number | null {
-  if (!Number.isFinite(repeats)) {
-    return null;
-  }
-  return Math.min(9, Math.max(1, Math.round(repeats)));
-}
-
 /** Rate slider: 0.5..2.0 in 0.05 steps; null for non-finite input. */
 export function clampRate(rate: number): number | null {
   if (!Number.isFinite(rate)) {
@@ -227,16 +224,18 @@ export function clampRate(rate: number): number | null {
 /**
  * Rating accounting for one riff. Kept here so the zustand store only sets
  * state; the side panel's rating UI calls it through `rateRiff`.
+ *
+ * v1.2 stores one pass per attempt. The legacy `RiffState.repeats` field stays
+ * in the storage schema so older progress records keep loading.
  */
 export function nextRiffState(
   previous: RiffState | undefined,
   status: RiffStatus,
-  repeats: number,
   now: number,
 ): RiffState {
   return {
     status,
-    repeats,
+    repeats: 1,
     attempts: (previous?.attempts ?? 0) + 1,
     goodCount: (previous?.goodCount ?? 0) + (status === 'good' ? 1 : 0),
     lastAt: now,
@@ -461,6 +460,13 @@ export function transcriptFailureCopy(reason: TranscriptFailureReason): Transcri
         title: 'Không tải được phụ đề',
         description:
           'Kết nối tới YouTube lỗi hoặc bị chặn. Đặt A/B thủ công để tiếp tục luyện.',
+        tone: 'warning',
+      };
+    case 'not-translatable':
+      return {
+        title: 'Video không có bản dịch tiếng Việt',
+        description:
+          'Track tiếng Anh của video này không cho phép dịch. Bạn vẫn luyện được bằng phụ đề gốc.',
         tone: 'warning',
       };
     case 'blocked':

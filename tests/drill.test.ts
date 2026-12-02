@@ -82,6 +82,15 @@ describe('drillReduce', () => {
     expect(state.rating).toBeNull();
   });
 
+  it('keeps the record arm through a manual replay', () => {
+    const armed = armedForTake1();
+    const replayed = apply(armed, { type: 'LOOP_DONE' });
+
+    expect(replayed).toBe(armed);
+    expect(replayed.phase).toBe('recording');
+    expect(replayed.recordingStarted).toBe(false);
+  });
+
   it('cancels mid-drill back to idle', () => {
     const cancelled = apply(inLoop(), { type: 'CANCEL' });
 

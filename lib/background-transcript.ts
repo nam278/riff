@@ -22,6 +22,7 @@ import {
   buildCaptionFetchUrl,
   classifyAvailability,
   isCaptionContentType,
+  isTrackTranslatable,
   normalizeRuntimeCaptionTracks,
   parseTranscriptBody,
   selectEnglishTrack,
@@ -42,9 +43,16 @@ export type BackgroundTranscriptDeps = {
   now?: () => number;
   /** Per-request abort timeout; defaults to 10s. */
   timeoutMs?: number;
+  /** Ask YouTube for translated captions; English stays the default. */
+  translateTo?: 'vi';
 };
 
-type ResolvedDeps = Required<BackgroundTranscriptDeps>;
+type ResolvedDeps = {
+  fetch: FetchLike;
+  now: () => number;
+  timeoutMs: number;
+  translateTo?: 'vi';
+};
 
 type FetchText =
   | { ok: true; response: Response; body: string }
@@ -98,11 +106,18 @@ export async function fetchAndroidTranscript(
   if (!selection) {
     return { ok: false, reason: 'no-captions' };
   }
+  if (deps.translateTo && !isTrackTranslatable(selection.track)) {
+    return { ok: false, reason: 'not-translatable' };
+  }
 
   // `buildCaptionFetchUrl` forces fmt=srv3 and adds c=WEB. The Android baseUrl
   // already contains fmt=srv3, so URLSearchParams.set replaces it instead of
   // appending a second (ignored) parameter.
-  const captionUrl = buildCaptionFetchUrl(selection.track.baseUrl, 'srv3');
+  const captionUrl = buildCaptionFetchUrl(
+    selection.track.baseUrl,
+    'srv3',
+    deps.translateTo,
+  );
   if (!captionUrl) {
     return { ok: false, reason: 'fetch-failed' };
   }
@@ -138,7 +153,7 @@ export async function fetchAndroidTranscript(
     durationMs: details.durationMs,
     thumbnailUrl: details.thumbnailUrl,
     track: selection.kind,
-    lang: selection.track.languageCode,
+    lang: deps.translateTo ?? selection.track.languageCode,
     format: parsed.format,
     segments: parsed.segments,
     parserVersion: PARSER_VERSION,
@@ -152,6 +167,7 @@ function resolveDeps(overrides: BackgroundTranscriptDeps): ResolvedDeps {
       ((input, init) => globalThis.fetch(input, init)),
     now: overrides.now ?? (() => Date.now()),
     timeoutMs: overrides.timeoutMs ?? TRANSCRIPT_FETCH_TIMEOUT_MS,
+    translateTo: overrides.translateTo,
   };
 }
 

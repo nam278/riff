@@ -22,7 +22,9 @@ export type TranscriptFailureReason =
   | 'live-unsupported'
   | 'empty-track'
   | 'parse-failed'
-  | 'fetch-failed';
+  | 'fetch-failed'
+  /** The English track cannot be translated (`isTranslatable === false`). */
+  | 'not-translatable';
 
 export type TranscriptResult =
   | {
@@ -106,12 +108,20 @@ export type Msg =
       startMs: number;
       endMs: number;
       rate: number;
-      repeats: number; // 1..9
-      gapMs: number; // time for the learner to speak
+      /** 1..9; the v1.2 side panel always sends 1 (one-shot riff). */
+      repeats: number;
+      /** Time for the learner to speak; v1.2 sends 0. */
+      gapMs: number;
     }
   | { type: 'STOP'; tabId?: number }
   | { type: 'SET_RATE'; tabId?: number; rate: number }
-  | { type: 'FETCH_TRANSCRIPT'; tabId?: number; videoId: string };
+  | {
+      type: 'FETCH_TRANSCRIPT';
+      tabId?: number;
+      videoId: string;
+      /** v1.2 asks YouTube for translated captions; English stays the default. */
+      translateTo?: 'vi';
+    };
 
 /** Content script → side panel events (design spec §5). */
 export type LoopEvent =

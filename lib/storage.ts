@@ -25,11 +25,16 @@
 import { z } from 'zod';
 
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
+import {
+  DEFAULT_TRANSLATION_SOURCE,
+  type TranslationSource,
+} from './translation';
 
 export type RiffStatus = 'new' | 'again' | 'good';
 
 export type RiffState = {
   status: RiffStatus;
+  /** Legacy v1.1 repeat count; v1.2 writes 1 (one pass per attempt). */
   repeats: number;
   attempts: number;
   goodCount: number;
@@ -74,11 +79,17 @@ export type UiLang = 'vi' | 'en';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export type Settings = {
+  /** Legacy v1.1 repeat default; v1.2 one-shot playback no longer reads it. */
   defaultRepeats: number;
   defaultRate: number;
+  /** Legacy v1.1 gap preset; v1.2 one-shot playback no longer reads it. */
   gapMode: GapMode;
   uiLang: UiLang;
   theme: ThemeMode;
+  /** v1.2 translation card; off by default. */
+  translationEnabled: boolean;
+  /** v1.2 translation source; `auto` uses on-device only when ready. */
+  translationSource: TranslationSource;
 };
 
 export type Index = {
@@ -96,6 +107,8 @@ export const DEFAULT_SETTINGS: Settings = {
   gapMode: 'normal',
   uiLang: 'vi',
   theme: 'system',
+  translationEnabled: false,
+  translationSource: DEFAULT_TRANSLATION_SOURCE,
 };
 
 export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -129,15 +142,6 @@ export function segmentId(startMs: number): string {
 /** Current rating for a riff; a missing entry is `new` (design spec §9). */
 export function riffStatus(progress: Progress, segmentId: string): RiffStatus {
   return progress.riffState[segmentId]?.status ?? 'new';
-}
-
-/** Repeats for a riff, falling back to the session setting. */
-export function riffRepeats(
-  progress: Progress,
-  segmentId: string,
-  fallback: number,
-): number {
-  return progress.riffState[segmentId]?.repeats ?? fallback;
 }
 
 export function createDefaultIndex(): Index {
@@ -261,6 +265,9 @@ const settingsSchema = z
     uiLang: z.enum(['vi', 'en']),
     // Optional so indexes written before the theme setting keep their values.
     theme: z.enum(['light', 'dark', 'system']).default('system'),
+    // Optional so indexes written before v1.2 default translation off/auto.
+    translationEnabled: z.boolean().default(false),
+    translationSource: z.enum(['auto', 'on-device', 'youtube']).default('auto'),
   })
   .strict();
 

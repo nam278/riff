@@ -1,0 +1,281 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  DEFAULT_TRANSLATION_SOURCE,
+  TRANSLATION_SOURCE_LANG,
+  TRANSLATION_TARGET_LANG,
+  YOUTUBE_TRANSLATION_LANG,
+  createTranslatorClient,
+  onDeviceStatusCopy,
+  readTranslatorPort,
+  resolveTranslationSource,
+  shouldRetryYouTubeTranslation,
+  translationForRange,
+  translationSourceLabel,
+  translationStatusCopy,
+  youtubeTranslationCacheKey,
+  youtubeTranslationHint,
+  type TranslatorCreateOptions,
+  type TranslatorPort,
+} from '../lib/translation';
+
+const OPTIONS = {
+  sourceLanguage: TRANSLATION_SOURCE_LANG,
+  targetLanguage: TRANSLATION_TARGET_LANG,
+};
+
+function fakePort(overrides: Partial<TranslatorPort> = {}): TranslatorPort {
+  return {
+    availability: vi.fn(async () => 'available' as const),
+    create: vi.fn(async () => ({ translate: vi.fn(async (text: string) => `vi:${text}`) })),
+    ...overrides,
+  };
+}
+
+describe('readTranslatorPort', () => {
+  it('returns null when the global Translator API is absent or incomplete', () => {
+    expect(readTranslatorPort(undefined)).toBeNull();
+    expect(readTranslatorPort({})).toBeNull();
+    expect(readTranslatorPort({ Translator: {} })).toBeNull();
+    expect(
+      readTranslatorPort({ Translator: { availability: () => 'available' } }),
+    ).toBeNull();
+    expect(
+      readTranslatorPort({ Translator: { create: () => ({}) } }),
+    ).toBeNull();
+  });
+
+  it('binds the global availability and create methods', async () => {
+    const availability = vi.fn(async () => 'available' as const);
+    const create = vi.fn(async () => ({
+      translate: async (text: string) => `vi:${text}`,
+    }));
+    const port = readTranslatorPort({ Translator: { availability, create } });
+
+    expect(port).not.toBeNull();
+    await expect(port?.availability(OPTIONS)).resolves.toBe('available');
+    const translator = await port?.create(OPTIONS);
+    await expect(translator?.translate('hello')).resolves.toBe('vi:hello');
+    expect(availability).toHaveBeenCalledWith(OPTIONS);
+    expect(create).toHaveBeenCalledWith(OPTIONS);
+  });
+});
+
+describe('onDeviceStatusCopy', () => {
+  it('offers a download action when the model needs a user gesture', () => {
+    expect(onDeviceStatusCopy('downloadable')).toMatchObject({
+      label: 'Cần tải gói',
+      action: 'download',
+    });
+  });
+
+  it('shows download progress and hides the action while downloading', () => {
+    const copy = onDeviceStatusCopy('downloading', 0.42);
+    expect(copy.label).toBe('Đang tải 42%');
+    expect(copy.action).toBeNull();
+  });
+
+  it('explains unsupported and unavailable browsers with a retry', () => {
+    expect(onDeviceStatusCopy('unsupported')).toMatchObject({
+      action: 'retry',
+    });
+    expect(onDeviceStatusCopy('unsupported').hint).toContain('chưa hỗ trợ');
+    expect(onDeviceStatusCopy('unavailable')).toMatchObject({
+      action: 'retry',
+    });
+  });
+
+  it('labels a ready translation and a failed one', () => {
+    expect(onDeviceStatusCopy('ready')).toEqual({
+      label: 'On-device',
+      hint: null,
+      action: null,
+    });
+    expect(onDeviceStatusCopy('error')).toMatchObject({
+      label: 'Lỗi dịch',
+      action: 'retry',
+    });
+  });
+});
+
+describe('translation source rules', () => {
+  it('defaults to auto and labels every choice', () => {
+    expect(DEFAULT_TRANSLATION_SOURCE).toBe('auto');
+    expect(translationSourceLabel('auto')).toBe('Tự động');
+    expect(translationSourceLabel('on-device')).toBe('On-device');
+    expect(translationSourceLabel('youtube')).toBe('YouTube');
+  });
+
+  it('lets auto use on-device only when the model is ready', () => {
+    expect(resolveTranslationSource('auto', 'available')).toBe('on-device');
+    expect(resolveTranslationSource('auto', 'downloadable')).toBe('youtube');
+    expect(resolveTranslationSource('auto', 'downloading')).toBe('youtube');
+    expect(resolveTranslationSource('auto', 'unavailable')).toBe('youtube');
+    expect(resolveTranslationSource('auto', 'unsupported')).toBe('youtube');
+  });
+
+  it('honours an explicit source without starting a download in auto', () => {
+    expect(resolveTranslationSource('on-device', 'downloadable')).toBe(
+      'on-device',
+    );
+    expect(resolveTranslationSource('youtube', 'available')).toBe('youtube');
+  });
+});
+
+describe('YouTube translation helpers', () => {
+  it('keys the session cache by video and target language', () => {
+    expect(YOUTUBE_TRANSLATION_LANG).toBe('vi');
+    expect(youtubeTranslationCacheKey('abc')).toBe('abc:vi');
+  });
+
+  it('retries only transient caption failures', () => {
+    expect(shouldRetryYouTubeTranslation('empty-track')).toBe(true);
+    expect(shouldRetryYouTubeTranslation('fetch-failed')).toBe(true);
+    expect(shouldRetryYouTubeTranslation('not-translatable')).toBe(false);
+    expect(shouldRetryYouTubeTranslation('parse-failed')).toBe(false);
+  });
+});
+
+describe('translationForRange', () => {
+  const cues = [
+    { startMs: 0, endMs: 2000, text: 'Xin chào' },
+    { startMs: 2000, endMs: 5000, text: 'mọi người' },
+    { startMs: 5000, endMs: 7000, text: 'Tạm biệt' },
+  ];
+
+  it('joins overlapping cues in time order and dedupes text', () => {
+    expect(translationForRange(cues, 1500, 4500)).toBe(
+      'Xin chào mọi người',
+    );
+    expect(
+      translationForRange(
+        [
+          { startMs: 0, endMs: 3000, text: 'Xin chào' },
+          { startMs: 1000, endMs: 4000, text: 'Xin chào' },
+        ],
+        500,
+        2500,
+      ),
+    ).toBe('Xin chào');
+  });
+
+  it('falls back to the nearest cue within 500ms', () => {
+    expect(translationForRange(cues, 7100, 7500)).toBe('Tạm biệt');
+    expect(translationForRange(cues, 7600, 9000)).toBeNull();
+  });
+
+  it('returns null for empty, invalid or too-far ranges', () => {
+    expect(translationForRange([], 0, 1000)).toBeNull();
+    expect(translationForRange(cues, 4000, 4000)).toBeNull();
+    expect(translationForRange(cues, 2000, 6000)).not.toBeNull();
+  });
+});
+
+describe('translationStatusCopy', () => {
+  it('labels the actual source when ready', () => {
+    expect(translationStatusCopy('ready', 'on-device')).toMatchObject({
+      label: 'On-device',
+    });
+    expect(translationStatusCopy('ready', 'youtube')).toMatchObject({
+      label: 'YouTube',
+    });
+  });
+
+  it('shows the YouTube fetch and failure copy', () => {
+    expect(translationStatusCopy('checking', 'youtube').hint).toContain(
+      'YouTube',
+    );
+    expect(
+      translationStatusCopy('not-translatable', 'youtube', null),
+    ).toMatchObject({ label: 'Không có bản dịch', action: 'retry' });
+    expect(
+      translationStatusCopy('error', 'youtube', null, 'fetch-failed').hint,
+    ).toContain('Không tải được');
+    expect(translationStatusCopy('missing', 'youtube').action).toBeNull();
+  });
+
+  it('keeps on-device download copy', () => {
+    expect(translationStatusCopy('downloadable', 'on-device')).toMatchObject({
+      action: 'download',
+    });
+    expect(
+      translationStatusCopy('downloading', 'on-device', 0.5).label,
+    ).toBe('Đang tải 50%');
+  });
+});
+
+describe('youtubeTranslationHint', () => {
+  it('explains missing translations and retryable failures', () => {
+    expect(youtubeTranslationHint('not-translatable')).toContain(
+      'không có bản dịch tiếng Việt',
+    );
+    expect(youtubeTranslationHint('fetch-failed')).toContain('Không tải được');
+    expect(youtubeTranslationHint('missing')).toContain('Không tìm thấy');
+    expect(youtubeTranslationHint('no-video')).toContain('Không lấy được');
+  });
+});
+
+describe('createTranslatorClient', () => {
+  it('reports availability for the English to Vietnamese pair', async () => {
+    const port = fakePort({ availability: vi.fn(async () => 'downloadable' as const) });
+    const client = createTranslatorClient(port);
+
+    await expect(client.availability()).resolves.toBe('downloadable');
+    expect(port.availability).toHaveBeenCalledWith(OPTIONS);
+  });
+
+  it('creates once, reports progress, and reuses the translator', async () => {
+    let progressListener: ((event: { loaded: number }) => void) | null = null;
+    const create = vi.fn(async (options: TranslatorCreateOptions) => {
+      options.monitor?.({
+        addEventListener: (_type, listener) => {
+          progressListener = listener;
+        },
+      });
+      progressListener?.({ loaded: 0.25 });
+      return { translate: vi.fn(async (text: string) => `vi:${text}`) };
+    });
+    const port = fakePort({ create: create as TranslatorPort['create'] });
+    const client = createTranslatorClient(port);
+    const onProgress = vi.fn();
+
+    await client.ensure(onProgress);
+    await client.ensure(onProgress);
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(onProgress).toHaveBeenCalledWith(0.25);
+    await expect(client.translate('hello')).resolves.toBe('vi:hello');
+  });
+
+  it('clears a failed create so a retry can try again', async () => {
+    const create = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('activation required'))
+      .mockResolvedValueOnce({ translate: async (text: string) => `vi:${text}` });
+    const client = createTranslatorClient(
+      fakePort({ create: create as TranslatorPort['create'] }),
+    );
+
+    await expect(client.ensure()).rejects.toThrow('activation required');
+    await expect(client.translate('hello')).resolves.toBe('vi:hello');
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('resets and destroys the translator after a translate failure', async () => {
+    const destroy = vi.fn();
+    const translate = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('model crashed'))
+      .mockResolvedValueOnce('vi:hello');
+    const create = vi.fn(async () => ({ destroy, translate }));
+    const client = createTranslatorClient(
+      fakePort({ create: create as TranslatorPort['create'] }),
+    );
+
+    await expect(client.translate('hello')).rejects.toThrow('model crashed');
+    expect(destroy).toHaveBeenCalledTimes(1);
+
+    await expect(client.translate('hello')).resolves.toBe('vi:hello');
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+});

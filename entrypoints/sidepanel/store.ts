@@ -9,7 +9,7 @@
  *
  * Slices:
  *   video    — tab/video identity, playback snapshot, transcript status
- *   loop     — active riff, manual A/B draft, repeats/rate/gap
+ *   loop     — active riff, manual A/B draft, playback rate
  *   progress — `progress:<videoId>` data and its readiness
  *
  * The three slices share one `create()` object so an action can read across
@@ -31,7 +31,6 @@ import type {
 } from '../../lib/messages';
 import {
   DEFAULT_SETTINGS,
-  type GapMode,
   type LoopMark,
   type Progress,
   type RiffStatus,
@@ -41,7 +40,6 @@ import {
 import {
   MIN_MANUAL_SPAN_MS,
   clampRate,
-  clampRepeats,
   createDefaultProgress,
   defaultManualDraft,
   nextRiffState,
@@ -80,12 +78,8 @@ export type RiffData = {
   activeMarkId: string | null;
   rangeSource: RangeSource;
   manualDraft: ManualDraft;
-  repeats: number;
   rate: number;
-  gapMode: GapMode;
   loopPhase: LoopPhase;
-  loopRepeatIndex: number;
-  loopRepeats: number;
   /** Monotonic count of completed loops; A/B/A waits on this signal. */
   loopDoneCount: number;
 
@@ -109,10 +103,8 @@ export type RiffActions = {
   applyCachedTranscript: (record: VideoRecord) => void;
   applyTranscriptFailure: (reason: TranscriptFailureReason) => void;
   selectRiff: (segmentId: string) => void;
-  setRepeats: (repeats: number) => void;
   setRate: (rate: number) => void;
-  setGapMode: (mode: GapMode) => void;
-  setLoopPhase: (phase: LoopPhase, repeatIndex?: number, repeats?: number) => void;
+  setLoopPhase: (phase: LoopPhase) => void;
   setPermissionPageOpen: (open: boolean) => void;
   applyLoopEvent: (event: LoopEvent) => void;
   setManualPoint: (which: 'a' | 'b', ms: number | null) => void;
@@ -155,12 +147,8 @@ export function createInitialRiffData(): RiffData {
     activeMarkId: null,
     rangeSource: 'segment',
     manualDraft: { aMs: null, bMs: null },
-    repeats: DEFAULT_SETTINGS.defaultRepeats,
     rate: DEFAULT_SETTINGS.defaultRate,
-    gapMode: DEFAULT_SETTINGS.gapMode,
     loopPhase: 'idle',
-    loopRepeatIndex: 0,
-    loopRepeats: 0,
     loopDoneCount: 0,
 
     progress: createDefaultProgress(),
@@ -168,11 +156,9 @@ export function createInitialRiffData(): RiffData {
   };
 }
 
-function keepPreferences(state: RiffData): Pick<RiffData, 'repeats' | 'rate' | 'gapMode'> {
+function keepPreferences(state: RiffData): Pick<RiffData, 'rate'> {
   return {
-    repeats: state.repeats,
     rate: state.rate,
-    gapMode: state.gapMode,
   };
 }
 
@@ -392,8 +378,6 @@ export function createRiffStore() {
         rangeSource: 'segment',
         manualDraft: { aMs: null, bMs: null },
         loopPhase: 'idle',
-        loopRepeatIndex: 0,
-        loopRepeats: 0,
       });
     },
 
@@ -425,8 +409,6 @@ export function createRiffStore() {
         rangeSource: 'segment',
         manualDraft: { aMs: null, bMs: null },
         loopPhase: 'idle',
-        loopRepeatIndex: 0,
-        loopRepeats: 0,
         progress: {
           ...state.progress,
           activeSegmentId,
@@ -462,8 +444,6 @@ export function createRiffStore() {
         rangeSource: 'segment',
         manualDraft: { aMs: null, bMs: null },
         loopPhase: 'idle',
-        loopRepeatIndex: 0,
-        loopRepeats: 0,
         progress: {
           ...state.progress,
           activeSegmentId,
@@ -496,8 +476,6 @@ export function createRiffStore() {
         rangeSource: manual ? 'manual' : 'segment',
         manualDraft: draft,
         loopPhase: 'idle',
-        loopRepeatIndex: 0,
-        loopRepeats: 0,
         progress: { ...state.progress, activeSegmentId: null },
       });
     },
@@ -512,22 +490,12 @@ export function createRiffStore() {
         activeMarkId: null,
         rangeSource: 'segment',
         loopPhase: 'idle',
-        loopRepeatIndex: 0,
-        loopRepeats: 0,
         progress: {
           ...state.progress,
           activeSegmentId: segmentId,
           lastOpenedAt: Date.now(),
         },
       });
-    },
-
-    setRepeats(repeats) {
-      const clamped = clampRepeats(repeats);
-      if (clamped === null) {
-        return;
-      }
-      set({ repeats: clamped });
     },
 
     setRate(rate) {
@@ -538,20 +506,8 @@ export function createRiffStore() {
       set({ rate: clamped });
     },
 
-    setGapMode(gapMode) {
-      set({ gapMode });
-    },
-
-    setLoopPhase(phase, repeatIndex = 0, repeats = 0) {
-      if (phase === 'idle') {
-        set({ loopPhase: 'idle', loopRepeatIndex: 0, loopRepeats: 0 });
-        return;
-      }
-      set({
-        loopPhase: phase,
-        loopRepeatIndex: Math.max(0, Math.round(repeatIndex)),
-        loopRepeats: Math.max(0, Math.round(repeats)),
-      });
+    setLoopPhase(phase) {
+      set({ loopPhase: phase });
     },
 
     setPermissionPageOpen(open) {
@@ -563,18 +519,16 @@ export function createRiffStore() {
         case 'LOOP_PHASE':
           set({
             loopPhase: event.phase,
-            loopRepeatIndex: event.repeatIndex,
-            loopRepeats: event.repeats,
             loopDoneCount:
               get().loopDoneCount + (event.phase === 'done' ? 1 : 0),
             paused: event.phase !== 'playing' ? true : get().paused,
           });
           break;
         case 'LOOP_STOPPED':
-          set({ loopPhase: 'idle', loopRepeatIndex: 0, loopRepeats: 0 });
+          set({ loopPhase: 'idle' });
           break;
         case 'VIDEO_CHANGED':
-          set({ loopPhase: 'idle', loopRepeatIndex: 0, loopRepeats: 0 });
+          set({ loopPhase: 'idle' });
           break;
       }
     },
@@ -586,8 +540,6 @@ export function createRiffStore() {
         rangeSource: 'manual',
         activeMarkId: null,
         loopPhase: 'idle',
-        loopRepeatIndex: 0,
-        loopRepeats: 0,
       });
     },
 
@@ -611,8 +563,6 @@ export function createRiffStore() {
         rangeSource: 'manual',
         activeMarkId: mark.id,
         loopPhase: 'idle',
-        loopRepeatIndex: 0,
-        loopRepeats: 0,
       });
     },
 
@@ -644,8 +594,6 @@ export function createRiffStore() {
         rangeSource: 'manual',
         activeMarkId: saved.id,
         loopPhase: 'idle',
-        loopRepeatIndex: 0,
-        loopRepeats: 0,
       });
     },
 
@@ -692,7 +640,6 @@ export function createRiffStore() {
       const next = nextRiffState(
         state.progress.riffState[segmentId],
         status,
-        state.repeats,
         Date.now(),
       );
       set({

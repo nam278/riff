@@ -26,7 +26,3 @@ export function formatTimeMs(ms: number, tenths = false): string {
   const decimal = totalTenths % 10;
   return `${minutes}:${pad2(seconds)}${tenths ? `.${decimal}` : ''}`;
 }
-
-export function formatGapMs(ms: number): string {
-  return `${(Math.max(0, ms) / 1000).toFixed(1)}s`;
-}

@@ -469,6 +469,26 @@ describe('index migration', () => {
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
   });
 
+  it('defaults translation off for indexes written before the setting existed', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.translationEnabled;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.translationEnabled).toBe(false);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
   it('persists the theme setting', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
@@ -480,6 +500,40 @@ describe('index migration', () => {
     });
 
     expect((await storage.getIndex()).settings.theme).toBe('dark');
+  });
+
+  it('defaults the translation source to auto for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.translationSource;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.translationSource).toBe('auto');
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the translation toggle and source', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({
+      translationEnabled: true,
+      translationSource: 'youtube',
+    });
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.translationEnabled).toBe(true);
+    expect(settings.translationSource).toBe('youtube');
   });
 
   it('resets a corrupt index safely when there are no videos', async () => {

@@ -15,7 +15,6 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 
 import { isLoopEvent } from '@/lib/background-router';
-import type { GapMode } from '@/lib/storage';
 import type { Msg, TranscriptResult } from '@/lib/messages';
 import type { VideoRecord } from '@/lib/storage';
 import {
@@ -37,8 +36,8 @@ import {
   commandErrorMessage,
   createDefaultProgress,
   freshPointMs,
-  gapMsForRange,
   loopStoppedMessage,
+  oneShotPlayback,
   planTranscriptLoad,
   pollTabId,
   selectLoopRange,
@@ -79,8 +78,6 @@ export type RiffSession = {
   rateRiff: (riffId: string, rating: 'good' | 'again') => void;
   setRate: (rate: number) => void;
   commitRate: (rate: number) => void;
-  setRepeats: (repeats: number) => void;
-  setGapMode: (mode: GapMode) => void;
   setPointA: () => Promise<void>;
   setPointB: () => Promise<void>;
   nudgePoint: (which: 'a' | 'b', deltaMs: number) => void;
@@ -401,16 +398,12 @@ export function useRiffSession(): RiffSession {
   }, []);
 
   const sendPlay = useCallback(
-    async (range: LoopRange, repeats: number, gapMs: number): Promise<boolean> => {
+    async (range: LoopRange): Promise<boolean> => {
       const state = useRiffStore.getState();
       const message: Msg = {
         type: 'PLAY_RIFF',
         tabId: state.tabId ?? undefined,
-        startMs: range.startMs,
-        endMs: range.endMs,
-        rate: state.rate,
-        repeats,
-        gapMs,
+        ...oneShotPlayback(range, state.rate),
       };
       const response = await sendRouteMessage(message);
 
@@ -459,13 +452,9 @@ export function useRiffSession(): RiffSession {
       return;
     }
 
-    const ok = await sendPlay(
-      range,
-      state.repeats,
-      gapMsForRange(range.startMs, range.endMs, state.gapMode),
-    );
+    const ok = await sendPlay(range);
     if (ok) {
-      useRiffStore.getState().setLoopPhase('playing', 1, state.repeats);
+      useRiffStore.getState().setLoopPhase('playing');
     }
   }, [sendPlay]);
 
@@ -494,9 +483,9 @@ export function useRiffSession(): RiffSession {
         endMs: Math.max(0, Math.round(endMs)),
         source: 'segment',
       };
-      const ok = await sendPlay(range, 1, 0);
+      const ok = await sendPlay(range);
       if (ok) {
-        useRiffStore.getState().setLoopPhase('playing', 1, 1);
+        useRiffStore.getState().setLoopPhase('playing');
       }
       return ok;
     },
@@ -556,14 +545,6 @@ export function useRiffSession(): RiffSession {
         toast.error(commandErrorMessage(response.error));
       }
     });
-  }, []);
-
-  const setRepeats = useCallback((repeats: number) => {
-    useRiffStore.getState().setRepeats(repeats);
-  }, []);
-
-  const setGapMode = useCallback((mode: GapMode) => {
-    useRiffStore.getState().setGapMode(mode);
   }, []);
 
   /**
@@ -679,8 +660,6 @@ export function useRiffSession(): RiffSession {
       rateRiff,
       setRate,
       commitRate,
-      setRepeats,
-      setGapMode,
       setPointA,
       setPointB,
       nudgePoint,
@@ -698,8 +677,6 @@ export function useRiffSession(): RiffSession {
       rateRiff,
       setRate,
       commitRate,
-      setRepeats,
-      setGapMode,
       setPointA,
       setPointB,
       nudgePoint,

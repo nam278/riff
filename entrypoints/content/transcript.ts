@@ -17,6 +17,7 @@ import {
   classifyAvailability,
   hasCaptionPot,
   isCaptionContentType,
+  isTrackTranslatable,
   parseTranscriptBody,
   selectEnglishTrack,
   type ParsedTranscript,
@@ -39,6 +40,7 @@ export type TranscriptDeps = {
 export async function fetchTranscript(
   videoId: string,
   deps: TranscriptDeps,
+  translateTo?: 'vi',
 ): Promise<TranscriptResult> {
   const video = deps.findVideo();
   if (!video) {
@@ -71,10 +73,15 @@ export async function fetchTranscript(
       : selectEnglishTrack(data?.tracks ?? null);
 
     if (data && selection) {
+      // A track that cannot be translated is a definitive answer, not a
+      // transient fetch failure: do not wait for a pot or ask Android.
+      if (translateTo && !isTrackTranslatable(selection.track)) {
+        return { ok: false, reason: 'not-translatable' };
+      }
       // The runtime URL only becomes fetchable once it carries a PoToken.
       // Video paused before first play has no pot; #6 owns the Android fallback.
       if (hasCaptionPot(selection.track.baseUrl)) {
-        return fetchTrackTranscript(data, selection, video, deps);
+        return fetchTrackTranscript(data, selection, video, deps, translateTo);
       }
       if (Date.now() >= deadline) {
         return { ok: false, reason: 'empty-track' };
@@ -95,8 +102,13 @@ async function fetchTrackTranscript(
   selection: TrackSelection,
   video: HTMLVideoElement,
   deps: TranscriptDeps,
+  translateTo?: 'vi',
 ): Promise<TranscriptResult> {
-  const url = buildCaptionFetchUrl(selection.track.baseUrl, 'srv3');
+  const url = buildCaptionFetchUrl(
+    selection.track.baseUrl,
+    'srv3',
+    translateTo,
+  );
   if (!url) {
     return { ok: false, reason: 'fetch-failed' };
   }
@@ -169,6 +181,7 @@ async function fetchTrackTranscript(
           : ''),
       selection,
       parsed,
+      lang: translateTo,
     });
   } finally {
     window.clearTimeout(timeoutId);
@@ -184,6 +197,8 @@ export function createTranscriptResult(input: {
   thumbnailUrl: string;
   selection: TrackSelection;
   parsed: Extract<ParsedTranscript, { ok: true }>;
+  /** Override for translated captions; defaults to the English track language. */
+  lang?: string;
 }): TranscriptResult {
   return {
     ok: true,
@@ -193,7 +208,7 @@ export function createTranscriptResult(input: {
     durationMs: input.durationMs,
     thumbnailUrl: input.thumbnailUrl,
     track: input.selection.kind,
-    lang: input.selection.track.languageCode,
+    lang: input.lang ?? input.selection.track.languageCode,
     format: input.parsed.format,
     segments: input.parsed.segments,
     parserVersion: PARSER_VERSION,

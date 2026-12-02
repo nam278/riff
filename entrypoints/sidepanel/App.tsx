@@ -7,6 +7,8 @@ import { DrillControls } from '@/components/DrillControls';
 import { EmptyState } from '@/components/EmptyState';
 import { SegmentList } from '@/components/SegmentList';
 import { TakeReview } from '@/components/TakeReview';
+import { TranslationCard } from '@/components/TranslationCard';
+import { TranslationToggle } from '@/components/TranslationToggle';
 import { VideoHeader } from '@/components/VideoHeader';
 import {
   Alert,
@@ -35,13 +37,14 @@ import { useAbaPlayback } from './hooks/useAbaPlayback';
 import { useDrill } from './hooks/useDrill';
 import { useProgressPersistence } from './hooks/useProgressPersistence';
 import { useRecorder } from './hooks/useRecorder';
+import { useRiffTranslation } from './hooks/useRiffTranslation';
 import { useRiffSession } from './hooks/useRiffSession';
 import { useThemePreference } from './hooks/useThemePreference';
+import { useTranslationPreference } from './hooks/useTranslationPreference';
 import {
   canStartRecording,
   canStartTake2,
   countPracticed,
-  gapMsForRange,
   nextSegmentId,
   selectActiveSegment,
   selectLoopRange,
@@ -69,11 +72,13 @@ export default function App() {
   const session = useRiffSession();
   useProgressPersistence();
   const { theme, resolved, setTheme } = useThemePreference();
+  const translationPreference = useTranslationPreference();
   const [manualOpen, setManualOpen] = useState(false);
 
   const view = useRiffStore(
     useShallow((state) => ({
       status: state.status,
+      tabId: state.tabId,
       videoId: state.videoId,
       video: state.video,
       segments: state.segments,
@@ -88,12 +93,8 @@ export default function App() {
       activeMarkId: state.activeMarkId,
       rangeSource: state.rangeSource,
       manualDraft: state.manualDraft,
-      repeats: state.repeats,
       rate: state.rate,
-      gapMode: state.gapMode,
       loopPhase: state.loopPhase,
-      loopRepeatIndex: state.loopRepeatIndex,
-      loopRepeats: state.loopRepeats,
       loopDoneCount: state.loopDoneCount,
       progress: state.progress,
     })),
@@ -115,7 +116,6 @@ export default function App() {
       view.segments,
     ],
   );
-  const gapMs = range ? gapMsForRange(range.startMs, range.endMs, view.gapMode) : 0;
   const practiced = countPracticed(view.progress, view.segments);
   const riffCount = view.segments?.length ?? 0;
   const activeIndex = view.segments
@@ -141,6 +141,21 @@ export default function App() {
     () => selectActiveSegment(view),
     [view.segments, view.activeSegmentId],
   );
+  const translationText =
+    translationPreference.enabled &&
+    view.rangeSource === 'segment' &&
+    activeSegment &&
+    activeSegment.text.trim().length > 0
+      ? activeSegment.text
+      : null;
+  const translation = useRiffTranslation({
+    enabled: translationPreference.enabled,
+    source: translationPreference.source,
+    text: translationText,
+    range,
+    videoId: view.videoId,
+    tabId: view.tabId,
+  });
   const riffDurationMs = range ? range.endMs - range.startMs : 0;
   const drill = useDrill(view.loopPhase, view.loopDoneCount);
   const recorder = useRecorder({
@@ -203,7 +218,7 @@ export default function App() {
                 : aba.running
                   ? 'Đang phát cặp A/B/A — đợi xong rồi ghi.'
                   : drill.state.phase === 'recording' && !drill.state.recordingStarted
-                    ? 'Hết lượt — bấm Ghi âm để nói.'
+                    ? 'Riff đã dừng — bấm Ghi âm để nói.'
                     : drill.state.phase === 'take2'
                       ? 'Lượt ghi thứ 2 — bấm Ghi âm.'
                       : drill.state.phase === 'reviewing' && !drill.state.reviewed
@@ -543,7 +558,6 @@ export default function App() {
             activeId={view.activeSegmentId}
             onSelect={handleSelectRiff}
             progress={view.progress}
-            repeatsFallback={view.repeats}
             segments={view.segments}
           />
         ) : (
@@ -571,6 +585,12 @@ export default function App() {
                 Nhắc lại
               </span>
               <SavedVideosDialog />
+              <TranslationToggle
+                enabled={translationPreference.enabled}
+                onToggle={() =>
+                  translationPreference.setEnabled(!translationPreference.enabled)
+                }
+              />
               <ThemeToggle
                 onChange={setTheme}
                 resolved={resolved}
@@ -589,6 +609,22 @@ export default function App() {
               riffCount={riffCount}
               thumbnailUrl={thumbnailUrl}
               title={view.video?.title ?? null}
+            />
+          ) : null}
+
+          {translationText !== null && activeSegment ? (
+            <TranslationCard
+              action={translation.action}
+              english={activeSegment.text}
+              hint={translation.hint}
+              label={translation.label}
+              onDownload={translation.download}
+              onRetry={translation.retry}
+              onSourceChange={translationPreference.setSource}
+              progress={translation.progress}
+              source={translationPreference.source}
+              status={translation.status}
+              translation={translation.translation}
             />
           ) : null}
         </header>
@@ -624,9 +660,6 @@ export default function App() {
           disabled={controlsDisabled}
           disabledReason={disabledReason}
           drillPhase={drill.state.phase}
-          gapMode={view.gapMode}
-          gapMs={gapMs}
-          loopRepeats={view.loopRepeats}
           manualActive={view.rangeSource === 'manual'}
           manualDisabled={manualDisabled || recorder.active}
           micBlocked={recorder.micBlocked}
@@ -636,7 +669,6 @@ export default function App() {
             }
             void aba.play();
           }}
-          onGapModeChange={session.setGapMode}
           onOpenManual={handleOpenManual}
           onOpenMicSettings={recorder.openSettings}
           onPlay={handlePlay}
@@ -644,7 +676,6 @@ export default function App() {
           onRateChange={session.setRate}
           onRateCommit={session.commitRate}
           onRecord={handleRecord}
-          onRepeatsChange={session.setRepeats}
           onStop={() => {
             aba.cancel();
             void session.stopRiff();
@@ -658,8 +689,6 @@ export default function App() {
           ratingValue={drill.state.rating}
           recordHint={recordHint}
           recorderStage={recorder.stage}
-          repeatIndex={view.loopRepeatIndex}
-          repeats={view.repeats}
         />
 
         <Dialog onOpenChange={setManualOpen} open={manualOpen}>

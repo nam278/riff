@@ -1,5 +1,5 @@
 ---
-title: Riff Design Spec v1.1
+title: Riff Design Spec v1.2
 status: current
 last_updated: 2026-12-02
 document_type: reference
@@ -8,11 +8,11 @@ document_type: reference
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Phiên bản:** 1.1 — sau rà soát spec và kiểm chứng kỹ thuật
-**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02)
+**Phiên bản:** 1.2 — riff phát một lượt, phát lại thủ công; bản dịch EN–VI bật/tắt
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02)
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
-> Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. V1 dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc. Nói đuổi (shadow đồng thời) để v1.1.
+> Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. V1 dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc. Riff phát **một lượt**; người học tự bấm Phát lại. Nói đuổi (shadow đồng thời) để v1.1.
 
 ---
 
@@ -35,8 +35,8 @@ V1 làm **một** kỹ thuật: **Nhắc lại (repeat-after)**. Hạ tầng v�
 Cụ thể:
 
 1. Cài unpacked là dùng được trên video YouTube watch page có caption tiếng Anh.
-2. Vòng drill hoàn chỉnh: chia câu → loop có gap để nói theo → ghi âm → nghe A/B/A → đánh dấu Đạt/Chưa → next.
-3. Chạy hoàn toàn local: không server, không tài khoản, không chi phí vận hành, không API key.
+2. Vòng drill hoàn chỉnh: chia câu → phát một lượt → ghi âm → nghe A/B/A → đánh dấu Đạt/Chưa → next; nghe lại bằng nút Phát lại.
+3. Chạy hoàn toàn local: không server, không tài khoản, không chi phí vận hành, không API key. Bản dịch EN–VI là tuỳ chọn, mặc định tắt.
 4. Không caption vẫn drill được bằng manual A/B; đây là mode hạng nhất, không phải màn lỗi.
 5. Mục tiêu trải nghiệm: **time-to-first-loop < 60 giây**; người dùng tự chọn một phiên 5–8 phút (session-lite 8–10 phút ở v1.1); không chấm điểm phát âm.
 6. “Đủ tốt” = người nghe hiểu câu ngay lần đầu và mục tiêu của riff có mặt (đuôi/trọng âm/nối), **không** phải giống accent native.
@@ -48,7 +48,7 @@ Cụ thể:
 - **Lưu bản ghi** — v1 chỉ giữ 2 take trong memory/session; persist 1 take mốc ở v1.1.
 - Các kỹ thuật drill khác: dictation, ngữ điệu, cụm từ.
 - Chấm điểm phát âm tự động (word-level hoặc phoneme-level).
-- Dịch câu sang tiếng Việt tự động.
+- IPA/phiên âm; dịch sang ngôn ngữ đích khác tiếng Việt; dịch toàn bộ danh sách riff.
 - Đồng bộ đám mây, tài khoản, chia sẻ.
 - Mobile / Safari.
 - Tải video hoặc tách audio khỏi YouTube.
@@ -116,12 +116,17 @@ export type Msg =
       startMs: number;
       endMs: number;
       rate: number;
-      repeats: number;   // 1..9
-      gapMs: number;     // thời gian để người học nói
+      repeats: number;   // engine vẫn hỗ trợ 1..9; v1.2 luôn gửi 1
+      gapMs: number;     // engine vẫn hỗ trợ gap; v1.2 luôn gửi 0
     }
   | { type: 'STOP'; tabId?: number }
   | { type: 'SET_RATE'; tabId?: number; rate: number }
-  | { type: 'FETCH_TRANSCRIPT'; tabId?: number; videoId: string };
+  | {
+      type: 'FETCH_TRANSCRIPT';
+      tabId?: number;
+      videoId: string;
+      translateTo?: 'vi';   // v1.2: bản dịch YouTube, không đổi contract tiếng Anh
+    };
 
 export type VideoState = {
   tabId: number;
@@ -165,7 +170,8 @@ export type TranscriptResult =
         | 'live-unsupported'
         | 'empty-track'
         | 'parse-failed'
-        | 'fetch-failed';
+        | 'fetch-failed'
+        | 'not-translatable';
     };
 
 export type LoopEvent =
@@ -174,11 +180,11 @@ export type LoopEvent =
   | { type: 'VIDEO_CHANGED'; videoId: string | null };
 ```
 
-- `PLAY_RIFF` mang đủ `repeats` và `gapMs`; content script sở hữu loop.
-- `LOOP_PHASE` báo để side panel hiện “Đang phát / Tới lượt bạn / Xong”.
+- `PLAY_RIFF` mang đủ `repeats` và `gapMs`; content script sở hữu loop. v1.2 luôn gửi `repeats: 1, gapMs: 0`.
+- `LOOP_PHASE` báo để side panel hiện “Đang phát / Đã dừng”; không còn đếm lượt.
 - `STOP` dừng loop và pause video.
 - `SET_RATE` áp dụng giữa chừng; content script re-apply sau seek/ad.
-- `FETCH_TRANSCRIPT` do content script xử lý; background chỉ route/fallback.
+- `FETCH_TRANSCRIPT` do content script xử lý; background chỉ route/fallback. `translateTo` trả một kết quả riêng với `lang: 'vi'`, không ghi đè transcript tiếng Anh.
 
 ## 6. Lấy transcript
 
@@ -220,34 +226,45 @@ Không hardcode một client/version. Thứ tự:
 
 ### 6.5. Thất bại thì sao
 
-`no-captions`, `no-video`, `blocked`, `login-required`, `live-unsupported`, `empty-track`, `parse-failed`, `fetch-failed` → side panel hiện thông báo riêng và **vẫn cho drill** bằng manual A/B (trừ `no-video`: hiện EmptyState). Đây là đường lui bắt buộc.
+`no-captions`, `no-video`, `blocked`, `login-required`, `live-unsupported`, `empty-track`, `parse-failed`, `fetch-failed` → side panel hiện thông báo riêng và **vẫn cho drill** bằng manual A/B (trừ `no-video`: hiện EmptyState). Đây là đường lui bắt buộc. `not-translatable` chỉ ảnh hưởng nguồn YouTube; transcript tiếng Anh và drill vẫn dùng bình thường.
 
 Panel thử lại `FETCH_TRANSCRIPT` tối đa 3 lần, cách nhau 800ms, khi content script chưa sẵn sàng (`content-unavailable`). Không tải transcript khi đang quảng cáo; khi ad kết thúc mà chưa có segment thì tự tải lại. Fallback `manual` không bị reset bởi ad.
 
 **Spike gate trước khi build UI:** chạy trên 20–30 video (manual en, ASR only, không caption, age-restricted, live, Shorts, video dài, nhiều track). Đo 200-có-data / 200-rỗng / 400/403. Nếu < 70–80% lấy được, đổi chiến lược (A/B-first hoặc transcript là bonus).
+
+### 6.6. Bản dịch EN–VI (v1.2)
+
+Bản dịch là tuỳ chọn, mặc định tắt; toggle ở header cạnh theme và một select **Nguồn dịch** (`Tự động` / `On-device` / `YouTube`) lưu trong `Settings`. Card **“Câu đang luyện”** nằm trong vùng header cố định ngay dưới `VideoHeader`, hiện câu EN + VI + nguồn/trạng thái khi có active segment; manual A/B và lúc chưa chọn câu thì không render.
+
+- **Tự động:** dùng Chrome Translator chỉ khi `availability()` trả `available`; nếu không, dùng YouTube. Không tự tải gói ngôn ngữ.
+- **On-device:** `Translator.availability/create({ sourceLanguage: 'en', targetLanguage: 'vi' })` trong side panel. Gói cần tải chỉ tải khi người học chọn On-device hoặc bấm nút tải; hiện tiến độ. Instance cache trong session; sequence token bỏ kết quả muộn. Không gửi text/audio ra ngoài.
+- **YouTube:** thêm/thay `tlang=vi` trên URL timedtext của đúng track EN đã chọn; chỉ dùng khi track có `isTranslatable: true`. Content script và Android fallback dùng cùng quy tắc. Kết quả có `lang: 'vi'`, giữ `track` nguồn, không ghi cache/`VideoRecord`/drill. `not-translatable` không fallback Android.
+- **Căn thời gian:** `translationForRange` lấy cue dịch chồng lấn `[startMs, endMs]`, ghép theo thứ tự và dedupe; không overlap thì lấy cue gần nhất trong 500ms; vẫn không có thì trả `null` và card hiện hint.
+- **Cache/lỗi:** cache YouTube theo `videoId + lang` trong session; `empty-track`/`fetch-failed` retry tự động một lần rồi hiện nút Thử lại. Không tự đổi nguồn sau khi người học đã chọn.
 
 ## 7. Loop engine
 
 ### 7.1. State machine
 
 ```
-idle → playing → gap → playing → … → done
+idle → playing → gap(0) → done        (v1.2: một lượt)
          │        │
          └────────┴── stop → idle
 ```
 
 - `playing`: phát từ `startMs - 150ms` đến `endMs + 200ms`.
-- `gap`: pause tại `end`, chờ `gapMs` để người học nói; mặc định `max(1000ms, 0.55 × (endMs - startMs))`.
-- `done`: pause tại `startMs` (hoặc `endMs` nếu muốn nghe đuôi), phát `LOOP_PHASE done`.
-- `repeats`: 1–9, default 3.
-- Ghi âm là **take riêng sau loop** ở v1; không record trong từng gap.
+- `gap`: pause tại `end`. v1.2 luôn dùng `gapMs: 0`, nên tick kế tiếp vào `done`; engine vẫn giữ khả năng gap/repeats cho tương lai.
+- `done`: pause tại `startMs`, phát `LOOP_PHASE done`; người học bấm **Phát lại** để chạy thêm một lượt.
+- `repeats`: engine vẫn hỗ trợ 1–9; v1.2 luôn gửi `1`.
+- Ghi âm là **take riêng sau lượt phát**; `LOOP_DONE` chỉ arm nút Ghi âm, không tự thu.
+- Phát lại khi drill đang ở `recording` giữ nguyên phase và trạng thái arm; phát lại từ `idle`/`next`/`rated`/`error` bắt đầu lại `listening → loop → recording`.
 
 `lib/loop.ts` giữ reducer thuần (`start`, `tick`, `stop`, `setRate`); content script gọi reducer và thực thi action lên video. Test bằng Vitest, không cần Chrome.
 
 ### 7.2. Cách chạy
 
 - Không dùng `playerVars.end`.
-- Content script giữ `requestAnimationFrame`; khi `currentTime >= end - safety` thì pause, seek `start`, chờ `seeked`, rồi play lại.
+- Content script giữ `requestAnimationFrame`; khi `currentTime >= end - safety` thì pause, seek `start`, chờ `seeked`. Với một lượt, phát `done` và dừng; không tự play lại. Nếu engine nhận `repeats > 1` (không dùng ở v1.2), chờ hết gap rồi play lại.
 - `safety` động theo frame và `playbackRate`, không cố định `0.03`. `-0.03` luôn cắt 30ms cuối và không bù được seek async.
 - Giữ cờ `seeking`; bỏ qua tick khi `video.seeking`.
 - `video.play()` trả Promise; catch `NotAllowedError` (autoplay) và hướng dẫn user bấm play trên YouTube một lần hoặc dùng nút “Bật phát” trên page.
@@ -312,7 +329,7 @@ Chromium mặc định bật cả AEC/NS/AGC; set cả ba `false` khi so sánh g
 ```ts
 type RiffState = {
   status: 'new' | 'again' | 'good';
-  repeats: number;
+  repeats: number;          // legacy; v1.2 ghi 1, flow không đọc
   attempts: number;
   goodCount: number;
   lastAt: number;
@@ -345,11 +362,13 @@ type Index = {
   version: 1;
   videoIds: string[];
   settings: {
-    defaultRepeats: number;   // 3
+    defaultRepeats: number;   // legacy; v1.2 không đọc
     defaultRate: number;      // 1.0
-    gapMode: 'short' | 'normal' | 'long';
+    gapMode: 'short' | 'normal' | 'long'; // legacy; v1.2 không đọc
     uiLang: 'vi' | 'en';
     theme: 'light' | 'dark' | 'system'; // system
+    translationEnabled: boolean;        // false
+    translationSource: 'auto' | 'on-device' | 'youtube'; // auto
   };
 };
 
@@ -360,6 +379,8 @@ type Index = {
 ```
 
 - `id = seg_<startMs>`; ổn định qua re-fetch. Không dùng `segmentIndex` làm key stats.
+- `defaultRepeats`, `gapMode`, `RiffState.repeats` giữ trong schema để index cũ đọc được; v1.2 không dùng để điều khiển playback.
+- Bản dịch là **session-only** trong v1.2: không thêm field vào `VideoRecord`/`TranscriptRecord`, không persist text dịch.
 - `done` suy ra từ `status === 'good'`; progress bar tính theo số riff **đã có ít nhất 1 take**, không theo `good`.
 - `parserVersion` tăng mỗi lần đổi merge; cache chỉ dùng nếu khớp.
 - Cache transcript 7 ngày; mở panel dùng cache ngay, refresh nền.
@@ -395,7 +416,7 @@ riff/
 │       ├── apply-theme.ts       # áp .dark, mirror localStorage
 │       ├── ManualAbPanel.tsx    # đặt A/B + mark
 │       ├── SavedVideosDialog.tsx # danh sách + xoá video đã lưu
-│       ├── hooks/               # useRiffSession, useDrill, useRecorder, useAbaPlayback, useProgressPersistence, useThemePreference
+│       ├── hooks/               # useRiffSession, useDrill, useRecorder, useAbaPlayback, useProgressPersistence, useThemePreference, useTranslationPreference, useRiffTranslation
 │       └── style.css
 ├── lib/
 │   ├── messages.ts              # contract
@@ -404,9 +425,10 @@ riff/
 │   ├── player-relay.ts          # MAIN ↔ isolated relay protocol
 │   ├── youtube.ts               # URL, track, srv3/json3 parse, merge, errors
 │   ├── youtube-dom.ts           # video selection, visible layout, ad/live helpers
-│   ├── loop.ts                  # state machine + gap
+│   ├── loop.ts                  # state machine + gap (engine)
 │   ├── drill.ts                 # drill state machine
 │   ├── cues.ts                  # cue nghe đuôi/trọng âm/nối
+│   ├── translation.ts           # source resolution, range alignment, copy, Translator port
 │   ├── recorder.ts              # recorder/ABA state machines + pure policy
 │   ├── storage.ts               # wrapper chrome.storage.local
 │   ├── format.ts                # mm:ss, truncate
@@ -422,6 +444,7 @@ riff/
 │   ├── Rating.tsx
 │   ├── Recorder.tsx
 │   ├── ThemeToggle.tsx
+│   ├── TranslationCard.tsx
 │   └── EmptyState.tsx
 ├── public/theme-init.js         # áp theme trước paint (CSP-safe)
 ├── docs/
@@ -439,6 +462,7 @@ riff/
     ├── sidepanel-store.test.ts
     ├── sidepanel-theme.test.ts
     ├── sidepanel-messaging.test.ts
+    ├── translation.test.ts
     ├── setup.test.ts
     └── fixtures/youtube.ts
 ```
@@ -473,9 +497,10 @@ riff/
 | File | Test |
 |---|---|
 | `lib/youtube.ts` | 6 dạng URL; chọn track manual→asr; parse srv3 `<p>` (bỏ `a="1"` rỗng); json3 ASR rolling dedupe; `end = next.t`; `dDurationMs` thiếu; `baseUrl` relative/escaped/đã có `fmt`; 200 body rỗng; client version cutoff; `pot` + `c=WEB`; live/age-restricted; min/max duration; pre-roll/tail; dấu phẩy soft boundary |
-| `lib/loop.ts` | 3 lượt đúng; gap đúng thời lượng; stop giữa chừng; đổi rate giữa chừng; dynamic safety/`stopAtMs`; end clamp; stop reason; repeat 1 và 9; invalid config |
+| `lib/loop.ts` | một lượt `gapMs: 0` đi `playing → gap → done`, không chạy lượt hai; engine vẫn đúng với 3 lượt/gap; stop giữa chừng; đổi rate giữa chừng; dynamic safety/`stopAtMs`; end clamp; stop reason; repeat 1 và 9; invalid config |
+| `lib/translation.ts` | resolve Auto/On-device/YouTube theo availability; `translationForRange` overlap/không overlap/ngưỡng 500ms; copy lỗi; cache key + retry predicate |
 | `lib/drill.ts` | select→listen→loop→record→review→rate→next; cancel giữa; video change; take 2; mic denied/granted |
-| `lib/storage.ts` | id ổn định khi re-parse; key tách; migration; quota eviction; cache TTL; serialize/flush |
+| `lib/storage.ts` | id ổn định khi re-parse; key tách; migration (kể cả `translationEnabled`/`translationSource`); quota eviction; cache TTL; serialize/flush |
 | `lib/cues.ts` | đuôi /s,z,t,d/; từ ≥3 âm tiết; cụm phụ âm + nguyên âm; priority; false-positive cases |
 
 ### 12.2. Manual checklist
@@ -483,7 +508,7 @@ riff/
 1. Video manual caption → danh sách câu có dấu câu.
 2. Video chỉ ASR → câu hợp lý, không lặp text.
 3. Video không caption → manual A/B vẫn drill được.
-4. Click riff → loop đúng, có gap, dừng đúng.
+4. Click riff → phát đúng một lượt, dừng đúng; Phát lại chạy thêm một lượt; Ghi âm arm nhưng không tự thu.
 5. Đổi video (SPA) → panel reset, load transcript mới.
 6. Ghi âm khi video pause → bản ghi sạch, không bleed.
 7. Đóng/mở panel → vẫn nhớ riff/tiến độ.
@@ -493,6 +518,9 @@ riff/
 11. Live/Shorts/age-restricted → thông báo đúng, không crash.
 12. Storage đầy → thông báo + xoá bớt.
 13. Content script: seek tay khi loop → không double-advance; `play()` bị reject (autoplay) → hướng dẫn; visibility → loop dừng. (Thuộc #5, không phải unit `lib/loop`.)
+14. Toggle Bản dịch tắt/mở, nhớ giữa video và lần mở panel; card EN+VI đổi đúng khi đổi riff, reset khi đổi video.
+15. Nguồn Tự động/On-device/YouTube: Chrome có/không có Translator, video có/không có `tlang`, tải gói ngôn ngữ, lỗi `not-translatable`.
+16. Manual A/B không hiện card; A/B/A, Đạt/Chưa, mic flow không đổi.
 
 ## 13. Rủi ro và cách cô lập
 
@@ -515,7 +543,8 @@ riff/
 - [ ] Cài unpacked từ `.output/chrome-mv3` thành công trên Chrome 114+.
 - [ ] Mở video YouTube có caption tiếng Anh → side panel hiện danh sách riff trong < 3 giây (hoặc cache).
 - [ ] Không caption → manual A/B vẫn loop + ghi âm + rating được.
-- [ ] Click riff → loop đúng số lần, có gap, dừng đúng chỗ; đổi rate không sai điểm kết thúc.
+- [ ] Click riff → phát đúng một lượt, dừng đúng chỗ; Phát lại chạy thêm một lượt; đổi rate không sai điểm kết thúc.
+- [ ] Bật Bản dịch → card EN+VI dưới header; chọn được nguồn Tự động/On-device/YouTube; lỗi nguồn có hint, không crash.
 - [ ] Ghi âm → nghe A/B/A, duration delta, take 1/take 2; không bleed ở repeat-after.
 - [ ] Đánh dấu Đạt/Chưa; đóng/mở panel → vẫn nhớ riff/tiến độ.
 - [ ] Ads/tab ẩn/video đổi không làm loop chạy sai.

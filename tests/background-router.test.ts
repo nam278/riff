@@ -326,7 +326,43 @@ describe('transcript routing', () => {
       routeMessage({ type: 'FETCH_TRANSCRIPT', videoId: VIDEO_ID }, ports),
     ).resolves.toEqual(fallback);
 
-    expect(fetchFallback).toHaveBeenCalledWith(VIDEO_ID);
+    expect(fetchFallback).toHaveBeenCalledWith(VIDEO_ID, {
+      translateTo: undefined,
+    });
+  });
+
+  it('forwards translateTo to the Android fallback', async () => {
+    const fallback: TranscriptResult = { ok: true, videoId: VIDEO_ID, title: '', channel: '', durationMs: 0, thumbnailUrl: '', track: 'manual', lang: 'vi', format: 'srv3', segments: [], parserVersion: 2 };
+    const ports = transcriptPorts({
+      content: { ok: false, reason: 'empty-track' },
+    });
+    const fetchFallback = vi.fn(async () => fallback);
+    ports.fetchFallback = fetchFallback;
+
+    await expect(
+      routeMessage(
+        { type: 'FETCH_TRANSCRIPT', videoId: VIDEO_ID, translateTo: 'vi' },
+        ports,
+      ),
+    ).resolves.toEqual(fallback);
+
+    expect(fetchFallback).toHaveBeenCalledWith(VIDEO_ID, { translateTo: 'vi' });
+  });
+
+  it('does not fall back when the English track cannot be translated', async () => {
+    const ports = transcriptPorts({
+      content: { ok: false, reason: 'not-translatable' },
+    });
+    const fetchFallback = ports.fetchFallback as ReturnType<typeof vi.fn>;
+
+    await expect(
+      routeMessage(
+        { type: 'FETCH_TRANSCRIPT', videoId: VIDEO_ID, translateTo: 'vi' },
+        ports,
+      ),
+    ).resolves.toEqual({ ok: false, reason: 'not-translatable' });
+
+    expect(fetchFallback).not.toHaveBeenCalled();
   });
 
   it('maps an unavailable content script to content-unavailable without fallback', async () => {
