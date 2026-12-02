@@ -30,7 +30,7 @@ import {
   DEFAULT_AI_PROVIDER_ID,
 } from './ai';
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
-import type { PracticeMode } from './modes';
+import { PRACTICE_MODES, type PracticeMode } from './modes';
 import {
   DEFAULT_TRANSLATION_SOURCE,
   type TranslationSource,
@@ -374,7 +374,7 @@ const settingsSchema = z
     // Optional so indexes written before v1.9 use the built-in prompt.
     aiBtwSystemPrompt: z.string().default(''),
     // Optional so indexes written before v1.3 default to watch mode.
-    practiceMode: z.enum(['practice', 'watch', 'dictation']).default('watch'),
+    practiceMode: z.enum(PRACTICE_MODES).default('watch'),
     // Optional so indexes written before watch auto-scroll existed keep it on.
     autoScroll: z.boolean().default(true),
     // Optional so indexes written before v1.4 default lookup on with drag select.

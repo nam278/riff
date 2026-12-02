@@ -29,12 +29,14 @@ describe('practice modes', () => {
   it('marks only practice as a drill mode', () => {
     expect(PRACTICE_MODE_CAPABILITIES.practice).toMatchObject({
       label: 'Luyện',
+      badge: 'Luyện nói',
       drill: true,
       continuousPlayback: false,
       dictation: false,
     });
     expect(PRACTICE_MODE_CAPABILITIES.watch).toMatchObject({
       label: 'Xem',
+      badge: 'Đang xem',
       drill: false,
       continuousPlayback: true,
       dictation: false,
@@ -44,6 +46,7 @@ describe('practice modes', () => {
   it('exposes dictation as neither drill nor continuous playback', () => {
     expect(PRACTICE_MODE_CAPABILITIES.dictation).toEqual({
       label: 'Nghe chép',
+      badge: 'Nghe chép',
       hint: 'Nghe một câu rồi gõ lại',
       drill: false,
       continuousPlayback: false,

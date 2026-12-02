@@ -1,15 +1,22 @@
-import { Eye, Headphones, Settings2, Sparkles } from 'lucide-react';
+import { Eye, Headphones, Settings2, Sparkles, type LucideIcon } from 'lucide-react';
 
 import { ModeToggle } from '@/components/ModeToggle';
 import { TranslationBar } from '@/components/TranslationBar';
 import { Button } from '@/components/ui/button';
 import { SavedVideosDialog } from '@/features/session/components/SavedVideosDialog';
 import { VideoHeader } from '@/features/session/components/VideoHeader';
+import type { PracticeMode } from '@/lib/modes';
 
 import type { PanelController } from '../use-panel-controller';
 
 type PanelHeaderProps = {
   panel: PanelController;
+};
+
+const MODE_ICONS: Record<PracticeMode, LucideIcon> = {
+  watch: Eye,
+  practice: Sparkles,
+  dictation: Headphones,
 };
 
 export function PanelHeader({ panel }: PanelHeaderProps) {
@@ -29,16 +36,7 @@ export function PanelHeader({ panel }: PanelHeaderProps) {
     view,
   } = panel;
 
-  const ModeIcon = modeCapabilities.continuousPlayback
-    ? Eye
-    : modeCapabilities.dictation
-      ? Headphones
-      : Sparkles;
-  const modeBadge = modeCapabilities.continuousPlayback
-    ? 'Đang xem'
-    : modeCapabilities.dictation
-      ? 'Nghe chép'
-      : 'Luyện nói';
+  const ModeIcon = MODE_ICONS[mode];
 
   return (
     <header className="shrink-0 px-3 pt-2.5">
@@ -47,7 +45,7 @@ export function PanelHeader({ panel }: PanelHeaderProps) {
           <h1 className="comic-title text-3xl leading-none">RIFF!</h1>
           <span className="comic-shadow-sm mb-0.5 flex items-center gap-1 rounded-full border-2 border-foreground bg-secondary px-2 py-0.5 text-[11px] font-black tracking-[0.12em] uppercase">
             <ModeIcon aria-hidden="true" className="size-3" />
-            {modeBadge}
+            {modeCapabilities.badge}
           </span>
         </div>
         <div className="flex items-center gap-1 pb-0.5">

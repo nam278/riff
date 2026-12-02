@@ -17,6 +17,8 @@ export type PracticeMode = (typeof PRACTICE_MODES)[number];
 
 export type PracticeModeCapabilities = {
   label: string;
+  /** Panel header badge copy. */
+  badge: string;
   hint: string;
   /** Show the drill transport, recorder, rating, manual A/B and take review. */
   drill: boolean;
@@ -32,6 +34,7 @@ export const PRACTICE_MODE_CAPABILITIES: Record<
 > = {
   practice: {
     label: 'Luyện',
+    badge: 'Luyện nói',
     hint: 'Nghe một câu rồi nhắc lại',
     drill: true,
     continuousPlayback: false,
@@ -39,6 +42,7 @@ export const PRACTICE_MODE_CAPABILITIES: Record<
   },
   watch: {
     label: 'Xem',
+    badge: 'Đang xem',
     hint: 'Phát liên tục · bấm câu để tua',
     drill: false,
     continuousPlayback: true,
@@ -46,6 +50,7 @@ export const PRACTICE_MODE_CAPABILITIES: Record<
   },
   dictation: {
     label: 'Nghe chép',
+    badge: 'Nghe chép',
     hint: 'Nghe một câu rồi gõ lại',
     drill: false,
     continuousPlayback: false,
@@ -54,9 +59,7 @@ export const PRACTICE_MODE_CAPABILITIES: Record<
 };
 
 export function isPracticeMode(value: unknown): value is PracticeMode {
-  return (
-    value === 'practice' || value === 'watch' || value === 'dictation'
-  );
+  return PRACTICE_MODES.some((mode) => mode === value);
 }
 
 /**
