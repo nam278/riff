@@ -9,7 +9,7 @@ document_type: reference
 
 **Ngày:** 2026-12-01
 **Phiên bản:** 1.5 — Tra từ trên mọi trang + kiểu giao diện
-**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02)
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02)
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
 > Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. **Luyện** dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc; riff phát **một lượt**, người học tự bấm Phát lại. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bôi đen từ/cụm trong transcript để tra nghĩa (API ngoài, tuỳ chọn). Nói đuổi (shadow đồng thời) để sau.
@@ -81,7 +81,7 @@ Extension Manifest V3, bốn context chính và một trang phụ:
 
 - Background gọi `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`.
 - User bấm icon Riff một lần; Chrome không cho extension tự mở panel khi vào trang.
-- Panel **global** (không tab-specific). Background re-resolve active tab cho **mỗi command**; side panel poll `GET_VIDEO_STATE` ~1s và reset khi `videoId`/`tabId` đổi hoặc không còn video. Không cần `tabs.onActivated` listener trong background; panel sở hữu việc hiển thị EmptyState khi tab không phải YouTube.
+- Panel **global** (không tab-specific). Background re-resolve active tab cho **mỗi command**; side panel poll `GET_VIDEO_STATE` thích ứng (1s khi video đang phát và tab hiển thị, 2s khi pause, 5s khi tab YouTube ẩn) và reset khi `videoId`/`tabId` đổi hoặc không còn video. Không cần `tabs.onActivated` listener trong background; panel tự nghe `chrome.tabs.onActivated` để poll ngay khi quay lại tab và sở hữu việc hiển thị EmptyState khi tab không phải YouTube.
 - Nếu extension vừa cài/reload mà tab YouTube đang mở, cần reload tab một lần để content script inject.
 
 ### 4.2. Tab resolution
@@ -104,7 +104,7 @@ Side panel không nhận được `sender.tab`; background resolve tab YouTube �
                                                           fetch timedtext (same-origin, srv3)
 ```
 
-Side panel nghe event; không poll 100ms. Fallback poll `GET_VIDEO_STATE` 1s/lần khi cần. 10 msg/s còn đánh thức service worker liên tục.
+Side panel nghe event; không poll 100ms. Fallback poll `GET_VIDEO_STATE` thích ứng (1s khi đang phát, 2s khi pause, 5s khi tab YouTube ẩn) để không đánh thức service worker liên tục khi màn hình không đổi.
 
 ## 5. Hợp đồng message
 
@@ -145,6 +145,7 @@ export type VideoState = {
   hasVideo: boolean;
   isLive: boolean;
   isAd: boolean;
+  tabVisible: boolean; // tab YouTube đang foreground; ẩn thì poll chậm lại
 };
 
 export type Segment = {
@@ -286,7 +287,7 @@ idle → playing → gap(0) → done        (v1.2: một lượt)
 - **Tab ẩn:** Chrome không gọi rAF khi tab background, nhưng video vẫn phát. Nghe `visibilitychange`, pause video + loop, phát `LOOP_STOPPED reason:'hidden'`.
 - **Video selection:** dùng `#movie_player video` + `getVideoData().video_id`; fallback video visible lớn nhất. Không dùng `document.querySelector('video')` trơn vì có thể trúng ad/miniplayer/preview.
 - **Ads:** `#movie_player` state class `ad-showing`/`ad-interrupting` là ngoại lệ có tài liệu của hard rule “không bám class”; hoặc so `duration` với `videoDetails.lengthSeconds`. Khi ad: pause loop; sau ad: seek lại start.
-- **SPA:** nghe `yt-navigate-finish`/`yt-page-data-updated`; fallback poll `location.href` + videoId mỗi 500ms; reset state, clear loop, refetch transcript. Kiểm tra `videoId` trước khi render.
+- **SPA:** nghe `yt-navigate-finish`/`yt-page-data-updated`; fallback poll `location.href` + videoId mỗi 1s khi tab hiển thị; reset state, clear loop, refetch transcript. Kiểm tra `videoId` trước khi render.
 - **Shorts/live:** live → `live-unsupported`; `isLive` lấy từ `duration === Infinity` **hoặc** `#movie_player.getVideoData().isLive` (stream có DVR báo duration hữu hạn). Shorts best-effort, nếu không chắc thì báo “Shorts chưa hỗ trợ” thay vì loop sai.
 - **Video đổi khi đang record:** dừng recorder, huỷ take, reset panel.
 
@@ -597,9 +598,9 @@ riff/
 - **Luyện:** giữ nguyên transport, recorder, rating, A/B/A, manual A/B, take review và hợp đồng `PLAY_RIFF` một lượt. Click câu = chọn + phát riff.
 - **Xem:**
   - Ẩn `DrillControls`, `TakeReview`, manual A/B/dialog.
-  - Video do YouTube điều khiển; Riff chỉ poll `GET_VIDEO_STATE` nhanh hơn (500ms) để highlight.
+  - Video do YouTube điều khiển; Riff poll `GET_VIDEO_STATE` thích ứng (1s khi đang phát, 2s khi pause, 5s khi tab YouTube ẩn) để highlight. Panel derive câu đang phát từ clock trong store, nên chỉ re-render khi câu đổi chứ không re-render toàn panel theo từng tick.
   - `playingSegmentId(segments, currentTimeMs)` trả câu đang chứa clock; ở khoảng lặng giữ câu vừa đi qua để highlight không nhấp nháy; trước câu đầu trả `null`.
-  - **Tự cuộn** (mặc định bật, toggle trong **Cài đặt → Học**, lưu `Settings.autoScroll`): khi câu đang phát đổi và hàng của nó ra khỏi viewport, cuộn mượt để neo hàng ở khoảng 40% chiều cao danh sách; hàng còn trong viewport thì không cuộn, nên không giật theo mỗi poll 500ms. Tắt toggle → danh sách đứng yên khi video chạy. Tạm dừng tự cuộn khi card tra từ đang mở.
+  - **Tự cuộn** (mặc định bật, toggle trong **Cài đặt → Học**, lưu `Settings.autoScroll`): khi câu đang phát đổi, cuộn mượt để neo hàng ở **giữa** viewport; nếu hàng đã ở giữa thì không cuộn. Tắt toggle → danh sách đứng yên khi video chạy. Tạm dừng tự cuộn khi card tra từ đang mở.
   - Click câu gửi `SEEK_TO { timeMs: startMs, play: true }`: dừng loop cũ nếu còn, cập nhật câu đang chọn + progress, tua và phát. Không dùng `PLAY_RIFF`.
   - Không transcript → notice “Xem cần phụ đề”, gợi ý chuyển Luyện để dùng A/B.
 - **Chuyển mode:** `aba.cancel()`, `recorder.reset()` (dừng mic, bỏ take dở, đóng trang quyền nếu còn), `drill.cancel()`. Luyện→Xem dừng loop nếu đang chạy và đặt video rate 1; Xem→Luyện gửi `STOP` để pause tại chỗ. Không seek, không tự phát riff, giữ `activeSegmentId`.

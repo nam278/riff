@@ -34,10 +34,10 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **side panel** | UI React của extension, tồn tại xuyên navigation của YouTube. |
 | **content script** | Script chạy trên trang YouTube, điều khiển `<video>` trong `#movie_player`. |
 | **MAIN world** | Content script chạy trong JavaScript context của trang, đọc được `ytInitialPlayerResponse` và `getAudioTrack()`. |
-| **video state** | `tabId`, `videoId`, `currentTime`, `duration`, `paused`, `hasVideo`, `isLive`, `isAd` mà side panel hỏi content script. |
+| **video state** | `tabId`, `videoId`, `currentTime`, `duration`, `paused`, `hasVideo`, `isLive`, `isAd`, `tabVisible` mà side panel hỏi content script. |
 | **manual A/B** | Mode đặt điểm start/end thủ công để loop khi không có transcript. Là mode hạng nhất, không phải màn lỗi. |
 | **bản dịch** | Câu tiếng Việt của riff, hiện ngay dưới EN trong danh sách khi bật Bản dịch trong Cài đặt. Tuỳ chọn, mặc định tắt, chỉ lưu trong session. |
-| **tự cuộn** | Ở chế độ Xem, danh sách tự đưa câu đang phát vào viewport khi câu đổi và hàng đã ra khỏi màn hình. Bật/tắt trong **Cài đặt → Học**, lưu `Settings.autoScroll`, mặc định bật. |
+| **tự cuộn** | Ở chế độ Xem, danh sách tự cuộn mượt để giữ câu đang phát ở giữa viewport khi câu đổi. Bật/tắt trong **Cài đặt → Học**, lưu `Settings.autoScroll`, mặc định bật. |
 | **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header; gom giao diện, tự cuộn, bản dịch và trigger tra từ. Không phải trang options riêng. |
 | **kiểu giao diện** | Skin thị giác độc lập sáng/tối: **Comic** (mặc định, viền mực/shadow cứng/font Bangers) hoặc **Gọn** (neutral, border mảnh, shadow mềm). Lưu `Settings.themeStyle`. |
 | **tra từ** | Bôi đen từ/cụm tiếng Anh trong transcript hoặc trên bất kỳ trang web (hoặc click đúp nếu bật) để mở card nghĩa. Dùng API ngoài, cache session; không lưu vào vocab. |
