@@ -61,7 +61,11 @@ export default defineContentScript({
             render();
             return root;
           },
-          onRemove() {
+          onRemove(mountedRoot) {
+            // Unmount before WXT clears the container. Leaving the tree alive
+            // keeps its document listeners and would let lookups continue
+            // after the learner opts out.
+            mountedRoot?.unmount();
             root = null;
           },
         });
