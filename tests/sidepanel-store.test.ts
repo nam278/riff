@@ -25,6 +25,7 @@ import {
   nextSegmentId,
   normalizeLoopRange,
   planTranscriptLoad,
+  pollTabId,
   retryFocusHint,
   selectLoopRange,
   setDraftPoint,
@@ -204,6 +205,19 @@ describe('session transitions', () => {
     expect(state.repeats).toBe(5);
     expect(state.rate).toBe(1.25);
     expect(state.gapMode).toBe('long');
+  });
+
+  it('pins the polled tab only while the mic permission page is open', () => {
+    expect(pollTabId({ permissionPageOpen: false, tabId: 7 })).toBeUndefined();
+    expect(pollTabId({ permissionPageOpen: true, tabId: 7 })).toBe(7);
+    expect(pollTabId({ permissionPageOpen: true, tabId: null })).toBeUndefined();
+  });
+
+  it('tracks whether the mic permission page is open', () => {
+    const store = createRiffStore();
+    expect(store.getState().permissionPageOpen).toBe(false);
+    store.getState().setPermissionPageOpen(true);
+    expect(store.getState().permissionPageOpen).toBe(true);
   });
 
   it('renders no-video when the tab has no player', () => {

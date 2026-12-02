@@ -316,6 +316,20 @@ export function canStartRecording(input: {
 }
 
 /**
+ * While the mic-permission tab owns the active tab, pin the poll to the
+ * session's YouTube tab. Without the pin the active-tab fallback resolves the
+ * permission page, looks like "no video", and resets the drill (which also
+ * closes the permission page). Outside that flow, keep following the active
+ * tab so a new YouTube tab still takes over the panel.
+ */
+export function pollTabId(state: {
+  permissionPageOpen: boolean;
+  tabId: number | null;
+}): number | undefined {
+  return state.permissionPageOpen ? state.tabId ?? undefined : undefined;
+}
+
+/**
  * A transcript load must not start while a pre-roll/mid-roll ad owns the
  * player; the poll retries it once the ad clears.
  */

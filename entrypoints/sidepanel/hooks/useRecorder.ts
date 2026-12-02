@@ -236,16 +236,25 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     return stream;
   }, []);
 
+  const closePage = useCallback(() => {
+    closeMicPage(micTabIdRef);
+    useRiffStore.getState().setPermissionPageOpen(false);
+  }, []);
+
   const openMicPage = useCallback(async (): Promise<boolean> => {
     // A page left open by an earlier attempt can still report a denial after
     // this run installs its waiter; close it before opening a new one.
-    closeMicPage(micTabIdRef);
+    closePage();
     const api = chromeApi();
     const url = api?.runtime?.getURL?.('mic-permission.html');
     if (!api || !url || !api.tabs?.create) {
       return false;
     }
 
+    // Pin the poll to this YouTube tab *before* the permission tab becomes
+    // active: a 1s poll can fire while tabs.create is still resolving, and
+    // the active-tab fallback would reset the drill and close this page.
+    useRiffStore.getState().setPermissionPageOpen(true);
     try {
       const created = await api.tabs.create({ url, active: true });
       if (typeof created?.id === 'number') {
@@ -255,8 +264,9 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     } catch {
       // A restricted profile/window can refuse the tab.
     }
+    useRiffStore.getState().setPermissionPageOpen(false);
     return false;
-  }, []);
+  }, [closePage]);
 
   const waitForGrant = useCallback(async (): Promise<boolean> => {
     return new Promise<boolean>((resolve) => {
@@ -270,6 +280,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
           return;
         }
         micTabIdRef.current = null;
+        useRiffStore.getState().setPermissionPageOpen(false);
         // The learner may close the tab after granting; re-query once.
         window.setTimeout(() => {
           void queryMicPermission().then((permission) => {
@@ -344,7 +355,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       discardRun();
       dispatch({ type: 'CANCEL' });
       clearTimers();
-      closeMicPage(micTabIdRef);
+      closePage();
       return;
     }
 
@@ -368,7 +379,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       // An already-inactive recorder means `stop()` was requested and its
       // `stop` event will save the take; never discard those chunks here.
     }
-  }, [clearTimers]);
+  }, [clearTimers, closePage]);
 
   const clearTakes = useCallback(() => {
     for (const take of takesRef.current) {
@@ -387,7 +398,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     clearTimers();
     grantWaiterRef.current?.(false);
     grantWaiterRef.current = null;
-    closeMicPage(micTabIdRef);
+    closePage();
 
     const recorder = recorderRef.current;
     recorderRef.current = null;
@@ -399,7 +410,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     dispatch({ type: 'RESET' });
     clearTakes();
     setAutoStop(AUTO_STOP_MIN_MS);
-  }, [clearTakes, clearTimers]);
+  }, [clearTakes, clearTimers, closePage]);
 
   const waitForVideoPaused = useCallback(async (): Promise<boolean> => {
     const deadline = Date.now() + PAUSE_WAIT_TIMEOUT_MS;
@@ -496,7 +507,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         }
         permission = 'granted';
         setMicPermission('granted');
-        closeMicPage(micTabIdRef);
+        closePage();
         optionsRef.current.onDrillEvent({ type: 'MIC_GRANTED' });
       }
 
@@ -693,6 +704,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     }
   }, [
     clearTimers,
+    closePage,
     ensureStream,
     openMicPage,
     saveTake,
@@ -733,9 +745,9 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     // Give the permission page time to show its success state; it normally
     // closes itself after ~900ms.
     if (micTabIdRef.current !== null) {
-      window.setTimeout(() => closeMicPage(micTabIdRef), 1200);
+      window.setTimeout(closePage, 1200);
     }
-  }, []);
+  }, [closePage]);
 
   useEffect(() => {
     const handleMessage = (message: unknown) => {
