@@ -37,6 +37,10 @@ import {
   requestAiTranslation,
   writeAiTranslationCache,
 } from '../ai-translation';
+import {
+  ensureAiTranslationCacheLoaded,
+  queueAiTranslationWrite,
+} from '../ai-translation-cache';
 
 type UseSegmentTranslationsInput = {
   enabled: boolean;
@@ -109,6 +113,8 @@ export function useSegmentTranslations(
   resolvedSourceRef.current = resolvedSource;
   const aiRef = useRef(ai);
   aiRef.current = ai;
+  const videoIdRef = useRef(videoId);
+  videoIdRef.current = videoId;
 
   const [translated, setTranslated] = useState<ReadonlyMap<string, string>>(
     new Map(),
@@ -137,6 +143,16 @@ export function useSegmentTranslations(
     setTranslated(new Map());
     setPending(new Set());
   }, [aiRevision, enabled, source, videoId]);
+
+  // A successful active retry means the provider is reachable again; let the
+  // rows retry instead of staying English until the next config change.
+  const previousActiveStatusRef = useRef(activeStatus);
+  useEffect(() => {
+    if (previousActiveStatusRef.current !== 'ready' && activeStatus === 'ready') {
+      fatalRef.current = false;
+    }
+    previousActiveStatusRef.current = activeStatus;
+  }, [activeStatus]);
 
   // Seed the active card's result into the list so switching riffs never
   // re-translates the old one.
@@ -181,6 +197,17 @@ export function useSegmentTranslations(
           if (!config) {
             queueRef.current = [];
             enqueuedRef.current.clear();
+            return;
+          }
+
+          const activeVideoId = videoIdRef.current;
+          if (activeVideoId === null) {
+            queueRef.current = [];
+            enqueuedRef.current.clear();
+            return;
+          }
+          await ensureAiTranslationCacheLoaded(activeVideoId);
+          if (activeVideoId !== videoIdRef.current) {
             return;
           }
 
@@ -247,6 +274,11 @@ export function useSegmentTranslations(
               }
               const translation = outcome.translation;
               writeAiTranslationCache(outcome.cacheKey, translation);
+              queueAiTranslationWrite(
+                activeVideoId,
+                outcome.cacheKey,
+                translation,
+              );
               setTranslated((previous) => {
                 const next = new Map(previous);
                 next.set(item.id, translation);

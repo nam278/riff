@@ -123,3 +123,8 @@ export function readAiTranslationCache(key: string): string | undefined {
 export function writeAiTranslationCache(key: string, text: string): void {
   aiSessionCache.set(key, text);
 }
+
+/** Drop every panel-session translation, e.g. after clearing the disk cache. */
+export function resetAiTranslationSessionCache(): void {
+  aiSessionCache.clear();
+}

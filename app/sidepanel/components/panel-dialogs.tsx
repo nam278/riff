@@ -20,6 +20,7 @@ type PanelDialogsProps = {
 export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
   const {
     autoScrollPreference,
+    clearAiCache,
     lookup,
     lookupPreference,
     manualOpen,
@@ -48,6 +49,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         autoScroll={autoScrollPreference.enabled}
         lookup={lookupPreference}
         onAutoScrollChange={autoScrollPreference.setEnabled}
+        onClearAiCache={clearAiCache}
         onOpenChange={setSettingsOpen}
         onThemeChange={setTheme}
         onThemeStyleChange={setStyle}

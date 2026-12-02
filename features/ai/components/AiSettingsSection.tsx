@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Eye, EyeOff, RefreshCw, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -67,13 +68,18 @@ function UsageMeterRow({
 }
 
 /** Settings → AI: provider, key, model, effort and Go usage (ticket #33). */
-export function AiSettingsSection() {
+export function AiSettingsSection({
+  onClearCache,
+}: {
+  onClearCache: () => Promise<void>;
+}) {
   const ai = useAiSettings();
   const [keyDraft, setKeyDraft] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [manualId, setManualId] = useState('');
+  const [cacheBusy, setCacheBusy] = useState(false);
 
   const efforts = ai.selectedModel?.efforts ?? [];
   const manualModel =
@@ -121,6 +127,18 @@ export function AiSettingsSection() {
     }
     ai.chooseModel(manualId);
     setManualId('');
+  };
+
+  const clearCache = async () => {
+    setCacheBusy(true);
+    try {
+      await onClearCache();
+      toast.success('Đã xoá cache bản dịch AI.');
+    } catch {
+      toast.error('Không xoá được cache AI — thử lại.');
+    } finally {
+      setCacheBusy(false);
+    }
   };
 
   return (
@@ -432,6 +450,30 @@ export function AiSettingsSection() {
             ))}
           </div>
         )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+        <div className="min-w-0">
+          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+            Cache bản dịch
+          </p>
+          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+            Xoá bản dịch AI đã lưu cho mọi video trên máy này.
+          </p>
+        </div>
+        <Button
+          aria-label="Xoá cache bản dịch AI"
+          disabled={cacheBusy}
+          onClick={() => {
+            void clearCache();
+          }}
+          size="xs"
+          type="button"
+          variant="destructive"
+        >
+          <Trash2 aria-hidden="true" />
+          Xoá cache
+        </Button>
       </div>
 
       <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">

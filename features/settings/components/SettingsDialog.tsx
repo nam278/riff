@@ -52,6 +52,7 @@ type SettingsDialogProps = {
   onAutoScrollChange: (enabled: boolean) => void;
   translation: TranslationSettings;
   lookup: LookupPreference;
+  onClearAiCache: () => Promise<void>;
 };
 
 function Section({
@@ -124,6 +125,7 @@ export function SettingsDialog({
   onAutoScrollChange,
   translation,
   lookup,
+  onClearAiCache,
 }: SettingsDialogProps) {
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -200,7 +202,7 @@ export function SettingsDialog({
         </Section>
 
         <Section title="AI">
-          <AiSettingsSection />
+          <AiSettingsSection onClearCache={onClearAiCache} />
         </Section>
 
         <Section title="Bản dịch">

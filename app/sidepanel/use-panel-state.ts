@@ -13,6 +13,8 @@ import { useProgressPersistence } from '@/features/session/hooks/useProgressPers
 import { useRiffSession } from '@/features/session/hooks/useRiffSession';
 import { useThemePreference } from '@/features/settings/hooks/useThemePreference';
 import { useAutoScrollPreference } from '@/features/transcript/hooks/useAutoScrollPreference';
+import { clearPersistentAiTranslationCache } from '@/features/translation/ai-translation-cache';
+import { useAiTranslationCachePersistence } from '@/features/translation/hooks/useAiTranslationCachePersistence';
 import { useRiffTranslation } from '@/features/translation/hooks/useRiffTranslation';
 import { useSegmentTranslations } from '@/features/translation/hooks/useSegmentTranslations';
 import { useTranslationPreference } from '@/features/translation/hooks/useTranslationPreference';
@@ -36,6 +38,7 @@ export function usePanelState() {
   const lookupPreference = useLookupPreference();
   const session = useRiffSession(mode);
   useProgressPersistence();
+  useAiTranslationCachePersistence();
   const { theme, style: themeStyle, setTheme, setStyle } = useThemePreference();
   const translationPreference = useTranslationPreference();
   const aiConfig = useAiConfig({
@@ -167,6 +170,9 @@ export function usePanelState() {
   const handleVisibleChange = useCallback((ids: string[]) => {
     setVisibleIds(ids);
   }, []);
+  const clearAiCache = useCallback(async () => {
+    await clearPersistentAiTranslationCache();
+  }, []);
   const segmentTranslations = useSegmentTranslations({
     enabled: translationPreference.enabled,
     source: translationPreference.source,
@@ -219,6 +225,7 @@ export function usePanelState() {
     cue,
     nextRiffId,
     handleVisibleChange,
+    clearAiCache,
   };
 }
 

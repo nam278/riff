@@ -26,6 +26,10 @@ import {
   writeAiTranslationCache,
 } from '../ai-translation';
 import {
+  ensureAiTranslationCacheLoaded,
+  queueAiTranslationWrite,
+} from '../ai-translation-cache';
+import {
   OFF,
   clampProgress,
   makeTranslationKey,
@@ -187,6 +191,12 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
           return;
         }
 
+        // Seed the session cache from disk before deciding this is a miss.
+        await ensureAiTranslationCacheLoaded(videoId);
+        if (!isCurrent()) {
+          return;
+        }
+
         const cacheKey = aiTranslationCacheKey({
           providerId: config.provider.id,
           modelId: config.model.id,
@@ -230,6 +240,11 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
             return;
           }
           writeAiTranslationCache(outcome.cacheKey, outcome.translation);
+          queueAiTranslationWrite(
+            videoId,
+            outcome.cacheKey,
+            outcome.translation,
+          );
           translatedKeyRef.current = currentKey;
           setView({
             status: 'ready',

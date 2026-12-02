@@ -101,9 +101,9 @@ export function SavedVideosDialog() {
         <DialogHeader className="min-w-0">
           <DialogTitle className="comic-title text-2xl">Video đã lưu</DialogTitle>
           <DialogDescription className="pr-8 text-sm">
-            Xoá video để giải phóng bộ nhớ. Tiến độ đã lưu của video đó cũng bị
-            xoá; video đang mở có thể được lưu lại khi bạn tiếp tục luyện. Video
-            cũ tự động bị đẩy ra khi bộ nhớ đầy.
+            Xoá video để giải phóng bộ nhớ. Tiến độ đã lưu và bản dịch AI đã
+            cache của video đó cũng bị xoá; video đang mở có thể được lưu lại
+            khi bạn tiếp tục luyện. Video cũ tự động bị đẩy ra khi bộ nhớ đầy.
           </DialogDescription>
         </DialogHeader>
 

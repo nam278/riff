@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AI_TRANSLATION_TTL_MS,
   DEFAULT_SETTINGS,
   INDEX_KEY,
+  MAX_AI_TRANSLATION_ENTRIES,
+  MAX_AI_TRANSLATION_VIDEOS,
   MAX_VIDEOS,
   StorageQuotaError,
   StorageReadError,
   StorageValidationError,
   TRANSCRIPT_TTL_MS,
   aiKey,
+  aiTranslationKey,
   createDefaultIndex,
   createRiffStorage,
   getRiffStorage,
@@ -16,6 +20,7 @@ import {
   progressKey,
   segmentId,
   videoKey,
+  type AiTranslationEntry,
   type Index,
   type Progress,
   type StorageAreaLike,
@@ -186,6 +191,7 @@ describe('storage keys and segment ids', () => {
   it('splits video, progress, and index keys', () => {
     expect(videoKey(VIDEO_A)).toBe(`video:${VIDEO_A}`);
     expect(progressKey(VIDEO_A)).toBe(`progress:${VIDEO_A}`);
+    expect(aiTranslationKey(VIDEO_A)).toBe(`ai-translation:${VIDEO_A}`);
     expect(INDEX_KEY).toBe('index');
   });
 
@@ -848,6 +854,212 @@ describe('removeVideo', () => {
     expect(area.data.has(videoKey(VIDEO_A))).toBe(false);
     expect(area.data.has(progressKey(VIDEO_A))).toBe(false);
     expect((await storage.getIndex()).videoIds).toEqual([VIDEO_B]);
+  });
+});
+
+describe('AI translation cache', () => {
+  const CACHE_KEY = 'opencode-go|deepseek-v4.1-flash|high|1234abcd';
+  const aiVideoId = (index: number) => `v${String(index).padStart(10, '0')}`;
+
+  it('round-trips entries under the per-video key', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { now: () => NOW });
+
+    await storage.putAiTranslations(VIDEO_A, {
+      [CACHE_KEY]: { translation: 'xin chào', at: NOW },
+    });
+
+    expect(area.data.has(aiTranslationKey(VIDEO_A))).toBe(true);
+    expect(await storage.getAiTranslations(VIDEO_A)).toEqual({
+      version: 1,
+      updatedAt: NOW,
+      entries: {
+        [CACHE_KEY]: { translation: 'xin chào', at: NOW },
+      },
+    });
+    expect(await storage.getAiTranslations(VIDEO_B)).toBeNull();
+  });
+
+  it('merges new entries and refreshes updatedAt', async () => {
+    const area = createMemoryArea();
+    let clock = NOW;
+    const storage = createRiffStorage(area, { now: () => clock });
+
+    await storage.putAiTranslations(VIDEO_A, {
+      first: { translation: 'một', at: clock },
+    });
+    clock += DAY;
+    await storage.putAiTranslations(VIDEO_A, {
+      second: { translation: 'hai', at: clock },
+    });
+
+    const cache = await storage.getAiTranslations(VIDEO_A);
+    expect(cache?.updatedAt).toBe(clock);
+    expect(Object.keys(cache?.entries ?? {}).sort()).toEqual([
+      'first',
+      'second',
+    ]);
+  });
+
+  it('drops entries older than 30 days on read', async () => {
+    const area = createMemoryArea();
+    let clock = NOW;
+    const storage = createRiffStorage(area, { now: () => clock });
+
+    await storage.putAiTranslations(VIDEO_A, {
+      [CACHE_KEY]: { translation: 'xin chào', at: clock },
+    });
+
+    clock = NOW + AI_TRANSLATION_TTL_MS - 1;
+    expect(await storage.getAiTranslations(VIDEO_A)).not.toBeNull();
+
+    clock = NOW + AI_TRANSLATION_TTL_MS;
+    expect(await storage.getAiTranslations(VIDEO_A)).toBeNull();
+    expect(area.data.has(aiTranslationKey(VIDEO_A))).toBe(false);
+  });
+
+  it('drops invalid cache documents and removes the key', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { now: () => NOW });
+    area.data.set(aiTranslationKey(VIDEO_A), {
+      version: 2,
+      updatedAt: NOW,
+      entries: {},
+    });
+
+    expect(await storage.getAiTranslations(VIDEO_A)).toBeNull();
+    expect(area.data.has(aiTranslationKey(VIDEO_A))).toBe(false);
+  });
+
+  it('treats a future timestamp as expired', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { now: () => NOW });
+    area.data.set(aiTranslationKey(VIDEO_A), {
+      version: 1,
+      updatedAt: NOW,
+      entries: { [CACHE_KEY]: { translation: 'xin chào', at: NOW + 1 } },
+    });
+
+    expect(await storage.getAiTranslations(VIDEO_A)).toBeNull();
+    expect(area.data.has(aiTranslationKey(VIDEO_A))).toBe(false);
+  });
+
+  it('caps entries per video, keeping the newest', async () => {
+    const area = createMemoryArea();
+    let clock = NOW;
+    const storage = createRiffStorage(area, { now: () => clock });
+
+    const entries: Record<string, AiTranslationEntry> = {};
+    for (let index = 0; index < MAX_AI_TRANSLATION_ENTRIES; index += 1) {
+      entries[`entry-${index}`] = {
+        translation: `bản dịch ${index}`,
+        at: clock,
+      };
+    }
+    await storage.putAiTranslations(VIDEO_A, entries);
+
+    clock += 1;
+    await storage.putAiTranslations(VIDEO_A, {
+      newest: { translation: 'mới nhất', at: clock },
+    });
+
+    const cache = await storage.getAiTranslations(VIDEO_A);
+    expect(Object.keys(cache?.entries ?? {})).toHaveLength(
+      MAX_AI_TRANSLATION_ENTRIES,
+    );
+    expect(cache?.entries.newest).toEqual({
+      translation: 'mới nhất',
+      at: clock,
+    });
+    expect(cache?.entries[`entry-${MAX_AI_TRANSLATION_ENTRIES - 1}`]).toBeUndefined();
+  });
+
+  it('caps the number of video cache documents', async () => {
+    const area = createMemoryArea();
+    let clock = NOW;
+    const storage = createRiffStorage(area, { now: () => clock });
+
+    for (let index = 0; index <= MAX_AI_TRANSLATION_VIDEOS; index += 1) {
+      clock += 1000;
+      await storage.putAiTranslations(aiVideoId(index), {
+        [CACHE_KEY]: { translation: `bản dịch ${index}`, at: clock },
+      });
+    }
+
+    const cacheKeys = [...area.data.keys()].filter((key) =>
+      key.startsWith('ai-translation:'),
+    );
+    expect(cacheKeys).toHaveLength(MAX_AI_TRANSLATION_VIDEOS);
+    expect(area.data.has(aiTranslationKey(aiVideoId(0)))).toBe(false);
+    expect(
+      area.data.has(aiTranslationKey(aiVideoId(MAX_AI_TRANSLATION_VIDEOS))),
+    ).toBe(true);
+  });
+
+  it('evicts the oldest cache document when the area is at quota', async () => {
+    const area = createMemoryArea();
+    let clock = NOW;
+    const storage = createRiffStorage(area, { now: () => clock });
+
+    await storage.putAiTranslations(VIDEO_A, {
+      [CACHE_KEY]: { translation: 'cũ', at: clock },
+    });
+    clock += DAY;
+    area.failNextSetWithQuota = true;
+    await storage.putAiTranslations(VIDEO_B, {
+      [CACHE_KEY]: { translation: 'mới', at: clock },
+    });
+
+    expect(area.data.has(aiTranslationKey(VIDEO_A))).toBe(false);
+    expect(await storage.getAiTranslations(VIDEO_B)).not.toBeNull();
+  });
+
+  it('removes the cache with its video', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { now: () => NOW });
+
+    await storage.putVideo(video(VIDEO_A));
+    await storage.putAiTranslations(VIDEO_A, {
+      [CACHE_KEY]: { translation: 'xin chào', at: NOW },
+    });
+    await storage.removeVideo(VIDEO_A);
+
+    expect(area.data.has(aiTranslationKey(VIDEO_A))).toBe(false);
+  });
+
+  it('clears only AI translation caches', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { now: () => NOW });
+
+    await storage.putVideo(video(VIDEO_A));
+    await storage.setAiKey('opencode-go', 'secret');
+    await storage.putAiTranslations(VIDEO_A, {
+      [CACHE_KEY]: { translation: 'xin chào', at: NOW },
+    });
+    await storage.putAiTranslations(VIDEO_B, {
+      [CACHE_KEY]: { translation: 'tạm biệt', at: NOW },
+    });
+
+    await storage.clearAiTranslations();
+
+    expect(area.data.has(aiTranslationKey(VIDEO_A))).toBe(false);
+    expect(area.data.has(aiTranslationKey(VIDEO_B))).toBe(false);
+    expect(await storage.getAiKey('opencode-go')).toBe('secret');
+    expect(await storage.getVideo(VIDEO_A)).not.toBeNull();
+  });
+
+  it('rejects an invalid video id or cache entry', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { now: () => NOW });
+
+    await expect(storage.getAiTranslations('bad')).rejects.toBeInstanceOf(
+      StorageValidationError,
+    );
+    await expect(
+      storage.putAiTranslations(VIDEO_A, {
+        [CACHE_KEY]: { translation: '', at: NOW },
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
   });
 });
 

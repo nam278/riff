@@ -36,7 +36,7 @@ export type AiConfig = {
   sessionId: string;
   /** Provider label for status copy; defaults to the first preset. */
   providerLabel: string;
-  /** Changes when provider/model/effort change, invalidating row queues. */
+  /** Changes when provider/model/effort or an API key changes. */
   revision: number;
   /** Read the current settings and key; null means no key is configured. */
   getRequestConfig: () => Promise<AiRequestConfig | null>;
@@ -137,6 +137,15 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       areaName: string,
     ) => {
       if (areaName !== 'local') {
+        return;
+      }
+      const keyChanged = Object.keys(changes).some((key) =>
+        key.startsWith('ai:key:'),
+      );
+      if (keyChanged) {
+        // Fixing/replacing the key must clear a fatal row queue even when
+        // provider/model/effort stay the same.
+        setRevision((value) => value + 1);
         return;
       }
       const change = changes[INDEX_KEY];
