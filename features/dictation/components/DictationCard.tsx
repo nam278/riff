@@ -91,6 +91,11 @@ export function DictationCard({
     if (event.key !== 'Enter') {
       return;
     }
+    // An IME composition Enter confirms a candidate; it must never check or
+    // replay mid-word. `keyCode` 229 covers browsers still reporting it.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+      return;
+    }
     // Ctrl/Cmd+Enter replays without leaving the input.
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
@@ -242,8 +247,10 @@ export function DictationCard({
 
               <p className="mt-1.5 text-base leading-relaxed font-bold">
                 {result.words.map((word, index) => (
+                  // Separators carry the original spaces/punctuation/hyphens;
+                  // concatenating them reproduces the sentence exactly.
                   <span key={`${index}-${word.display}`}>
-                    {index > 0 ? ' ' : null}
+                    {word.separator}
                     <span className={cn(WORD_CLASS[word.kind])}>
                       {word.display}
                     </span>

@@ -28,7 +28,6 @@ import {
   dictationCheckedIds,
   dictationCurrentIndex,
   dictationDraft,
-  dictationEntry,
   dictationSkippedIds,
   dictationWordCount,
   moveDictation,
@@ -53,7 +52,6 @@ export type DictationController = {
   skippedIds: ReadonlySet<string>;
   checkedIds: ReadonlySet<string>;
   skipped: boolean;
-  checked: boolean;
   entry: DictationEntry | null;
   /** Current sentence's textarea draft (empty when untouched). */
   draft: string;
@@ -76,8 +74,6 @@ export type DictationController = {
   check: () => void;
   /** Thử lại: clear the entry and draft, then replay one pass. */
   retry: () => void;
-  /** Stop any in-flight pass without leaving the mode. */
-  stop: () => void;
   /** Invalidate queued/in-flight playback before leaving the mode. */
   cancel: () => void;
 };
@@ -376,20 +372,33 @@ export function useDictation(input: UseDictationInput): DictationController {
     [active, session, videoKey, writeSession],
   );
 
-  const check = useCallback(() => {
+  /**
+   * Resolve the sentence the card displays and a session whose current id
+   * matches it. A stale transcript id (a refreshed transcript) is rebased onto
+   * the displayed sentence before checking/retrying.
+   */
+  const resolveCurrentTarget = useCallback(() => {
     if (!active || segments === null || session === null) {
-      return;
+      return null;
     }
     const index = dictationCurrentIndex(session, segments);
     const segment = index >= 0 ? segments[index] : null;
     if (!segment) {
-      return;
+      return null;
     }
-    // A stale transcript id is resolved to the sentence the card displays.
     const base =
       session.currentSegmentId === segment.id
         ? session
         : { ...session, currentSegmentId: segment.id };
+    return { base, segment, list: segments };
+  }, [active, segments, session]);
+
+  const check = useCallback(() => {
+    const target = resolveCurrentTarget();
+    if (target === null) {
+      return;
+    }
+    const { base, segment } = target;
     const typed = dictationDraft(base, segment.id);
     const next = checkDictationSegment(base, segment.id, segment.text, typed);
     if (next === base) {
@@ -400,23 +409,16 @@ export function useDictation(input: UseDictationInput): DictationController {
     // Checking ends the listening pass; the learner chooses when to replay.
     stopPlayback();
     autoPlayedRef.current = `${videoKey}|${segment.id}`;
-  }, [active, segments, session, stopPlayback, videoKey, writeSession]);
+  }, [resolveCurrentTarget, stopPlayback, videoKey, writeSession]);
 
   const retry = useCallback(() => {
-    if (!active || segments === null || session === null) {
+    const target = resolveCurrentTarget();
+    if (target === null) {
       return;
     }
-    const index = dictationCurrentIndex(session, segments);
-    const segment = index >= 0 ? segments[index] : null;
-    if (!segment) {
-      return;
-    }
-    const base =
-      session.currentSegmentId === segment.id
-        ? session
-        : { ...session, currentSegmentId: segment.id };
+    const { base, segment, list } = target;
     const next = retryDictationSegment(base, segment.id);
-    if (next === session) {
+    if (next === base) {
       return;
     }
     writeSession(videoKey, next);
@@ -424,22 +426,8 @@ export function useDictation(input: UseDictationInput): DictationController {
     // Claim the auto-play key before the explicit pass so a retry effect can
     // never start a second one.
     autoPlayedRef.current = playKey;
-    playSessionSegment(playKey, next, segments);
-  }, [
-    active,
-    playSessionSegment,
-    segments,
-    session,
-    videoKey,
-    writeSession,
-  ]);
-
-  const stop = useCallback(() => {
-    if (!active) {
-      return;
-    }
-    stopPlayback();
-  }, [active, stopPlayback]);
+    playSessionSegment(playKey, next, list);
+  }, [playSessionSegment, resolveCurrentTarget, videoKey, writeSession]);
 
   const select = useCallback(
     (segmentId: string) => {
@@ -520,25 +508,35 @@ export function useDictation(input: UseDictationInput): DictationController {
     segments !== null && currentIndex >= 0
       ? (segments[currentIndex] ?? null)
       : null;
+  // A keystroke replaces the session (drafts) but keeps `entries` and
+  // `drafts` object identity. Depend on those slices so typing never rebuilds
+  // the concealed queue's id sets and defeats `SegmentList` memoization.
+  const entries = session?.entries;
+  const drafts = session?.drafts;
+  const currentSegmentId = session?.currentSegmentId ?? null;
   const skippedIds = useMemo(
-    () => (session ? dictationSkippedIds(session) : EMPTY_IDS),
-    [session],
+    () => (entries ? dictationSkippedIds({ entries }) : EMPTY_IDS),
+    [entries],
   );
   const checkedIds = useMemo(
-    () => (session ? dictationCheckedIds(session) : EMPTY_IDS),
-    [session],
+    () => (entries ? dictationCheckedIds({ entries }) : EMPTY_IDS),
+    [entries],
   );
-  const currentEntry =
-    session && session.currentSegmentId !== null
-      ? dictationEntry(session, session.currentSegmentId)
-      : null;
-  const draft =
-    session && session.currentSegmentId !== null
-      ? dictationDraft(session, session.currentSegmentId)
-      : '';
-  const wordCount = currentSegment
-    ? dictationWordCount(currentSegment.text)
-    : 0;
+  const currentEntry = useMemo(
+    () => (currentSegmentId !== null ? (entries?.[currentSegmentId] ?? null) : null),
+    [currentSegmentId, entries],
+  );
+  const draft = useMemo(
+    () =>
+      currentSegmentId !== null
+        ? (drafts?.[currentSegmentId] ?? '')
+        : '',
+    [currentSegmentId, drafts],
+  );
+  const wordCount = useMemo(
+    () => (currentSegment ? dictationWordCount(currentSegment.text) : 0),
+    [currentSegment],
+  );
 
   return {
     session,
@@ -548,7 +546,6 @@ export function useDictation(input: UseDictationInput): DictationController {
     skippedIds,
     checkedIds,
     skipped: currentEntry?.status === 'skipped',
-    checked: currentEntry?.status === 'checked',
     entry: currentEntry,
     draft,
     wordCount,
@@ -564,7 +561,6 @@ export function useDictation(input: UseDictationInput): DictationController {
     updateDraft,
     check,
     retry,
-    stop,
     cancel,
   };
 }

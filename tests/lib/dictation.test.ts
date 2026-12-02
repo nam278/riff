@@ -230,6 +230,25 @@ describe('dictation normalization', () => {
     ]);
   });
 
+  it('carries exact separators and reconstructs each source sentence', () => {
+    const sentences = [
+      'well-known',
+      'Hello,world',
+      'Hello,   world!',
+      "It’s John’s book.",
+      '"Quoted," she said.',
+      'state-of-the-art',
+      "rock 'n' roll",
+    ];
+
+    for (const sentence of sentences) {
+      const rendered = tokenizeDictation(sentence)
+        .map((token) => `${token.separator}${token.display}`)
+        .join('');
+      expect(rendered).toBe(sentence);
+    }
+  });
+
   it('counts words for the pre-check hint', () => {
     expect(dictationWordCount("I can't go.")).toBe(3);
     expect(dictationWordCount('state-of-the-art')).toBe(4);
@@ -348,6 +367,26 @@ describe('dictation checking', () => {
 
     expect(result.total).toBe(2);
     expect(result.correct).toBe(2);
+  });
+
+  it('reconstructs the original sentence exactly in the inline diff', () => {
+    const render = (original: string, typed: string): string =>
+      checkDictation(original, typed)!.words
+        .map((word) => `${word.separator}${word.display}`)
+        .join('');
+
+    expect(render('well-known', 'well known')).toBe('well-known');
+    expect(render('Hello,world', 'hello world')).toBe('Hello,world');
+    expect(render('Hello,   world!', 'hello world')).toBe('Hello,   world!');
+    expect(render('It’s John’s book.', 'its johns book')).toBe(
+      'It’s John’s book.',
+    );
+    expect(render('"Quoted," she said.', 'quoted she said')).toBe(
+      '"Quoted," she said.',
+    );
+    // Missing/wrong words keep their surrounding separators too.
+    expect(render('well-known', 'well')).toBe('well-known');
+    expect(render('Hello,world', 'goodbye world')).toBe('Hello,world');
   });
 });
 

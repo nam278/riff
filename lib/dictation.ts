@@ -24,8 +24,14 @@ export const DEFAULT_DICTATION_RATE: DictationRate = 1;
 export type DictationToken = {
   /** Lowercased, apostrophe-free word used for alignment. */
   normalized: string;
-  /** Original-cased surface form used for inline rendering and extras. */
+  /** Original-cased word plus its trailing punctuation for inline rendering. */
   display: string;
+  /**
+   * Exact source text between the previous word's region and this word
+   * (whitespace and hyphen/dash runs). Rendering `separator + display` in
+   * order reproduces the original sentence without inventing spaces.
+   */
+  separator: string;
 };
 
 export type DictationWordKind = 'correct' | 'missing' | 'wrong' | 'near';
@@ -34,6 +40,8 @@ export type DictationWord = {
   kind: DictationWordKind;
   /** Original display token. */
   display: string;
+  /** Exact separator that preceded this word in the original sentence. */
+  separator: string;
 };
 
 export type DictationResult = {
@@ -47,12 +55,12 @@ export type DictationResult = {
   wrong: number;
   /** Original word total (`words.length`). */
   total: number;
-  typedTotal: number;
 };
 
 const WORD_PATTERN = /[\p{L}\p{N}]+(?:['’‘`´][\p{L}\p{N}]+)*/gu;
 /** Hyphen and dash variants split words; they are never glued into one token. */
-const HYPHEN_PATTERN = /[-\u2010-\u2015\u2212]+/u;
+const SEPARATOR_CHAR = /[\s\-\u2010-\u2015\u2212]/u;
+const WORD_CHAR = /[\p{L}\p{N}]/u;
 const APOSTROPHE_PATTERN = /['’‘`´]/g;
 
 function normalizeWord(word: string): string {
@@ -60,45 +68,51 @@ function normalizeWord(word: string): string {
 }
 
 /**
- * Split text into normalized words while keeping each word's original casing
- * and surrounding punctuation for inline display. Apostrophes stay inside a
- * word (`can't` is one token) but are removed from the normalized form;
- * hyphens/dashes and whitespace separate words; other punctuation separates
- * words instead of gluing them (`Hello,world` → `hello` + `world`).
+ * Split text into normalized words while keeping each word's original casing,
+ * trailing punctuation and the exact separators between words. Apostrophes
+ * stay inside a word (`can't` is one token) but are removed from the
+ * normalized form; hyphens/dashes and whitespace separate words and live in
+ * the following token's `separator`; other punctuation trails the previous
+ * word for display but still separates words (`Hello,world` → `Hello,` +
+ * `Hello`'s separator + `world` + trailing `!`). Concatenating every
+ * `separator + display` reproduces the source exactly (after NFKC).
  */
 export function tokenizeDictation(text: string): DictationToken[] {
-  const tokens: DictationToken[] = [];
   const source = text.normalize('NFKC');
+  const tokens: DictationToken[] = [];
+  /** End of the previous token's display (word + trailing punctuation). */
+  let consumed = 0;
 
-  for (const piece of source.split(/\s+/u)) {
-    for (const part of piece.split(HYPHEN_PATTERN)) {
-      let cursor = 0;
-      let previous: DictationToken | null = null;
-
-      for (const match of part.matchAll(WORD_PATTERN)) {
-        const normalized = normalizeWord(match[0]);
-        if (normalized.length === 0) {
-          continue;
-        }
-        const index = match.index ?? 0;
-        const between = part.slice(cursor, index);
-        if (previous !== null) {
-          // Punctuation between two words in one chunk trails the first word.
-          previous.display += between;
-        }
-        const token: DictationToken = {
-          normalized,
-          display: (previous === null ? between : '') + match[0],
-        };
-        tokens.push(token);
-        previous = token;
-        cursor = index + match[0].length;
-      }
-
-      if (previous !== null) {
-        previous.display += part.slice(cursor);
-      }
+  for (const match of source.matchAll(WORD_PATTERN)) {
+    const normalized = normalizeWord(match[0]);
+    if (normalized.length === 0) {
+      continue;
     }
+    const index = match.index ?? 0;
+    let end = index + match[0].length;
+    // Punctuation directly after the word stays in its display; whitespace,
+    // hyphens/dashes and the next word belong to the separator or next token.
+    while (end < source.length) {
+      const char = source[end]!;
+      if (SEPARATOR_CHAR.test(char) || WORD_CHAR.test(char)) {
+        break;
+      }
+      end += 1;
+    }
+
+    tokens.push({
+      normalized,
+      display: source.slice(index, end),
+      separator: source.slice(consumed, index),
+    });
+    consumed = end;
+  }
+
+  const last = tokens[tokens.length - 1];
+  if (last !== undefined && consumed < source.length) {
+    // Trailing whitespace/hyphens stay with the final word so the rendered
+    // diff reproduces the sentence exactly.
+    last.display += source.slice(consumed);
   }
 
   return tokens;
@@ -257,6 +271,7 @@ export function checkDictation(
     words: originalTokens.map((token, index) => ({
       kind: kinds[index]!,
       display: token.display,
+      separator: token.separator,
     })),
     extras,
     correct,
@@ -264,7 +279,6 @@ export function checkDictation(
     missing,
     wrong,
     total: originalTokens.length,
-    typedTotal: typedTokens.length,
   };
 }
 
@@ -349,7 +363,7 @@ export function dictationDraft(
 }
 
 export function dictationSkippedIds(
-  session: DictationSession,
+  session: Pick<DictationSession, 'entries'>,
 ): ReadonlySet<string> {
   const skipped = new Set<string>();
   for (const [segmentId, entry] of Object.entries(session.entries)) {
@@ -361,7 +375,7 @@ export function dictationSkippedIds(
 }
 
 export function dictationCheckedIds(
-  session: DictationSession,
+  session: Pick<DictationSession, 'entries'>,
 ): ReadonlySet<string> {
   const checked = new Set<string>();
   for (const [segmentId, entry] of Object.entries(session.entries)) {
