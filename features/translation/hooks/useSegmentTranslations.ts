@@ -35,11 +35,11 @@ import {
   aiTranslationCacheKey,
   readAiTranslationCache,
   requestAiTranslation,
-  writeAiTranslationCache,
 } from '../ai-translation';
 import {
   ensureAiTranslationCacheLoaded,
-  queueAiTranslationWrite,
+  getAiTranslationCacheGeneration,
+  recordAiTranslation,
 } from '../ai-translation-cache';
 
 type UseSegmentTranslationsInput = {
@@ -150,6 +150,9 @@ export function useSegmentTranslations(
   useEffect(() => {
     if (previousActiveStatusRef.current !== 'ready' && activeStatus === 'ready') {
       fatalRef.current = false;
+      // A successful active retry means the provider is reachable again; let
+      // rows that failed under the previous fatal state retry too.
+      failedRef.current.clear();
     }
     previousActiveStatusRef.current = activeStatus;
   }, [activeStatus]);
@@ -188,12 +191,27 @@ export function useSegmentTranslations(
 
     drainingRef.current = true;
     void (async () => {
+      let controller: AbortController | null = null;
       try {
         if (resolvedSourceRef.current === 'ai') {
           if (fatalRef.current) {
             return;
           }
+          const generation = generationRef.current;
+          controller = new AbortController();
+          // Register before the first await: switching source, disabling
+          // translation or deleting the key must abort this drain even while
+          // the catalog request is still pending.
+          abortRef.current = controller;
+          const stale = () =>
+            controller?.signal.aborted === true ||
+            generation !== generationRef.current ||
+            resolvedSourceRef.current !== 'ai';
+
           const config = await aiRef.current.getRequestConfig();
+          if (stale()) {
+            return;
+          }
           if (!config) {
             queueRef.current = [];
             enqueuedRef.current.clear();
@@ -207,21 +225,18 @@ export function useSegmentTranslations(
             return;
           }
           await ensureAiTranslationCacheLoaded(activeVideoId);
-          if (activeVideoId !== videoIdRef.current) {
+          if (stale() || activeVideoId !== videoIdRef.current) {
             return;
           }
 
-          const controller = new AbortController();
-          abortRef.current = controller;
-
           while (queueRef.current.length > 0) {
-            const generation = generationRef.current;
+            const itemGeneration = generationRef.current;
             const item = queueRef.current.shift();
             if (!item) {
               break;
             }
             enqueuedRef.current.delete(item.id);
-            if (generation !== generationRef.current) {
+            if (stale() || itemGeneration !== generationRef.current) {
               break;
             }
 
@@ -256,6 +271,7 @@ export function useSegmentTranslations(
               return next;
             });
             try {
+              const cacheGeneration = getAiTranslationCacheGeneration();
               const outcome = await requestAiTranslation({
                 provider: config.provider,
                 model: config.model,
@@ -265,7 +281,7 @@ export function useSegmentTranslations(
                 text: item.text,
                 signal: controller.signal,
               });
-              if (generation !== generationRef.current) {
+              if (stale() || itemGeneration !== generationRef.current) {
                 break;
               }
               if (outcome.translation === null) {
@@ -273,11 +289,11 @@ export function useSegmentTranslations(
                 continue;
               }
               const translation = outcome.translation;
-              writeAiTranslationCache(outcome.cacheKey, translation);
-              queueAiTranslationWrite(
+              recordAiTranslation(
                 activeVideoId,
                 outcome.cacheKey,
                 translation,
+                cacheGeneration,
               );
               setTranslated((previous) => {
                 const next = new Map(previous);
@@ -286,7 +302,8 @@ export function useSegmentTranslations(
               });
             } catch (error) {
               if (
-                generation !== generationRef.current ||
+                stale() ||
+                itemGeneration !== generationRef.current ||
                 isAiAbortError(error)
               ) {
                 break;
@@ -383,7 +400,9 @@ export function useSegmentTranslations(
           }
         }
       } finally {
-        abortRef.current = null;
+        if (controller === null || abortRef.current === controller) {
+          abortRef.current = null;
+        }
         drainingRef.current = false;
         if (queueRef.current.length > 0) {
           drain();

@@ -27,8 +27,24 @@ let pending: PendingWrite | null = null;
 let flushing: Promise<void> = Promise.resolve();
 /** One load per video; every config's entries are seeded into the session. */
 const loads = new Map<string, Promise<void>>();
-/** Invalidates in-flight loads after a clear. */
+/** Invalidates in-flight loads/writes after a clear or video deletion. */
 let cacheGeneration = 0;
+
+/** Current cache generation; callers capture it before an AI request. */
+export function getAiTranslationCacheGeneration(): number {
+  return cacheGeneration;
+}
+
+/** Drop pending/running state and session entries after a cache mutation. */
+function invalidateCacheMemory(): void {
+  cacheGeneration += 1;
+  if (pending !== null && pending.timer !== null) {
+    clearTimeout(pending.timer);
+  }
+  pending = null;
+  loads.clear();
+  resetAiTranslationSessionCache();
+}
 
 /**
  * Read a video's persistent cache once and merge it into the session cache.
@@ -98,6 +114,43 @@ export function queueAiTranslationWrite(
   }
 }
 
+/**
+ * Record a completed translation only if the cache has not been cleared or a
+ * video deleted since the request started. This keeps an in-flight response
+ * from re-seeding the session cache or recreating `ai-translation:<id>` after
+ * the learner clears the cache.
+ */
+export function recordAiTranslation(
+  videoId: string,
+  cacheKey: string,
+  translation: string,
+  generation: number,
+): boolean {
+  if (generation !== cacheGeneration) {
+    return false;
+  }
+  writeAiTranslationCache(cacheKey, translation);
+  queueAiTranslationWrite(videoId, cacheKey, translation);
+  return true;
+}
+
+/**
+ * Forget one video after it is deleted. The session cache is keyed by
+ * config+text rather than video id, so the safe move is to drop every session
+ * entry; the next current-video request reloads its own disk document.
+ */
+export async function forgetAiTranslationVideo(
+  videoId: string,
+): Promise<void> {
+  if (videoId.length === 0) {
+    return;
+  }
+  invalidateCacheMemory();
+  // Let an already-running write finish so the caller can delete the document
+  // after this promise resolves without racing it.
+  await flushing;
+}
+
 /** Apply the pending debounced write immediately (pagehide/visibility). */
 export function flushAiTranslationWrites(): Promise<void> {
   if (pending !== null && pending.timer !== null) {
@@ -128,13 +181,7 @@ export function flushAiTranslationWrites(): Promise<void> {
  * panel does not keep serving a cleared cache. Pending writes are discarded.
  */
 export async function clearPersistentAiTranslationCache(): Promise<void> {
-  cacheGeneration += 1;
-  if (pending !== null && pending.timer !== null) {
-    clearTimeout(pending.timer);
-  }
-  pending = null;
-  loads.clear();
-  resetAiTranslationSessionCache();
+  invalidateCacheMemory();
 
   // Let an already-running write finish before deleting, otherwise it could
   // recreate the document just after the clear.

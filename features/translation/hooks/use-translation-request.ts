@@ -23,11 +23,11 @@ import {
   aiTranslationCacheKey,
   readAiTranslationCache,
   requestAiTranslation,
-  writeAiTranslationCache,
 } from '../ai-translation';
 import {
   ensureAiTranslationCacheLoaded,
-  queueAiTranslationWrite,
+  getAiTranslationCacheGeneration,
+  recordAiTranslation,
 } from '../ai-translation-cache';
 import {
   OFF,
@@ -217,6 +217,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
         }
 
         try {
+          const cacheGeneration = getAiTranslationCacheGeneration();
           const outcome = await requestAiTranslation({
             provider: config.provider,
             model: config.model,
@@ -239,11 +240,11 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
             });
             return;
           }
-          writeAiTranslationCache(outcome.cacheKey, outcome.translation);
-          queueAiTranslationWrite(
+          recordAiTranslation(
             videoId,
             outcome.cacheKey,
             outcome.translation,
+            cacheGeneration,
           );
           translatedKeyRef.current = currentKey;
           setView({

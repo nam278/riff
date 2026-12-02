@@ -36,7 +36,11 @@ function toSavedVideo(record: VideoRecord): SavedVideo {
  * pressure, but the learner also needs an explicit delete control; this lists
  * the video cache and removes a chosen video plus its progress.
  */
-export function SavedVideosDialog() {
+export function SavedVideosDialog({
+  onBeforeRemove,
+}: {
+  onBeforeRemove?: (videoId: string) => Promise<void> | void;
+} = {}) {
   const [open, setOpen] = useState(false);
   const [videos, setVideos] = useState<SavedVideo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +74,7 @@ export function SavedVideosDialog() {
   const remove = async (video: SavedVideo) => {
     setBusyId(video.videoId);
     try {
+      await onBeforeRemove?.(video.videoId);
       await getRiffStorage().removeVideo(video.videoId);
       setVideos((current) =>
         current ? current.filter((item) => item.videoId !== video.videoId) : current,
