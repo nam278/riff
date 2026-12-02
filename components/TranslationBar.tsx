@@ -18,13 +18,14 @@ import {
 import { cn } from '@/lib/utils';
 
 type TranslationBarProps = {
-  source: TranslationSource;
+  /** Optional: the settings dialog owns the source picker. */
+  source?: TranslationSource;
   status: RiffTranslationStatus;
   label: string;
   hint: string | null;
   action: 'download' | 'retry' | null;
   progress: number | null;
-  onSourceChange: (source: TranslationSource) => void;
+  onSourceChange?: (source: TranslationSource) => void;
   onRetry: () => void;
   onDownload: () => void;
 };
@@ -68,30 +69,32 @@ export function TranslationBar({
         Dịch
       </span>
 
-      <Select
-        items={SOURCE_OPTIONS}
-        onValueChange={(value) => {
-          if (isTranslationSource(value)) {
-            onSourceChange(value);
-          }
-        }}
-        value={source}
-      >
-        <SelectTrigger
-          aria-label="Nguồn dịch"
-          className="h-6 min-w-0 gap-1 rounded-md border-2 border-foreground px-1.5 text-[11px] font-bold"
-          size="sm"
+      {source !== undefined && onSourceChange !== undefined ? (
+        <Select
+          items={SOURCE_OPTIONS}
+          onValueChange={(value) => {
+            if (isTranslationSource(value)) {
+              onSourceChange(value);
+            }
+          }}
+          value={source}
         >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {SOURCE_OPTIONS.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+          <SelectTrigger
+            aria-label="Nguồn dịch"
+            className="h-6 min-w-0 gap-1 rounded-md border-2 border-foreground px-1.5 text-[11px] font-bold"
+            size="sm"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SOURCE_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : null}
 
       {showLabel ? (
         <Badge

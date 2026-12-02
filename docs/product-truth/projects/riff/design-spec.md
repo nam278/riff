@@ -1,5 +1,5 @@
 ---
-title: Riff Design Spec v1.3
+title: Riff Design Spec v1.5
 status: current
 last_updated: 2026-12-02
 document_type: reference
@@ -8,11 +8,11 @@ document_type: reference
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Phiên bản:** 1.3 — Luyện/Xem, thanh dịch mảnh, panel fluid width
-**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02)
+**Phiên bản:** 1.5 — Tra từ trên mọi trang + kiểu giao diện
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02)
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
-> Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. **Luyện** dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc; riff phát **một lượt**, người học tự bấm Phát lại. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Nói đuổi (shadow đồng thời) để sau.
+> Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. **Luyện** dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc; riff phát **một lượt**, người học tự bấm Phát lại. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bôi đen từ/cụm trong transcript để tra nghĩa (API ngoài, tuỳ chọn). Nói đuổi (shadow đồng thời) để sau.
 
 ---
 
@@ -36,7 +36,7 @@ Cụ thể:
 
 1. Cài unpacked là dùng được trên video YouTube watch page có caption tiếng Anh.
 2. Vòng drill hoàn chỉnh: chia câu → phát một lượt → ghi âm → nghe A/B/A → đánh dấu Đạt/Chưa → next; nghe lại bằng nút Phát lại.
-3. Chạy hoàn toàn local: không server, không tài khoản, không chi phí vận hành, không API key. Bản dịch EN–VI là tuỳ chọn, mặc định tắt.
+3. Không server, không tài khoản, không chi phí vận hành, không API key. Transcript, bản ghi và bản dịch transcript nằm trên máy; tra từ là ngoại lệ duy nhất gửi chữ đã chọn tới API công khai, bật/tắt được.
 4. Không caption vẫn drill được bằng manual A/B; đây là mode hạng nhất, không phải màn lỗi.
 5. Chế độ **Xem** phát liên tục bằng control YouTube, highlight câu đang phát, bấm câu để tua + phát; không ghi âm.
 6. Mục tiêu trải nghiệm: **time-to-first-loop < 60 giây**; người dùng tự chọn một phiên 5–8 phút (session-lite 8–10 phút ở v1.1); không chấm điểm phát âm.
@@ -62,7 +62,8 @@ Extension Manifest V3, bốn context chính và một trang phụ:
 
 | Context | Trách nhiệm | Không được làm |
 |---|---|---|
-| **Content script — isolated** (chạy trên `youtube.com`) | Tìm `#movie_player video`, đọc `currentTime`, ra lệnh play/pause/seek/rate, chạy loop, phát hiện đổi video/ads/tab ẩn | Không chứa UI, không chứa logic drill |
+| **Content script — YouTube isolated** (chạy trên `youtube.com`) | Tìm `#movie_player video`, đọc `currentTime`, ra lệnh play/pause/seek/rate, chạy loop, phát hiện đổi video/ads/tab ẩn | Không chứa UI, không chứa logic drill |
+| **Content script — page lookup** (`lookup.content.tsx`, mọi trang) | Bắt selection ngoài extension, dựng card tra từ trong Shadow DOM | Không điều khiển video, không lưu kết quả, không đụng DOM YouTube ngoài host Shadow DOM |
 | **Content script — MAIN world** (`youtube-main.content.ts`) | Đọc `ytInitialPlayerResponse`, `#movie_player.getAudioTrack()`, gửi track list qua `window.postMessage` | Không dùng `chrome.*`; không `eval`/`new Function` |
 | **Background service worker** | Message router, resolve tab, fallback fetch transcript, không giữ state | Không giữ state lâu dài (SW bị kill bất kỳ lúc nào) |
 | **Side panel** (React app) | Toàn bộ UI: danh sách riff, loop, ghi âm, review, lưu trữ | Không gọi thẳng `document` của trang YouTube |
@@ -242,7 +243,7 @@ Panel thử lại `FETCH_TRANSCRIPT` tối đa 3 lần, cách nhau 800ms, khi co
 
 ### 6.6. Bản dịch EN–VI (v1.2)
 
-Bản dịch là tuỳ chọn, mặc định tắt; toggle ở header cạnh theme. Khi bật, một **thanh điều khiển dịch** mảnh nằm ngay dưới `VideoHeader` gồm select **Nguồn dịch** (`Tự động` / `On-device` / `YouTube`), trạng thái/tiến độ và nút Tải gói/Thử lại khi cần. Không có card lặp câu: danh sách riff đã hiện EN + VI và highlight câu đang luyện/đang phát.
+Bản dịch là tuỳ chọn, mặc định tắt; bật và chọn **Nguồn dịch** (`Tự động` / `On-device` / `YouTube`) trong **Cài đặt → Bản dịch**. Khi có trạng thái cần chú ý (đang kiểm tra/tải, lỗi, hint, nút Thử lại), một **thanh trạng thái dịch** mảnh nằm dưới `VideoHeader`; khi mọi thứ ổn, danh sách tự hiện EN + VI mà không cần thanh. Không có card lặp câu: danh sách riff là nơi duy nhất hiện bản dịch.
 
 Khi bật, **danh sách riff** hiện VI ngay dưới EN (màu muted, nhỏ hơn); đây là nơi duy nhất hiện bản dịch của câu. YouTube map toàn bộ cue `tlang=vi` đã fetch một lần; on-device dịch câu đang thấy theo thứ tự tài liệu, câu active do controller dịch và seed vào list, hàng đợi tuần tự và cache text đã chuẩn hoá trong session — controller và list dùng chung cache nên không dịch lại cùng một câu. Cuộn tới đâu dịch tới đó; dòng đang dịch hiện “Đang dịch…”, lỗi giữ EN và không spam lỗi từng dòng.
 
@@ -378,10 +379,16 @@ type Index = {
     gapMode: 'short' | 'normal' | 'long'; // legacy; v1.2 không đọc
     uiLang: 'vi' | 'en';
     theme: 'light' | 'dark' | 'system'; // system
+    themeStyle: 'comic' | 'minimal';   // comic
     translationEnabled: boolean;        // false
     translationSource: 'auto' | 'on-device' | 'youtube'; // auto
     practiceMode: 'practice' | 'watch'; // watch
     autoScroll: boolean;               // true; Xem tự cuộn theo câu đang phát
+    lookupEnabled: boolean;            // true
+    lookupSelection: boolean;          // true; bôi đen để tra
+    lookupDoubleClick: boolean;        // false; click đúp một từ
+    lookupAutoOpen: boolean;           // true; tắt thì hiện nút Tra
+    lookupPage: boolean;               // true; bôi đen trên mọi trang
   };
 };
 
@@ -395,6 +402,8 @@ type Index = {
 - `defaultRepeats`, `gapMode`, `RiffState.repeats` giữ trong schema để index cũ đọc được; v1.2 không dùng để điều khiển playback.
 - Bản dịch là **session-only** trong v1.2: không thêm field vào `VideoRecord`/`TranscriptRecord`, không persist text dịch.
 - `practiceMode` và `autoScroll` là preference toàn cục từ v1.3, không thuộc video; đổi video không reset. Mặc định `watch` + `autoScroll: true`; index cũ thiếu field nhận default qua zod.
+- `lookup*` là preference toàn cục từ v1.4; mặc định bật bôi đen, tắt click đúp, tự mở card. Đổi video/mode không reset. Không lưu kết quả tra vào storage (chỉ cache session trong bộ nhớ). `lookupPage` mặc định bật từ v1.5.
+- `themeStyle` là preference toàn cục từ v1.5, tách khỏi `theme` (Sáng/Tối/Hệ thống); mặc định `comic`, mirror `localStorage` để tránh nháy skin.
 - `done` suy ra từ `status === 'good'`; progress bar tính theo số riff **đã có ít nhất 1 take**, không theo `good`.
 - `parserVersion` tăng mỗi lần đổi merge; cache chỉ dùng nếu khớp.
 - Cache transcript 7 ngày; mở panel dùng cache ngay, refresh nền.
@@ -414,12 +423,14 @@ riff/
 │   ├── content.ts               # video controller + loop + SPA/ads/visibility
 │   ├── content/transcript.ts    # runtime caption fetch + srv3 parse
 │   ├── youtube-main.content.ts  # MAIN world: player response + getAudioTrack
+│   ├── lookup.content.tsx       # page-wide lookup Shadow DOM (mọi trang)
 │   ├── mic-permission/          # extension page xin quyền micro
 │   │   ├── index.html
 │   │   ├── main.tsx
 │   │   └── page.css
 │   └── sidepanel/
 │       ├── index.html
+│       ├── fonts.css            # @fontsource, panel only
 │       ├── main.tsx
 │       ├── App.tsx
 │       ├── store.ts             # zustand UI store (slices)
@@ -430,7 +441,7 @@ riff/
 │       ├── apply-theme.ts       # áp .dark, mirror localStorage
 │       ├── ManualAbPanel.tsx    # đặt A/B + mark
 │       ├── SavedVideosDialog.tsx # danh sách + xoá video đã lưu
-│       ├── hooks/               # useRiffSession, useDrill, useRecorder, useAbaPlayback, useProgressPersistence, useThemePreference, usePracticeModePreference, useAutoScrollPreference, useTranslationPreference, useRiffTranslation
+│       ├── hooks/               # useRiffSession, useDrill, useRecorder, useAbaPlayback, useProgressPersistence, useThemePreference, usePracticeModePreference, useAutoScrollPreference, useLookupPreference, useTranslationPreference, useRiffTranslation
 │       └── style.css
 ├── lib/
 │   ├── messages.ts              # contract
@@ -443,6 +454,7 @@ riff/
 │   ├── drill.ts                 # drill state machine
 │   ├── modes.ts                 # practice mode capabilities + playing-segment helper
 │   ├── cues.ts                  # cue nghe đuôi/trọng âm/nối
+│   ├── lookup.ts                # external dictionary/translation fetch + cache
 │   ├── translation.ts           # source resolution, range alignment, copy, Translator port
 │   ├── recorder.ts              # recorder/ABA state machines + pure policy
 │   ├── storage.ts               # wrapper chrome.storage.local
@@ -459,16 +471,21 @@ riff/
 │   ├── TakeReview.tsx
 │   ├── Rating.tsx
 │   ├── Recorder.tsx
-│   ├── ThemeToggle.tsx
+│   ├── LookupCard.tsx
+│   ├── PageLookupOverlay.tsx
+│   ├── useTextLookup.ts
+│   ├── SettingsDialog.tsx
 │   ├── TranslationBar.tsx
 │   └── EmptyState.tsx
-├── public/theme-init.js         # áp theme trước paint (CSP-safe)
+├── public/theme-init.js         # áp theme + skin trước paint (CSP-safe)
+├── styles/page-lookup.css       # token/utility dùng chung cho card trên trang
 ├── docs/
 └── tests/
     ├── youtube.test.ts
     ├── loop.test.ts
     ├── drill.test.ts
     ├── modes.test.ts
+    ├── lookup.test.ts
     ├── cues.test.ts
     ├── recorder.test.ts
     ├── storage.test.ts
@@ -491,7 +508,7 @@ riff/
 - **WXT 0.21** — framework extension, sinh manifest, HMR, side panel, content script `world: 'MAIN'`.
 - **React 18 + TypeScript**
 - **Tailwind CSS v4** — CSS-first, `@theme`, plugin `@tailwindcss/vite`.
-- **shadcn/ui (Base UI, style `base-nova`)** — **mọi primitive UI copy từ shadcn**, không tự viết design system. Theme comic: giấy ấm, viền mực, hard offset shadow; font Bangers + Nunito local. Chế độ **Sáng / Tối / Hệ thống** ([ADR-0001](../../../adr/0001-light-dark-system-theme.md)) áp class `.dark` lên `<html>`, lưu ở `settings.theme` (mặc định `system`), có mirror `localStorage` để không nháy theme khi mở panel.
+- **shadcn/ui (Base UI, style `base-nova`)** — **mọi primitive UI copy từ shadcn**, không tự viết design system. Kiểu mặc định **Comic**: giấy ấm, viền mực, hard offset shadow; font Bangers + Nunito local. Kiểu **Gọn** thay token màu, border mảnh và shadow mềm, giữ nguyên component. Chế độ **Sáng / Tối / Hệ thống** ([ADR-0001](../../../adr/0001-light-dark-system-theme.md)) áp class `.dark` lên `<html>`, lưu ở `settings.theme` (mặc định `system`); kiểu lưu ở `settings.themeStyle` (mặc định `comic`); cả hai mirror `localStorage` để không nháy khi mở panel.
 - **zustand** — state UI dùng chung cho side panel: video, transcript, drill, recorder, progress. Logic thuần vẫn ở `lib/*.ts`; store chỉ là glue, không chứa business rule.
 - **zod** — validate storage/message/transcript ở boundary; hỗ trợ `parserVersion` + migration. Không dùng để parse srv3.
 - **sonner** — toast lỗi mic/caption/ads/lưu; dùng component `sonner` của shadcn.
@@ -517,7 +534,8 @@ riff/
 | `lib/loop.ts` | một lượt `gapMs: 0` đi `playing → gap → done`, không chạy lượt hai; engine vẫn đúng với 3 lượt/gap; stop giữa chừng; đổi rate giữa chừng; dynamic safety/`stopAtMs`; end clamp; stop reason; repeat 1 và 9; invalid config |
 | `lib/translation.ts` | resolve Auto/On-device/YouTube theo availability; `translationForRange` overlap/không overlap/ngưỡng 500ms; copy lỗi; cache key + retry predicate |
 | `lib/drill.ts` | select→listen→loop→record→review→rate→next; cancel giữa; video change; take 2; mic denied/granted |
-| `lib/storage.ts` | id ổn định khi re-parse; key tách; migration (kể cả `translationEnabled`/`translationSource`); quota eviction; cache TTL; serialize/flush |
+| `lib/lookup.ts` | chuẩn hoá text; word vs phrase; gọi dictionary + translation; dictionary 404 vẫn giữ VI; translation lỗi vẫn giữ definition; rate-limit; cache session |
+| `lib/storage.ts` | id ổn định khi re-parse; key tách; migration (kể cả `translationEnabled`/`translationSource`/`lookup*`/`themeStyle`); quota eviction; cache TTL; serialize/flush |
 | `lib/cues.ts` | đuôi /s,z,t,d/; từ ≥3 âm tiết; cụm phụ âm + nguyên âm; priority; false-positive cases |
 
 ### 12.2. Manual checklist
@@ -535,9 +553,13 @@ riff/
 11. Live/Shorts/age-restricted → thông báo đúng, không crash.
 12. Storage đầy → thông báo + xoá bớt.
 13. Content script: seek tay khi loop → không double-advance; `play()` bị reject (autoplay) → hướng dẫn; visibility → loop dừng. (Thuộc #5, không phải unit `lib/loop`.)
-14. Toggle Bản dịch tắt/mở, nhớ giữa video và lần mở panel; card EN+VI đổi đúng khi đổi riff, reset khi đổi video.
+14. Bật/tắt Bản dịch trong Cài đặt, nhớ giữa video và lần mở panel; VI trong danh sách đổi đúng khi đổi riff, reset khi đổi video; thanh trạng thái chỉ hiện khi cần.
 15. Nguồn Tự động/On-device/YouTube: Chrome có/không có Translator, video có/không có `tlang`, tải gói ngôn ngữ, lỗi `not-translatable`.
-16. Manual A/B không hiện card; A/B/A, Đạt/Chưa, mic flow không đổi.
+16. Manual A/B không hiện thanh dịch; A/B/A, Đạt/Chưa, mic flow không đổi.
+17. Mở Cài đặt bằng bánh răng; đổi theme/kiểu/tự cuộn/nguồn dịch/lookup trigger, đóng mở lại panel vẫn giữ.
+18. Bôi đen một từ và một cụm trong transcript → card đúng vị trí, nghĩa VI; từ đơn có definition/phát âm; click thường hoặc nút Phát vẫn phát câu; click đúp chỉ mở card khi bật trigger; API lỗi có Thử lại.
+19. Bôi đen trên một trang không phải YouTube → card hiện trong Shadow DOM đúng vị trí, không vỡ CSS trang; chọn trong input/contenteditable không kích hoạt; tắt “Tra từ trên mọi trang” thì không còn card.
+20. Đổi kiểu Comic ↔ Gọn ở cả sáng/tối → token, border, shadow và font đổi đúng; reload panel không nháy skin.
 
 ## 13. Rủi ro và cách cô lập
 
@@ -552,6 +574,8 @@ riff/
 | YouTube đổi DOM/player API | Cao | Chỉ `#movie_player` + `getVideoData`; cô lập MAIN world; test thủ công |
 | Storage quota | Trung bình | Split key; cap/LRU; `getBytesInUse`; xoá được |
 | CWS mic/host review | Trung bình | Privacy policy + disclosure; host hẹp; không bulk download |
+| Lookup API rate limit/outage | Trung bình | Cache session; dictionary/translation fallback; card lỗi + Thử lại |
+| Selected text gửi ra ngoài | Trung bình | Chỉ tra khi người học chủ động; toggle + disclosure; không lưu kết quả |
 | YouTube ToS | Trung bình | Chỉ đọc caption/điều khiển `<video>`; không tải/rehost; cân nhắc trước khi phát hành rộng |
 | Side panel đóng khi đang thu | Chắc chắn | Cảnh báo; v1 không cứu; offscreen v2 |
 
@@ -561,7 +585,9 @@ riff/
 - [ ] Mở video YouTube có caption tiếng Anh → side panel hiện danh sách riff trong < 3 giây (hoặc cache).
 - [ ] Không caption → manual A/B vẫn loop + ghi âm + rating được.
 - [ ] Click riff → phát đúng một lượt, dừng đúng chỗ; Phát lại chạy thêm một lượt; đổi rate không sai điểm kết thúc.
-- [ ] Bật Bản dịch → thanh dịch mảnh dưới header; chọn được nguồn Tự động/On-device/YouTube; lỗi nguồn có hint, không crash; danh sách hiện EN+VI, không còn card lặp câu.
+- [ ] Bật Bản dịch trong Cài đặt → chọn được nguồn Tự động/On-device/YouTube; lỗi nguồn có hint, không crash; danh sách hiện EN+VI, thanh trạng thái chỉ hiện khi cần.
+- [ ] Bôi đen một từ/cụm trong transcript → card nghĩa VI; từ đơn có definition/phát âm; click thường vẫn phát câu; API lỗi có Thử lại.
+- [ ] Cài đặt mở từ bánh răng; theme/tự cuộn/nguồn dịch/trigger lookup persist qua lần mở panel sau.
 - [ ] Bật Bản dịch → mỗi câu trong danh sách có VI: YouTube hiện đủ ngay, on-device dịch theo viewport và không dịch lại câu đã có.
 - [ ] Chuyển Luyện ↔ Xem → dừng sạch loop/ghi âm/A-B/A, giữ vị trí video và câu đang chọn; Xem highlight câu đang phát, bấm câu để tua + phát, tự cuộn theo câu (toggle được); Luyện giữ nguyên flow cũ.
 - [ ] Ghi âm → thu ngay, không countdown; nghe A/B/A, duration delta, take 1/take 2; không bleed ở repeat-after.
@@ -586,10 +612,31 @@ riff/
   - Ẩn `DrillControls`, `TakeReview`, manual A/B/dialog.
   - Video do YouTube điều khiển; Riff chỉ poll `GET_VIDEO_STATE` nhanh hơn (500ms) để highlight.
   - `playingSegmentId(segments, currentTimeMs)` trả câu đang chứa clock; ở khoảng lặng giữ câu vừa đi qua để highlight không nhấp nháy; trước câu đầu trả `null`.
-  - **Tự cuộn** (mặc định bật, toggle ở footer Xem, lưu `Settings.autoScroll`): khi câu đang phát đổi và hàng của nó ra khỏi viewport, cuộn mượt để neo hàng ở khoảng 40% chiều cao danh sách; hàng còn trong viewport thì không cuộn, nên không giật theo mỗi poll 500ms. Tắt toggle → danh sách đứng yên khi video chạy.
+  - **Tự cuộn** (mặc định bật, toggle trong **Cài đặt → Học**, lưu `Settings.autoScroll`): khi câu đang phát đổi và hàng của nó ra khỏi viewport, cuộn mượt để neo hàng ở khoảng 40% chiều cao danh sách; hàng còn trong viewport thì không cuộn, nên không giật theo mỗi poll 500ms. Tắt toggle → danh sách đứng yên khi video chạy. Tạm dừng tự cuộn khi card tra từ đang mở.
   - Click câu gửi `SEEK_TO { timeMs: startMs, play: true }`: dừng loop cũ nếu còn, cập nhật câu đang chọn + progress, tua và phát. Không dùng `PLAY_RIFF`.
   - Không transcript → notice “Xem cần phụ đề”, gợi ý chuyển Luyện để dùng A/B.
 - **Chuyển mode:** `aba.cancel()`, `recorder.reset()` (dừng mic, bỏ take dở, đóng trang quyền nếu còn), `drill.cancel()`. Luyện→Xem dừng loop nếu đang chạy và đặt video rate 1; Xem→Luyện gửi `STOP` để pause tại chỗ. Không seek, không tự phát riff, giữ `activeSegmentId`.
-- **Bản dịch:** bỏ card “Câu đang luyện” (lặp câu); thay bằng `TranslationBar` mảnh (nguồn dịch + trạng thái + tải/thử lại). Danh sách là nơi duy nhất hiện EN+VI. Ở Xem, target dịch là câu đang phát (fallback câu đang chọn trước câu đầu); ở Luyện là câu đang chọn. Cache text dùng chung controller/list.
-- **Không đổi:** loop engine, drill state machine, recorder state machine, `PLAY_RIFF`/`STOP`/`SET_RATE`, storage transcript/progress, privacy (không gửi text/audio ra ngoài).
+- **Bản dịch:** bỏ card “Câu đang luyện” (lặp câu); nguồn dịch và nút tải/thử lại nằm trong **Cài đặt → Bản dịch**; ngoài panel chỉ còn thanh trạng thái mảnh khi cần. Danh sách là nơi duy nhất hiện EN+VI. Ở Xem, target dịch là câu đang phát (fallback câu đang chọn trước câu đầu); ở Luyện là câu đang chọn. Cache text dùng chung controller/list.
+- **Không đổi:** loop engine, drill state machine, recorder state machine, `PLAY_RIFF`/`STOP`/`SET_RATE`, storage transcript/progress, privacy của transcript/translation (tra từ là ngoại lệ ở §16).
 - **Để sau:** nút play/pause riêng trong panel Xem, auto-scroll thông minh tạm dừng khi người học tự cuộn, shadowing/dictation.
+
+## 16. Cài đặt + tra từ/cụm từ + kiểu giao diện (v1.4–v1.5)
+
+**Cài đặt** là một dialog trong side panel, mở bằng bánh răng ở header; không có trang options riêng. Header còn logo, chip mode, **Xem/Luyện**, video đã lưu và bánh răng. Theme, kiểu giao diện, bật/tắt + nguồn dịch, tự cuộn và trigger tra từ nằm trong dialog; thay đổi áp dụng ngay, lưu `chrome.storage.local`.
+
+| Nhóm | Nội dung |
+| --- | --- |
+| Giao diện | Kiểu Comic / Gọn; chế độ Sáng / Tối / Hệ thống |
+| Học | Tự cuộn transcript khi Xem (`Settings.autoScroll`) |
+| Bản dịch | Bật/tắt, nguồn Tự động/On-device/YouTube, trạng thái + tải gói/thử lại |
+| Tra từ & cụm từ | Bật/tắt, trigger bôi đen/click đúp, tự mở kết quả, tra trên mọi trang, disclosure API ngoài |
+
+- **Kiểu giao diện:** `themeStyle` (`comic` mặc định / `minimal`) độc lập với `theme` sáng-tối. Skin Gọn chỉ override token và một số utility (border mảnh, shadow mềm, bỏ font display, bỏ chấm nền), không fork component. `data-theme-style` trên `<html>` (panel) hoặc wrapper trong Shadow DOM (card trên trang); `theme-init.js` đọc mirror `localStorage` trước paint.
+- **Tra từ trong panel:** bôi đen text tiếng Anh trong danh sách câu. Selection phải bắt đầu trong `[data-lookup-text]`; timestamp, trạng thái và bản dịch VI không phải vùng tra. Click đúp một từ là trigger tuỳ chọn; khi bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở. Row là `div role="button"` có nút **Phát** riêng; click row hoặc nút đều phát/chọn câu, drag chọn chữ không phát.
+- **Tra từ trên trang:** content script riêng (`lookup.content.tsx`, `matches: <all_urls>`) dựng card trong Shadow DOM để không đụng CSS/JS của trang. Cùng trigger, card và API với panel; bỏ qua selection trong input/textarea/contenteditable và trong chính card. `lookupPage` mặc định bật; tắt trong Cài đặt thì content script không mount UI. Host permission của API vẫn hẹp; quyền đọc mọi trang đến từ `content_scripts.matches` và hiện cảnh báo khi cài.
+- **Cầu nối content script:** `chrome.storage.local` bị giới hạn `TRUSTED_CONTEXTS`, nên background đọc `Index.settings` và gửi slice lookup/theme qua runtime message; content script không đọc storage trực tiếp. Background cũng nhận `LOOKUP_TEXT` và fetch hộ: `fetch` trong content script chịu CSP `connect-src` của trang (GitHub/X chặn), còn service worker dùng host permission của extension. Background không giữ cache bền; cache session nằm ở phía gọi (panel) hoặc trong bộ nhớ worker.
+- **Card:** neo theo `Range.getBoundingClientRect()`, ưu tiên dưới vùng chọn, đổi lên trên khi thiếu chỗ; tối đa ~340px, cuộn trong card. Từ đơn hiện nghĩa VI, phiên âm, definition + ví dụ (tối đa 3 nghĩa, 2 definition/mỗi nghĩa) và nút nghe phát âm bằng TTS trên máy; cụm từ chỉ hiện nghĩa VI nhưng vẫn nghe được cả cụm. Không dùng audio CDN của dictionary (URL hiện trả 404). Đóng bằng X, click ra ngoài, scroll, Escape, đổi video hoặc đổi mode.
+- **Nguồn:** `api.dictionaryapi.dev` cho từ đơn và `api.mymemory.translated.net` cho nghĩa EN–VI/cụm từ; không key, không backend. Panel fetch trực tiếp; card trên trang nhờ background fetch hộ. Cache session 1 giờ theo text đã chuẩn hoá. Dictionary lỗi vẫn giữ nghĩa VI; translation lỗi vẫn giữ definition. Cả hai lỗi → card lỗi + Thử lại.
+- **Chuẩn hoá:** gộp whitespace, bỏ dấu câu bao ngoài, giới hạn 80 ký tự; từ đơn cho phép apostrophe/hyphen. Không tra chuỗi rỗng/quá dài. Card trên trang đóng khi click ngoài, scroll, Escape hoặc navigation (`popstate`/`yt-navigate-finish`).
+- **Riêng tư:** đây là tính năng duy nhất gửi text ra ngoài; mặc định bật nhưng có toggle trong Cài đặt và disclosure trong dialog/card. Bật tra trên mọi trang nghĩa là chữ bôi đen ở bất kỳ trang nào cũng có thể được gửi khi người học chủ động tra; tắt toggle thì content script không mount UI. Bản dịch transcript và phát âm vẫn on-device/YouTube.
+- **Không làm trong v1.5:** lưu từ/cụm vào vocab list, Alt+click, options page, từ điển offline, đồng bộ setting giữa nhiều cửa sổ.

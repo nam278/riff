@@ -502,6 +502,41 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.theme).toBe('dark');
   });
 
+  it('defaults the visual skin and page lookup for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.themeStyle;
+    delete legacySettings.lookupPage;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.themeStyle).toBe('comic');
+    expect(index.settings.lookupPage).toBe(true);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the visual skin', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    await storage.saveIndex({
+      ...index,
+      settings: { ...index.settings, themeStyle: 'minimal' },
+    });
+
+    expect((await storage.getIndex()).settings.themeStyle).toBe('minimal');
+  });
+
   it('defaults the translation source to auto for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {
@@ -604,6 +639,57 @@ describe('index migration', () => {
       }),
     ).rejects.toBeInstanceOf(StorageValidationError);
     expect((await storage.getIndex()).settings.autoScroll).toBe(false);
+  });
+
+  it('defaults lookup settings for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.lookupEnabled;
+    delete legacySettings.lookupSelection;
+    delete legacySettings.lookupDoubleClick;
+    delete legacySettings.lookupAutoOpen;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings).toMatchObject({
+      lookupEnabled: true,
+      lookupSelection: true,
+      lookupDoubleClick: false,
+      lookupAutoOpen: true,
+    });
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists lookup settings and rejects non-booleans', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({
+      lookupEnabled: false,
+      lookupSelection: false,
+      lookupDoubleClick: true,
+      lookupAutoOpen: false,
+    });
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.lookupEnabled).toBe(false);
+    expect(settings.lookupSelection).toBe(false);
+    expect(settings.lookupDoubleClick).toBe(true);
+    expect(settings.lookupAutoOpen).toBe(false);
+
+    await expect(
+      storage.updateSettings({ lookupEnabled: 'yes' as never }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.lookupEnabled).toBe(false);
   });
 
   it('resets a corrupt index safely when there are no videos', async () => {

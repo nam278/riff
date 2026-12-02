@@ -87,7 +87,7 @@ Không dùng `playerVars.end`; rAF là cơ chế chính. Tab ẩn → pause cả
 
 ### 1.4. Bản dịch EN–VI (tuỳ chọn)
 
-Toggle **Bản dịch** ở header (mặc định tắt) và select **Nguồn dịch** (`Tự động` / `On-device` / `YouTube`) lưu toàn cục. Khi bật, thanh dịch mảnh nằm ngay dưới `VideoHeader` (ngoài vùng scroll); danh sách riff là nơi duy nhất hiện EN + VI, không còn card lặp câu.
+Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-device` / `YouTube`) trong **Cài đặt → Bản dịch**, lưu toàn cục. Khi có trạng thái cần chú ý, thanh dịch mảnh nằm ngay dưới `VideoHeader` (ngoài vùng scroll); danh sách riff là nơi duy nhất hiện EN + VI, không còn card lặp câu.
 
 - **Tự động:** Chrome Translator nếu `availability()` là `available`; ngược lại YouTube. Không tự tải gói.
 - **On-device:** dịch text của riff trong side panel; gói cần tải chỉ tải khi người học chọn/bấm nút, có tiến độ; không gửi text/audio ra ngoài.
@@ -123,11 +123,21 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 
 - Video chạy liên tục bằng control của YouTube; panel poll `GET_VIDEO_STATE` mỗi 500ms.
 - `playingSegmentId(segments, currentTime)` highlight câu đang phát; ở khoảng lặng giữ câu vừa đi qua.
-- Khi câu đang phát đổi và hàng của nó ra khỏi viewport, danh sách tự cuộn mượt để neo hàng ở khoảng 40% chiều cao; hàng còn trong viewport thì không cuộn. Toggle **Tự cuộn** ở footer Xem, mặc định bật, lưu `Settings.autoScroll`; tắt thì danh sách đứng yên.
+- Khi câu đang phát đổi và hàng của nó ra khỏi viewport, danh sách tự cuộn mượt để neo hàng ở khoảng 40% chiều cao; hàng còn trong viewport thì không cuộn. Toggle **Tự cuộn** ở **Cài đặt → Học**, mặc định bật, lưu `Settings.autoScroll`; tắt thì danh sách đứng yên.
 - Bấm một câu → chọn câu + lưu progress, gửi `SEEK_TO { timeMs: startMs, play: true }`; content script dừng loop cũ (nếu còn), tua và phát. Không dùng `PLAY_RIFF`.
 - Ẩn transport, Ghi âm, Đạt/Chưa, A/B/A, manual A/B và take review; danh sách + thanh dịch vẫn hiện.
 - Không transcript → notice “Xem cần phụ đề”, gợi ý chuyển Luyện để dùng A/B.
 - Quay lại **Luyện**: video pause tại chỗ, giữ câu đang chọn, không tự phát riff.
+
+### 1.8. Tra từ/cụm từ
+
+**Cài đặt → Tra từ & cụm từ** bật/tắt và chọn trigger. Mặc định bôi đen bật, click đúp tắt; cả hai có thể bật cùng lúc. **Tra từ trên mọi trang** mặc định bật: content script riêng dựng card trong Shadow DOM trên bất kỳ trang web nào, bỏ qua input/contenteditable.
+
+- Bôi đen text tiếng Anh trong câu hoặc trên trang (selection phải bắt đầu trong vùng chữ EN với panel) → card neo dưới/trên vùng chọn. `lookupAutoOpen` bật thì mở ngay; tắt thì hiện nút **Tra** nhỏ.
+- Từ đơn: nghĩa VI + phiên âm/audio + definition/ví dụ. Cụm từ: nghĩa VI. Nguồn: `dictionaryapi.dev` + `mymemory.translated.net`, không key; cache session.
+- Click thường hoặc nút **Phát** trên row vẫn phát/chọn câu; drag chọn chữ không phát. Khi click đúp bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở.
+- Card đóng khi click ra ngoài, scroll, Escape, đổi video/mode/navigation; auto-scroll tạm dừng khi card mở. Phát âm dùng TTS trên máy, không gọi audio CDN.
+- API lỗi → card có lỗi + Thử lại; dictionary lỗi vẫn giữ nghĩa VI, translation lỗi vẫn giữ definition.
 
 ## 2. Đường lui và trạng thái lỗi
 

@@ -12,7 +12,11 @@ export default defineConfig({
     description:
       'Practice English with short YouTube riffs — repeat-after, bilingual transcript, and watch mode.',
     permissions: ['storage', 'sidePanel'],
-    host_permissions: ['https://www.youtube.com/*'],
+    host_permissions: [
+      'https://www.youtube.com/*',
+      'https://api.dictionaryapi.dev/*',
+      'https://api.mymemory.translated.net/*',
+    ],
     action: {
       default_title: 'Open Riff',
     },

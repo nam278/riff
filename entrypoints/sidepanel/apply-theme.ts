@@ -5,8 +5,14 @@
  * module stays as the runtime fallback and for OS-preference changes.
  */
 
-import type { ThemeMode } from '../../lib/storage';
-import { THEME_COOKIE_KEY, isThemeMode, resolveTheme } from '../../lib/theme';
+import type { ThemeMode, ThemeStyle } from '../../lib/storage';
+import {
+  THEME_COOKIE_KEY,
+  THEME_STYLE_COOKIE_KEY,
+  isThemeMode,
+  isThemeStyle,
+  resolveTheme,
+} from '../../lib/theme';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
@@ -34,19 +40,43 @@ export function cacheTheme(mode: ThemeMode): void {
   }
 }
 
+export function readCachedThemeStyle(): ThemeStyle {
+  try {
+    const value = window.localStorage.getItem(THEME_STYLE_COOKIE_KEY);
+    return isThemeStyle(value) ? value : 'comic';
+  } catch {
+    return 'comic';
+  }
+}
+
+export function cacheThemeStyle(style: ThemeStyle): void {
+  try {
+    window.localStorage.setItem(THEME_STYLE_COOKIE_KEY, style);
+  } catch {
+    // Private mode / blocked storage: the in-memory style still works.
+  }
+}
+
 export function applyDomTheme(
   mode: ThemeMode,
   prefersDark: boolean,
   root: ThemeRootLike = document.documentElement,
+  style: ThemeStyle = 'comic',
 ): void {
   const resolved = resolveTheme(mode, prefersDark);
   root.classList.toggle('dark', resolved === 'dark');
   root.dataset.theme = mode;
+  root.dataset.themeStyle = style;
   root.style.colorScheme = resolved;
 }
 
-/** Apply the cached mode before React renders to avoid a light flash. */
+/** Apply the cached mode/style before React renders to avoid a flash. */
 export function applyInitialTheme(): void {
   const media = window.matchMedia(DARK_QUERY);
-  applyDomTheme(readCachedTheme(), media.matches);
+  applyDomTheme(
+    readCachedTheme(),
+    media.matches,
+    document.documentElement,
+    readCachedThemeStyle(),
+  );
 }

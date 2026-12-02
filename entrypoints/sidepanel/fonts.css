@@ -1,0 +1,3 @@
+/* Panel-only fonts; the in-page card uses system fallbacks to stay light. */
+@import "@fontsource/bangers/400.css";
+@import "@fontsource-variable/nunito";

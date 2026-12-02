@@ -20,7 +20,24 @@ import {
   routeMessage,
   type RouterPorts,
 } from '../lib/background-router';
+import {
+  LookupError,
+  isLookupRequest,
+  lookupText,
+  type LookupResponse,
+} from '../lib/lookup';
+import {
+  isLookupSettingsRequest,
+  pickPageLookupSettings,
+  samePageLookupSettings,
+  type LookupSettingsMessage,
+  type PageLookupSettings,
+} from '../lib/lookup-settings';
 import type { Msg, RouteError } from '../lib/messages';
+import { getRiffStorage } from '../lib/storage';
+
+let lastLookupSettings: PageLookupSettings | null = null;
+let settingsBroadcastChain: Promise<void> = Promise.resolve();
 
 export default defineBackground(() => {
   // Open the side panel when the toolbar icon is clicked. The MV3 worker can
@@ -32,6 +49,19 @@ export default defineBackground(() => {
     );
 
   chrome.runtime.onMessage.addListener(handleMessage);
+
+  // Page lookup content scripts cannot read the trusted storage area. Relay
+  // the slice they need whenever the index changes, and skip broadcasts that
+  // do not touch lookup/theme settings (video saves also rewrite the index).
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local' || !changes.index) {
+      return;
+    }
+    settingsBroadcastChain = settingsBroadcastChain.then(
+      broadcastLookupSettings,
+      broadcastLookupSettings,
+    );
+  });
 });
 
 const ports: RouterPorts = {
@@ -52,6 +82,30 @@ function handleMessage(
   sender: chrome.runtime.MessageSender,
   sendResponse: (response?: unknown) => void,
 ): boolean | undefined {
+  // Page lookups fetch from here: a content script's fetch inherits the host
+  // page's CSP, which can block both API hosts on strict sites.
+  if (isLookupRequest(message)) {
+    void lookupText(message.text).then(
+      (result) => sendResponse({ ok: true, result } satisfies LookupResponse),
+      (error: unknown) =>
+        sendResponse({
+          ok: false,
+          error: error instanceof LookupError ? error.code : 'failed',
+        } satisfies LookupResponse),
+    );
+    return true;
+  }
+
+  // The page-wide lookup content script asks for the settings slice it cannot
+  // read directly; this is a background concern, not a tab command.
+  if (isLookupSettingsRequest(message)) {
+    void readLookupSettings().then(
+      (settings) => sendResponse({ ok: true, settings }),
+      () => sendResponse({ ok: false, error: 'unavailable' }),
+    );
+    return true;
+  }
+
   // Extension pages (mic-permission) broadcast results the side panel listens
   // for directly; there is nothing for the router to route or reject.
   if (isMicPermissionMessage(message)) {
@@ -86,4 +140,46 @@ function sendToTab(tabId: number, message: Msg): Promise<unknown> {
       resolve(response);
     });
   });
+}
+
+async function readLookupSettings(): Promise<PageLookupSettings> {
+  const index = await getRiffStorage().getIndex();
+  const settings = pickPageLookupSettings(index.settings);
+  lastLookupSettings = settings;
+  return settings;
+}
+
+async function broadcastLookupSettings(): Promise<void> {
+  try {
+    const settings = pickPageLookupSettings(
+      (await getRiffStorage().getIndex()).settings,
+    );
+    if (
+      lastLookupSettings !== null &&
+      samePageLookupSettings(lastLookupSettings, settings)
+    ) {
+      return;
+    }
+    lastLookupSettings = settings;
+
+    const message: LookupSettingsMessage = {
+      type: 'LOOKUP_SETTINGS_CHANGED',
+      settings,
+    };
+    const tabs = await chrome.tabs.query({});
+    await Promise.all(
+      tabs.map(async (tab) => {
+        if (typeof tab.id !== 'number') {
+          return;
+        }
+        try {
+          await chrome.tabs.sendMessage(tab.id, message);
+        } catch {
+          // The tab has no lookup content script or is already gone.
+        }
+      }),
+    );
+  } catch {
+    // A transient storage/tab error must not break the next index change.
+  }
 }
