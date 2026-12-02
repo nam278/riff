@@ -45,7 +45,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **/btw** | Chat hỏi đáp AI nối tiếp theo từng video, mở từ ô tra từ (toggle trong Cài đặt → AI, mặc định tắt). Gửi câu hỏi + ngữ cảnh người học chọn (Không/Câu này/Cả video, transcript cắt còn 12.000 ký tự); ngữ cảnh khoá sau câu trả lời đầu, giữ tối đa 12 lượt trong phiên panel. Không lưu câu hỏi/trả lời vào storage, không cache. |
 | **cache bản dịch AI** | Cache theo video ở `ai-translation:<videoId>`, chỉ chứa bản dịch tiếng Việt. TTL 30 ngày, tối đa 2.000 entry/video và 50 video (LRU); xoá được trong **Cài đặt → AI**. |
 | **tự cuộn** | Ở chế độ Xem, danh sách tự cuộn mượt để giữ câu đang phát ở giữa viewport khi câu đổi. Bật/tắt trong **Cài đặt → Học**, lưu `Settings.autoScroll`, mặc định bật. |
-| **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header; gom giao diện, tự cuộn, bản dịch, AI provider và trigger tra từ. Không phải trang options riêng. |
+| **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header; chia tab Giao diện, Học, AI, Dịch, Tra từ. Không phải trang options riêng. |
 | **kiểu giao diện** | Skin thị giác độc lập sáng/tối: **Comic** (mặc định, viền mực/shadow cứng/font Bangers) hoặc **Gọn** (neutral, border mảnh, shadow mềm). Lưu `Settings.themeStyle`. |
 | **tra từ** | Bôi đen từ/cụm tiếng Anh trong transcript, trên bất kỳ trang web, hoặc gõ tay vào ô tra ở panel (click đúp nếu bật) để mở card nghĩa. Dùng API ngoài, cache session; không lưu vào vocab. |
 | **page lookup** | Content script riêng chạy trên mọi trang, dựng card trong Shadow DOM khi bôi đen; tắt bằng `Settings.lookupPage`. |

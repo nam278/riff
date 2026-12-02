@@ -363,7 +363,7 @@ export function BtwDialog({
             ) : null}
           </DrawerHeader>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 pt-2 pb-4">
             {body}
           </div>
         </DrawerContent>

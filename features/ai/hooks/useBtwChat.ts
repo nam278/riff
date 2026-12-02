@@ -126,13 +126,13 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
   const conversation = conversations.get(videoKey) ?? EMPTY_CONVERSATION;
 
   const updateConversation = useCallback(
-    (key: string, update: (current: BtwConversation) => BtwConversation) => {
+    (key: string, update: (latest: BtwConversation) => BtwConversation) => {
       setConversations((previous) => {
-        const current = previous.get(key) ?? EMPTY_CONVERSATION;
+        const latest = previous.get(key) ?? EMPTY_CONVERSATION;
         const next = new Map(previous);
         // Refresh insertion order so the Map behaves as an LRU.
         next.delete(key);
-        next.set(key, update(current));
+        next.set(key, update(latest));
         while (next.size > MAX_CONVERSATIONS) {
           const oldest = next.keys().next().value;
           if (oldest === undefined) {
@@ -195,15 +195,15 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
   const openWith = useCallback(
     (question: string) => {
       const seed = normalizeBtwQuestion(question);
-      updateConversation(videoKey, (current) => {
-        if (current.status === 'loading') {
-          return current;
+      updateConversation(videoKey, (latest) => {
+        if (latest.status === 'loading') {
+          return latest;
         }
         // A locked chat keeps its pinned context, but a new `/btw question`
         // must still land in the composer for the next turn.
-        const base = current.locked
-          ? current
-          : { ...current, pinnedSegment: input.activeSegment };
+        const base = latest.locked
+          ? latest
+          : { ...latest, pinnedSegment: input.activeSegment };
         if (seed.length === 0) {
           return base;
         }
@@ -211,7 +211,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
           ...base,
           draft: seed,
           failure: null,
-          status: current.status === 'error' ? 'idle' : current.status,
+          status: latest.status === 'error' ? 'idle' : latest.status,
         };
       });
       setOpen(true);
@@ -221,15 +221,15 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
 
   const setDraft = useCallback(
     (draft: string) => {
-      updateConversation(videoKey, (current) => {
-        if (current.status === 'loading') {
-          return current;
+      updateConversation(videoKey, (latest) => {
+        if (latest.status === 'loading') {
+          return latest;
         }
         return {
-          ...current,
+          ...latest,
           draft,
           failure: null,
-          status: current.status === 'error' ? 'idle' : current.status,
+          status: latest.status === 'error' ? 'idle' : latest.status,
         };
       });
     },
@@ -238,11 +238,11 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
 
   const setContext = useCallback(
     (context: BtwContext) => {
-      updateConversation(videoKey, (current) => {
-        if (current.locked || current.status === 'loading') {
-          return current;
+      updateConversation(videoKey, (latest) => {
+        if (latest.locked || latest.status === 'loading') {
+          return latest;
         }
-        return { ...current, context };
+        return { ...latest, context };
       });
     },
     [updateConversation, videoKey],
@@ -255,22 +255,22 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
   }, [abortPending, input.activeSegment, updateConversation, videoKey]);
 
   const send = useCallback(() => {
-    const current = conversations.get(videoKey) ?? EMPTY_CONVERSATION;
-    const question = normalizeBtwQuestion(current.draft);
+    const snapshot = conversations.get(videoKey) ?? EMPTY_CONVERSATION;
+    const question = normalizeBtwQuestion(snapshot.draft);
     if (
       question.length === 0 ||
-      current.status === 'loading' ||
+      snapshot.status === 'loading' ||
       pendingRef.current !== null
     ) {
       return;
     }
 
-    const pinnedSegment = current.pinnedSegment;
-    const activeContext = current.locked
-      ? current.context
-      : effectiveContext(current.context, pinnedSegment, input.segments);
-    const contextBlock = current.locked
-      ? current.contextBlock
+    const pinnedSegment = snapshot.pinnedSegment;
+    const activeContext = snapshot.locked
+      ? snapshot.context
+      : effectiveContext(snapshot.context, pinnedSegment, input.segments);
+    const contextBlock = snapshot.locked
+      ? snapshot.contextBlock
       : buildBtwContextBlock({
           context: activeContext,
           title: input.title,
@@ -278,7 +278,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
           activeSegment: pinnedSegment,
           segments: input.segments,
         });
-    const history = current.messages.map(({ role, content }) => ({
+    const history = snapshot.messages.map(({ role, content }) => ({
       role,
       content,
     }));
@@ -292,13 +292,13 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     pendingRef.current = {
       key: videoKey,
       controller,
-      previous: current,
+      previous: snapshot,
       question,
     };
 
-    updateConversation(videoKey, () => ({
-      ...current,
-      messages: [...current.messages, userMessage],
+    updateConversation(videoKey, (latest) => ({
+      ...latest,
+      messages: [...latest.messages, userMessage],
       draft: '',
       status: 'loading',
       failure: null,
@@ -315,8 +315,9 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
           return;
         }
         pendingRef.current = null;
+        // Roll back to the turn before the optimistic user bubble.
         updateConversation(videoKey, () => ({
-          ...current,
+          ...snapshot,
           draft: question,
           status: 'error',
           failure,
@@ -361,13 +362,10 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
           content: answer,
         };
         pendingRef.current = null;
-        updateConversation(videoKey, () => ({
-          ...current,
-          messages: trimBtwHistory([
-            ...current.messages,
-            userMessage,
-            assistantMessage,
-          ]),
+        updateConversation(videoKey, (latest) => ({
+          ...latest,
+          // `latest` already holds the optimistic user bubble.
+          messages: trimBtwHistory([...latest.messages, assistantMessage]),
           context: activeContext,
           contextBlock,
           locked: true,

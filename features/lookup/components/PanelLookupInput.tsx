@@ -3,7 +3,10 @@ import { useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { parseBtwCommand } from '@/features/ai/btw';
+import {
+  BTW_QUESTION_MAX_LENGTH,
+  parseBtwCommand,
+} from '@/features/ai/btw';
 import {
   MAX_LOOKUP_LENGTH,
   normalizeLookupText,
@@ -30,6 +33,12 @@ export function PanelLookupInput({
   const btw = btwEnabled ? parseBtwCommand(text) : null;
   const isBtw = btw !== null;
   const actionLabel = isBtw ? 'Hỏi AI' : 'Tra từ';
+  // `/btw` questions are allowed to be much longer than a dictionary query.
+  // Keep the larger cap whenever the command is available so a pasted
+  // `/btw …` is not truncated before the parser sees it.
+  const inputMaxLength = btwEnabled
+    ? BTW_QUESTION_MAX_LENGTH + '/btw '.length
+    : MAX_LOOKUP_LENGTH;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -75,7 +84,7 @@ export function PanelLookupInput({
         }
         autoComplete="off"
         className="h-8 border-2 border-foreground text-sm font-bold"
-        maxLength={MAX_LOOKUP_LENGTH}
+        maxLength={inputMaxLength}
         onChange={(event) => setText(event.target.value)}
         placeholder={placeholder}
         spellCheck={false}

@@ -114,6 +114,18 @@ export function SettingsDialog({
   onClearAiCache,
 }: SettingsDialogProps) {
   const [tab, setTab] = useState('appearance');
+  // Keep the AI tab mounted after its first visit so an unsaved key or
+  // manually typed model ID survives switching tabs without loading the
+  // catalog on every Settings open.
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<string>>(
+    () => new Set(['appearance']),
+  );
+  const selectTab = (value: string) => {
+    setTab(value);
+    setVisitedTabs((previous) =>
+      previous.has(value) ? previous : new Set(previous).add(value),
+    );
+  };
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -129,7 +141,7 @@ export function SettingsDialog({
           className="flex min-h-0 flex-col gap-2"
           onValueChange={(value) => {
             if (typeof value === 'string') {
-              setTab(value);
+              selectTab(value);
             }
           }}
           value={tab}
@@ -238,7 +250,11 @@ export function SettingsDialog({
             </div>
           </TabsContent>
 
-          <TabsContent className="min-h-0 overflow-y-auto pr-0.5" value="ai">
+          <TabsContent
+            className="min-h-0 overflow-y-auto pr-0.5"
+            keepMounted={visitedTabs.has('ai')}
+            value="ai"
+          >
             <div className="flex flex-col gap-2.5">
               <PreferenceToggle
                 checked={btw.enabled}

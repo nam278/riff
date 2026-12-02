@@ -249,7 +249,6 @@ export function usePanelState() {
     controlsDisabled,
     manualDisabled,
     watchSegmentId,
-    displayActiveSegment,
     lookup,
     translation,
     segmentTranslations,

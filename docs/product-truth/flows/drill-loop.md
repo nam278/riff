@@ -112,14 +112,15 @@ Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-devic
 - Nút **Xoá cache** xoá toàn bộ `ai-translation:*` và session cache; xoá video cũng xoá cache của video đó.
 - OpenCode Go dành cho traffic coding-agent; dịch nhiều có thể chạm giới hạn. Thêm provider mới là thêm preset trong `lib/ai/providers.ts`, không fork client.
 
-#### 1.4.2. `/btw` hỏi AI một lần
+#### 1.4.2. `/btw` chat hỏi AI nối tiếp
 
-Toggle **Bật /btw hỏi AI** trong **Cài đặt → AI**, mặc định tắt. Khi bật, gõ `/btw` hoặc `/btw <câu hỏi>` trong ô tra từ rồi Enter → dialog **Hỏi AI**; `/btw` một mình mở ô câu hỏi rỗng. `/btwfoo` không phải lệnh; toggle tắt thì text đi theo đường tra từ bình thường.
+Toggle **Bật /btw hỏi AI** trong **Cài đặt → AI**, mặc định tắt. Khi bật, gõ `/btw` hoặc `/btw <câu hỏi>` trong ô tra từ rồi Enter → chat **Hỏi AI** (bottom drawer ở panel hẹp dưới 768px, dialog ở panel rộng); `/btw` một mình giữ câu đang gõ nếu có. `/btwfoo` không phải lệnh; toggle tắt thì text đi theo đường tra từ bình thường.
 
-- Ngữ cảnh **Không / Câu này / Cả video**, mặc định Không. **Câu này** đóng băng câu đang học lúc mở dialog; **Cả video** gửi transcript đã join, cắt còn 12.000 ký tự kèm ghi chú.
-- Dùng đúng provider/key/model/effort của AI hiện tại; chưa có key → lỗi `not-configured`, không gọi mạng. Request có **Dừng**, đóng dialog/đổi video/đổi mode thì abort.
-- Trả lời một lần trong dialog, text thuần, cuộn được, lỗi có **Thử lại**; không streaming, không chat nhiều lượt.
-- Không lưu câu hỏi/trả lời vào storage, không cache, không đụng stack tra từ hay cache bản dịch. Ô nhập vẫn hiện khi tra từ tắt nhưng `/btw` bật; submit thường bị bỏ.
+- Chat gắn theo từng video, sống trong phiên panel (Map tối đa 10 video gần nhất): đóng chat hoặc chuyển video rồi quay lại vẫn còn; đóng panel/reload mất. **Cuộc trò chuyện mới** xoá chat + ngữ cảnh của video hiện tại.
+- Ngữ cảnh **Không / Câu này / Cả video**, chọn một lần cho cả cuộc chat. **Câu này** đóng băng câu đang học lúc mở chat; **Cả video** gửi transcript đã join, cắt còn 12.000 ký tự kèm ghi chú. Ngữ cảnh khoá sau câu trả lời đầu tiên, hiện badge; New chat mở lại chip. Context block gửi kèm mọi request; các lượt sau chỉ gửi lịch sử + câu mới, tối đa 12 lượt gần nhất.
+- Dùng đúng provider/key/model/effort của AI hiện tại; chưa có key → lỗi `not-configured`, không gọi mạng. Request có **Dừng**; Dừng, New chat, đổi video hoặc đóng panel thì abort; đóng chat không abort, câu trả lời vẫn vào chat của video đó.
+- Bong bóng **Bạn** / **AI**, text thuần, cuộn được; Enter gửi, Shift+Enter xuống dòng, tôn trọng IME tiếng Việt. Lỗi trả câu hỏi về ô nhập + **Thử lại**, không thêm lượt lỗi vào lịch sử; không streaming, không markdown.
+- Không lưu câu hỏi/trả lời vào storage, không cache, không đụng stack tra từ hay cache bản dịch/drill. Ô nhập vẫn hiện khi tra từ tắt nhưng `/btw` bật; submit thường bị bỏ.
 
 ### 1.5. Ghi âm
 
