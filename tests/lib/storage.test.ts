@@ -611,6 +611,23 @@ describe('index migration', () => {
     expect(area.data.has(aiKey('opencode-go'))).toBe(false);
   });
 
+  it('reports a failed AI key read instead of pretending the key is missing', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const originalGet = area.get;
+
+    area.get = async (keys?: string | string[] | null) => {
+      if (keys === aiKey('opencode-go')) {
+        throw new Error('transient storage failure');
+      }
+      return originalGet(keys);
+    };
+
+    await expect(storage.getAiKey('opencode-go')).rejects.toBeInstanceOf(
+      StorageReadError,
+    );
+  });
+
   it('defaults practice mode to watch for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {

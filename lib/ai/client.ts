@@ -101,9 +101,49 @@ export function isAiAbortError(error: unknown): boolean {
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json();
-  } catch {
+  } catch (error) {
+    if (isAiAbortError(error)) {
+      throw error;
+    }
     return null;
   }
+}
+
+/**
+ * Shared transport rules: network failures become `network`, provider statuses
+ * keep their mapping, and aborts stay caller control flow.
+ */
+async function requestJson(
+  fetchImpl: AiFetch,
+  url: string,
+  init: RequestInit,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetchImpl(url, { ...init, signal });
+  } catch (error) {
+    if (isAiAbortError(error)) {
+      throw error;
+    }
+    throw new AiError('network', 'Network request failed');
+  }
+
+  const payload = await readJson(response);
+  if (!response.ok) {
+    throw aiErrorForStatus(response.status, payloadMessage(payload));
+  }
+  return payload;
+}
+
+function createSessionId(): string {
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    typeof globalThis.crypto.randomUUID === 'function'
+  ) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `riff-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
 function priceOf(value: unknown): number | null {
@@ -135,7 +175,7 @@ export function parseAiModels(
     if (!isRecord(raw)) {
       continue;
     }
-    if (raw.type !== undefined && raw.type !== 'chat') {
+    if (raw.type !== 'chat') {
       continue;
     }
     const id = trimmed(raw.id);
@@ -306,23 +346,12 @@ export async function listModels(
   fetchImpl: AiFetch = fetch,
   signal?: AbortSignal,
 ): Promise<AiModel[]> {
-  let response: Response;
-  try {
-    response = await fetchImpl(provider.modelsUrl, {
-      headers: JSON_HEADERS,
-      signal,
-    });
-  } catch (error) {
-    if (isAiAbortError(error)) {
-      throw error;
-    }
-    throw new AiError('network', 'Network request failed');
-  }
-
-  const payload = await readJson(response);
-  if (!response.ok) {
-    throw aiErrorForStatus(response.status, payloadMessage(payload));
-  }
+  const payload = await requestJson(
+    fetchImpl,
+    provider.modelsUrl,
+    { headers: JSON_HEADERS },
+    signal,
+  );
   return parseAiModels(provider, payload);
 }
 
@@ -347,26 +376,24 @@ export async function complete(
   if (apiKey.length > 0) {
     headers.Authorization = `Bearer ${apiKey}`;
   }
+  if (provider.sessionHeader !== undefined) {
+    const sessionId = input.sessionId?.trim();
+    headers[provider.sessionHeader] =
+      sessionId !== undefined && sessionId.length > 0
+        ? sessionId
+        : createSessionId();
+  }
 
-  let response: Response;
-  try {
-    response = await fetchImpl(url, {
+  const payload = await requestJson(
+    fetchImpl,
+    url,
+    {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      signal: input.signal,
-    });
-  } catch (error) {
-    if (isAiAbortError(error)) {
-      throw error;
-    }
-    throw new AiError('network', 'Network request failed');
-  }
-
-  const payload = await readJson(response);
-  if (!response.ok) {
-    throw aiErrorForStatus(response.status, payloadMessage(payload));
-  }
+    },
+    input.signal,
+  );
 
   const text = extractAiText(payload);
   if (text === null) {
@@ -395,25 +422,16 @@ export async function getUsage(
     throw new AiError('not-configured', 'API key is not configured');
   }
 
-  let response: Response;
-  try {
-    response = await fetchImpl(usageUrl, {
+  const payload = await requestJson(
+    fetchImpl,
+    usageUrl,
+    {
       headers: {
         ...JSON_HEADERS,
         Authorization: `Bearer ${key}`,
       },
-      signal,
-    });
-  } catch (error) {
-    if (isAiAbortError(error)) {
-      throw error;
-    }
-    throw new AiError('network', 'Network request failed');
-  }
-
-  const payload = await readJson(response);
-  if (!response.ok) {
-    throw aiErrorForStatus(response.status, payloadMessage(payload));
-  }
+    },
+    signal,
+  );
   return parseAiUsageSnapshot(payload);
 }

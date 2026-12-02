@@ -773,26 +773,28 @@ export function createRiffStorage(
     await ensureConfigured();
     const key = aiKey(providerId);
 
-    let raw: unknown;
-    try {
-      raw = await readValue(key);
-    } catch {
-      return null;
-    }
-    if (typeof raw !== 'string') {
-      if (raw !== undefined) {
-        await serialize(async () => {
+    // Read, validate and clean up inside one serialized task so a concurrent
+    // `setAiKey` cannot be deleted by a stale cleanup.
+    return serialize(async () => {
+      let raw: unknown;
+      try {
+        raw = await readValue(key);
+      } catch (error) {
+        throw new StorageReadError(key, error);
+      }
+      if (typeof raw !== 'string') {
+        if (raw !== undefined) {
           try {
             await area.remove(key);
           } catch {
             // Best effort; the next read retries the cleanup.
           }
-        });
+        }
+        return null;
       }
-      return null;
-    }
-    const value = raw.trim();
-    return value.length > 0 ? value : null;
+      const value = raw.trim();
+      return value.length > 0 ? value : null;
+    });
   }
 
   async function setAiKey(

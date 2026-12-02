@@ -33,7 +33,10 @@ function modelPayload() {
         type: 'chat',
         modalities: { output: ['text'] },
         capabilities: {
-          reasoning: { supported: true, effort: ['low', 'high', 'max'] },
+          reasoning: {
+            supported: true,
+            effort: ['low', 'low', 'high', 'max'],
+          },
         },
         api: {
           'chat-completions': {
@@ -64,6 +67,10 @@ function modelPayload() {
         name: 'Image only',
         type: 'chat',
         modalities: { output: ['image'] },
+      },
+      {
+        id: 'untyped-model',
+        name: 'Untyped',
       },
     ],
   };
@@ -108,6 +115,23 @@ describe('parseAiModels', () => {
   it('returns an empty list for a malformed catalog', () => {
     expect(parseAiModels(OPENCODE_GO_PROVIDER, null)).toEqual([]);
     expect(parseAiModels(OPENCODE_GO_PROVIDER, { data: 'nope' })).toEqual([]);
+  });
+
+  it('dedupes efforts and reads numeric prices', () => {
+    const models = parseAiModels(OPENCODE_GO_PROVIDER, {
+      data: [
+        {
+          id: 'numeric-price',
+          type: 'chat',
+          capabilities: { reasoning: { effort: ['low', 'low', 'max'] } },
+          cost: { text: { input: 0.2, output: 0.7 } },
+        },
+      ],
+    });
+
+    expect(models[0]?.efforts).toEqual(['low', 'max']);
+    expect(models[0]?.inputPrice).toBe(0.2);
+    expect(models[0]?.outputPrice).toBe(0.7);
   });
 });
 
@@ -189,14 +213,40 @@ describe('complete', () => {
       headers: expect.objectContaining({
         Authorization: 'Bearer sk-test',
         'Content-Type': 'application/json',
+        'x-opencode-session': expect.any(String),
       }),
     });
+    expect(
+      (init?.headers as Record<string, string>)['x-opencode-session']?.length,
+    ).toBeGreaterThan(0);
     expect(JSON.parse(String(init?.body))).toMatchObject({
       model: 'deepseek-v4.1-flash',
       messages: [{ role: 'user', content: 'hello' }],
       stream: false,
       reasoning_effort: 'low',
     });
+  });
+
+  it('uses a caller-provided routing session', async () => {
+    const fetchMock = vi.fn<AiFetch>().mockResolvedValue(
+      jsonResponse({ choices: [{ message: { content: 'ok' } }] }),
+    );
+
+    await complete(
+      OPENCODE_GO_PROVIDER,
+      {
+        apiKey: 'key',
+        model: model(),
+        messages: [{ role: 'user', content: 'hello' }],
+        sessionId: '  riff-session  ',
+      },
+      fetchMock,
+    );
+
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    expect(
+      (init?.headers as Record<string, string>)['x-opencode-session'],
+    ).toBe('riff-session');
   });
 
   it('rejects a missing key without calling the provider', async () => {
@@ -310,6 +360,22 @@ describe('complete', () => {
         vi.fn<AiFetch>().mockRejectedValue(abort),
       ),
     ).rejects.toBe(abort);
+
+    const bodyAbort = new Response(null, { status: 200 });
+    bodyAbort.json = async () => {
+      throw abort;
+    };
+    await expect(
+      complete(
+        OPENCODE_GO_PROVIDER,
+        {
+          apiKey: 'key',
+          model: model(),
+          messages: [{ role: 'user', content: 'hello' }],
+        },
+        vi.fn<AiFetch>().mockResolvedValue(bodyAbort),
+      ),
+    ).rejects.toBe(abort);
   });
 });
 
@@ -421,5 +487,16 @@ describe('listModels and getUsage', () => {
         vi.fn<AiFetch>().mockResolvedValue(jsonResponse({}, 401)),
       ),
     ).rejects.toMatchObject({ kind: 'unauthorized' });
+  });
+
+  it('skips usage for a provider without a usage endpoint', async () => {
+    const fetchMock = vi.fn<AiFetch>();
+    const provider = {
+      ...OPENCODE_GO_PROVIDER,
+      usageUrl: undefined,
+    };
+
+    await expect(getUsage(provider, 'key', fetchMock)).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

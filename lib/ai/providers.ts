@@ -17,6 +17,7 @@ export const OPENCODE_GO_PROVIDER: AiProvider = {
   modelsUrl: 'https://opencode.ai/inference/go/v1/models',
   chatBaseUrl: 'https://opencode.ai/inference/go/openai/v1',
   usageUrl: 'https://opencode.ai/inference/go/v1/usage',
+  sessionHeader: 'x-opencode-session',
   requiresKey: true,
 };
 

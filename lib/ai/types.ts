@@ -14,6 +14,8 @@ export type AiProvider = {
   chatBaseUrl: string;
   /** Optional remaining-usage endpoint, provider-specific. */
   usageUrl?: string;
+  /** Header used for routing/prompt-cache affinity, when the provider needs it. */
+  sessionHeader?: string;
   requiresKey: boolean;
 };
 
@@ -92,6 +94,8 @@ export type AiCompleteInput = {
   model: AiModel;
   effort?: string | null;
   messages: AiMessage[];
+  /** Stable per-conversation id; the client creates one when omitted. */
+  sessionId?: string;
   signal?: AbortSignal;
 };
 
