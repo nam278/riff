@@ -9,7 +9,9 @@ import {
   getTrackName,
   hasCaptionPot,
   isCaptionContentType,
+  isTrackTranslatable,
   mergeCuesIntoSegments,
+  mergeTranslationFlags,
   normalizeRuntimeCaptionTracks,
   parseJson3,
   parseSrv3,
@@ -290,9 +292,111 @@ describe('buildCaptionFetchUrl', () => {
     expect(url.searchParams.getAll('c')).toEqual(['WEB']);
   });
 
+  it('adds tlang=vi for translated captions', () => {
+    const built = buildCaptionFetchUrl(
+      'https://www.youtube.com/api/timedtext?v=1&lang=en&pot=abc',
+      'srv3',
+      'vi',
+    );
+    expect(built).not.toBeNull();
+
+    const url = new URL(built!);
+    expect(url.searchParams.get('lang')).toBe('en');
+    expect(url.searchParams.get('tlang')).toBe('vi');
+    expect(url.searchParams.getAll('tlang')).toEqual(['vi']);
+  });
+
+  it('replaces an existing tlang instead of appending a second one', () => {
+    const built = buildCaptionFetchUrl(
+      'https://www.youtube.com/api/timedtext?v=1&lang=en&tlang=fr',
+      'srv3',
+      'vi',
+    );
+    const url = new URL(built!);
+    expect(url.searchParams.getAll('tlang')).toEqual(['vi']);
+  });
+
   it('returns null for unusable input', () => {
     expect(buildCaptionFetchUrl('')).toBeNull();
     expect(buildCaptionFetchUrl('://bad')).toBeNull();
+  });
+});
+
+describe('mergeTranslationFlags', () => {
+  it('fills a missing runtime flag from the matching page track', () => {
+    const runtime = [
+      {
+        baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=en&pot=abc',
+        languageCode: 'en',
+        vssId: '.en',
+      },
+    ];
+    const page = [
+      {
+        baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=en',
+        languageCode: 'en',
+        vssId: '.en',
+        isTranslatable: true,
+      },
+    ];
+
+    expect(mergeTranslationFlags(runtime, page)).toEqual([
+      {
+        ...runtime[0],
+        isTranslatable: true,
+      },
+    ]);
+  });
+
+  it('keeps explicit flags and falls back to language when vssId differs', () => {
+    const runtime = [
+      {
+        baseUrl: 'a',
+        languageCode: 'en',
+        isTranslatable: false,
+      },
+      {
+        baseUrl: 'b',
+        languageCode: 'en-GB',
+      },
+    ];
+    const page = [
+      {
+        baseUrl: 'c',
+        languageCode: 'en-GB',
+        isTranslatable: true,
+      },
+    ];
+
+    expect(mergeTranslationFlags(runtime, page)).toEqual([
+      runtime[0],
+      { ...runtime[1], isTranslatable: true },
+    ]);
+  });
+});
+
+describe('isTrackTranslatable', () => {
+  it('requires an explicit isTranslatable=true', () => {
+    expect(
+      isTrackTranslatable({
+        baseUrl: 'https://www.youtube.com/api/timedtext?v=1',
+        languageCode: 'en',
+        isTranslatable: true,
+      }),
+    ).toBe(true);
+    expect(
+      isTrackTranslatable({
+        baseUrl: 'https://www.youtube.com/api/timedtext?v=1',
+        languageCode: 'en',
+        isTranslatable: false,
+      }),
+    ).toBe(false);
+    expect(
+      isTrackTranslatable({
+        baseUrl: 'https://www.youtube.com/api/timedtext?v=1',
+        languageCode: 'en',
+      }),
+    ).toBe(false);
   });
 });
 

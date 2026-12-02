@@ -125,12 +125,20 @@ function handleRuntimeMessage(
         typeof (msg as { videoId?: unknown }).videoId === 'string'
           ? (msg as { videoId: string }).videoId
           : '';
-      void fetchTranscript(videoId, {
-        findVideo,
-        requestPlayerData,
-        readCurrentVideoId,
-        getDocumentTitle: () => document.title,
-      }).then(
+      const translateTo =
+        (msg as { translateTo?: unknown }).translateTo === 'vi'
+          ? 'vi'
+          : undefined;
+      void fetchTranscript(
+        videoId,
+        {
+          findVideo,
+          requestPlayerData,
+          readCurrentVideoId,
+          getDocumentTitle: () => document.title,
+        },
+        translateTo,
+      ).then(
         sendResponse,
         () => sendResponse({ ok: false, reason: 'fetch-failed' }),
       );

@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  DEFAULT_TRANSLATION_SOURCE,
   TRANSLATION_SOURCE_LANG,
   TRANSLATION_TARGET_LANG,
   createTranslatorClient,
   onDeviceStatusCopy,
   readTranslatorPort,
+  resolveTranslationSource,
+  translationForRange,
+  translationSourceLabel,
+  translationStatusCopy,
+  youtubeTranslationHint,
   type TranslatorCreateOptions,
   type TranslatorPort,
 } from '../lib/translation';
@@ -86,6 +92,108 @@ describe('onDeviceStatusCopy', () => {
       label: 'Lỗi dịch',
       action: 'retry',
     });
+  });
+});
+
+describe('translation source rules', () => {
+  it('defaults to auto and labels every choice', () => {
+    expect(DEFAULT_TRANSLATION_SOURCE).toBe('auto');
+    expect(translationSourceLabel('auto')).toBe('Tự động');
+    expect(translationSourceLabel('on-device')).toBe('On-device');
+    expect(translationSourceLabel('youtube')).toBe('YouTube');
+  });
+
+  it('lets auto use on-device only when the model is ready', () => {
+    expect(resolveTranslationSource('auto', 'available')).toBe('on-device');
+    expect(resolveTranslationSource('auto', 'downloadable')).toBe('youtube');
+    expect(resolveTranslationSource('auto', 'downloading')).toBe('youtube');
+    expect(resolveTranslationSource('auto', 'unavailable')).toBe('youtube');
+    expect(resolveTranslationSource('auto', 'unsupported')).toBe('youtube');
+  });
+
+  it('honours an explicit source without starting a download in auto', () => {
+    expect(resolveTranslationSource('on-device', 'downloadable')).toBe(
+      'on-device',
+    );
+    expect(resolveTranslationSource('youtube', 'available')).toBe('youtube');
+  });
+});
+
+describe('translationForRange', () => {
+  const cues = [
+    { startMs: 0, endMs: 2000, text: 'Xin chào' },
+    { startMs: 2000, endMs: 5000, text: 'mọi người' },
+    { startMs: 5000, endMs: 7000, text: 'Tạm biệt' },
+  ];
+
+  it('joins overlapping cues in time order and dedupes text', () => {
+    expect(translationForRange(cues, 1500, 4500)).toBe(
+      'Xin chào mọi người',
+    );
+    expect(
+      translationForRange(
+        [
+          { startMs: 0, endMs: 3000, text: 'Xin chào' },
+          { startMs: 1000, endMs: 4000, text: 'Xin chào' },
+        ],
+        500,
+        2500,
+      ),
+    ).toBe('Xin chào');
+  });
+
+  it('falls back to the nearest cue within 500ms', () => {
+    expect(translationForRange(cues, 7100, 7500)).toBe('Tạm biệt');
+    expect(translationForRange(cues, 7600, 9000)).toBeNull();
+  });
+
+  it('returns null for empty, invalid or too-far ranges', () => {
+    expect(translationForRange([], 0, 1000)).toBeNull();
+    expect(translationForRange(cues, 4000, 4000)).toBeNull();
+    expect(translationForRange(cues, 2000, 6000)).not.toBeNull();
+  });
+});
+
+describe('translationStatusCopy', () => {
+  it('labels the actual source when ready', () => {
+    expect(translationStatusCopy('ready', 'on-device')).toMatchObject({
+      label: 'On-device',
+    });
+    expect(translationStatusCopy('ready', 'youtube')).toMatchObject({
+      label: 'YouTube',
+    });
+  });
+
+  it('shows the YouTube fetch and failure copy', () => {
+    expect(translationStatusCopy('checking', 'youtube').hint).toContain(
+      'YouTube',
+    );
+    expect(
+      translationStatusCopy('not-translatable', 'youtube', null),
+    ).toMatchObject({ label: 'Không có bản dịch', action: 'retry' });
+    expect(
+      translationStatusCopy('error', 'youtube', null, 'fetch-failed').hint,
+    ).toContain('Không tải được');
+  });
+
+  it('keeps on-device download copy', () => {
+    expect(translationStatusCopy('downloadable', 'on-device')).toMatchObject({
+      action: 'download',
+    });
+    expect(
+      translationStatusCopy('downloading', 'on-device', 0.5).label,
+    ).toBe('Đang tải 50%');
+  });
+});
+
+describe('youtubeTranslationHint', () => {
+  it('explains missing translations and retryable failures', () => {
+    expect(youtubeTranslationHint('not-translatable')).toContain(
+      'không có bản dịch tiếng Việt',
+    );
+    expect(youtubeTranslationHint('fetch-failed')).toContain('Không tải được');
+    expect(youtubeTranslationHint('missing')).toContain('Không tìm thấy');
+    expect(youtubeTranslationHint('no-video')).toContain('Không lấy được');
   });
 });
 

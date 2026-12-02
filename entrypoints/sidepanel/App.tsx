@@ -36,8 +36,8 @@ import { SavedVideosDialog } from './SavedVideosDialog';
 import { useAbaPlayback } from './hooks/useAbaPlayback';
 import { useDrill } from './hooks/useDrill';
 import { useProgressPersistence } from './hooks/useProgressPersistence';
-import { useOnDeviceTranslation } from './hooks/useOnDeviceTranslation';
 import { useRecorder } from './hooks/useRecorder';
+import { useRiffTranslation } from './hooks/useRiffTranslation';
 import { useRiffSession } from './hooks/useRiffSession';
 import { useThemePreference } from './hooks/useThemePreference';
 import { useTranslationPreference } from './hooks/useTranslationPreference';
@@ -78,6 +78,7 @@ export default function App() {
   const view = useRiffStore(
     useShallow((state) => ({
       status: state.status,
+      tabId: state.tabId,
       videoId: state.videoId,
       video: state.video,
       segments: state.segments,
@@ -143,13 +144,18 @@ export default function App() {
   const translationText =
     translationPreference.enabled &&
     view.rangeSource === 'segment' &&
-    activeSegment
+    activeSegment &&
+    activeSegment.text.trim().length > 0
       ? activeSegment.text
       : null;
-  const translation = useOnDeviceTranslation(
-    translationText,
-    translationPreference.enabled,
-  );
+  const translation = useRiffTranslation({
+    enabled: translationPreference.enabled,
+    source: translationPreference.source,
+    text: translationText,
+    range,
+    videoId: view.videoId,
+    tabId: view.tabId,
+  });
   const riffDurationMs = range ? range.endMs - range.startMs : 0;
   const drill = useDrill(view.loopPhase, view.loopDoneCount);
   const recorder = useRecorder({
@@ -608,10 +614,15 @@ export default function App() {
 
           {translationText !== null && activeSegment ? (
             <TranslationCard
+              action={translation.action}
               english={activeSegment.text}
+              hint={translation.hint}
+              label={translation.label}
               onDownload={translation.download}
               onRetry={translation.retry}
+              onSourceChange={translationPreference.setSource}
               progress={translation.progress}
+              source={translationPreference.source}
               status={translation.status}
               translation={translation.translation}
             />

@@ -462,6 +462,13 @@ export function transcriptFailureCopy(reason: TranscriptFailureReason): Transcri
           'Kết nối tới YouTube lỗi hoặc bị chặn. Đặt A/B thủ công để tiếp tục luyện.',
         tone: 'warning',
       };
+    case 'not-translatable':
+      return {
+        title: 'Video không có bản dịch tiếng Việt',
+        description:
+          'Track tiếng Anh của video này không cho phép dịch. Bạn vẫn luyện được bằng phụ đề gốc.',
+        tone: 'warning',
+      };
     case 'blocked':
       return {
         title: 'YouTube chặn lấy phụ đề',

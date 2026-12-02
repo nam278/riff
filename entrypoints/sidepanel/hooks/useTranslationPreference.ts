@@ -1,19 +1,25 @@
 /**
- * Translation on/off preference (ticket #16): persisted in `Index.settings`
- * and defaulted off. Mirrors `useThemePreference` so the two header toggles
- * behave the same on mount.
+ * Translation preferences (tickets #16–#17): on/off and source persisted in
+ * `Index.settings`. Mirrors `useThemePreference` so header controls behave the
+ * same on mount and a click wins over the slower storage read.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { DEFAULT_SETTINGS, getRiffStorage } from '@/lib/storage';
+import type { TranslationSource } from '@/lib/translation';
 
 export function useTranslationPreference(): {
   enabled: boolean;
+  source: TranslationSource;
   setEnabled: (enabled: boolean) => void;
+  setSource: (source: TranslationSource) => void;
 } {
   const [enabled, setEnabledState] = useState(
     DEFAULT_SETTINGS.translationEnabled,
+  );
+  const [source, setSourceState] = useState<TranslationSource>(
+    DEFAULT_SETTINGS.translationSource,
   );
   /** A user click wins over the slower mount-time index read. */
   const userPickedRef = useRef(false);
@@ -28,8 +34,9 @@ export function useTranslationPreference(): {
           return;
         }
         setEnabledState(index.settings.translationEnabled);
+        setSourceState(index.settings.translationSource);
       } catch {
-        // Storage unavailable: keep the default (off).
+        // Storage unavailable: keep the defaults (off, auto).
       }
     })();
 
@@ -51,5 +58,18 @@ export function useTranslationPreference(): {
     })();
   }, []);
 
-  return { enabled, setEnabled };
+  const setSource = useCallback((next: TranslationSource) => {
+    userPickedRef.current = true;
+    setSourceState(next);
+
+    void (async () => {
+      try {
+        await getRiffStorage().updateSettings({ translationSource: next });
+      } catch {
+        // The in-memory source still works for this panel session.
+      }
+    })();
+  }, []);
+
+  return { enabled, source, setEnabled, setSource };
 }

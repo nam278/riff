@@ -17,6 +17,7 @@ import {
   type PlayerPlayabilityStatus,
 } from '../lib/player-relay';
 import {
+  mergeTranslationFlags,
   normalizeRuntimeCaptionTracks,
   parseYouTubeUrl,
 } from '../lib/youtube';
@@ -139,7 +140,10 @@ function readPlayerData(): PlayerData {
           : null) ??
         (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : ''),
     },
-    tracks: runtimeTracks.length > 0 ? runtimeTracks : pageTracks,
+    tracks:
+      runtimeTracks.length > 0
+        ? mergeTranslationFlags(runtimeTracks, pageTracks)
+        : pageTracks,
     playabilityStatus:
       initialMatches && initial?.playabilityStatus
         ? {

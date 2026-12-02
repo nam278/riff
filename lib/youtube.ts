@@ -186,6 +186,39 @@ export function getTrackName(track: CaptionTrack): string {
   return track.name?.simpleText ?? track.name?.runs?.[0]?.text ?? '';
 }
 
+/** YouTube only translates tracks that explicitly allow it. */
+export function isTrackTranslatable(track: CaptionTrack): boolean {
+  return track.isTranslatable === true;
+}
+
+/**
+ * Runtime tracks do not always repeat `isTranslatable`. Fill a missing flag
+ * from the matching page-response track (same vssId, else same language) so a
+ * translated fetch is not rejected just because the runtime shape was sparse.
+ */
+export function mergeTranslationFlags(
+  runtimeTracks: readonly CaptionTrack[],
+  pageTracks: readonly CaptionTrack[],
+): CaptionTrack[] {
+  return runtimeTracks.map((track) => {
+    if (track.isTranslatable !== undefined) {
+      return track;
+    }
+    const byVssId =
+      track.vssId !== undefined
+        ? pageTracks.find((candidate) => candidate.vssId === track.vssId)
+        : undefined;
+    const match =
+      byVssId ??
+      pageTracks.find(
+        (candidate) => candidate.languageCode === track.languageCode,
+      );
+    return match?.isTranslatable !== undefined
+      ? { ...track, isTranslatable: match.isTranslatable }
+      : track;
+  });
+}
+
 /**
  * Build a fetchable caption URL. `baseUrl` may be absolute, root-relative, or
  * slashless-relative (resolved against youtube.com), and may be HTML-escaped or
@@ -236,6 +269,7 @@ export function buildCaptionUrl(baseUrl: string, format: CaptionFormat = 'srv3')
 export function buildCaptionFetchUrl(
   baseUrl: string,
   format: CaptionFormat = 'srv3',
+  translateTo?: string | null,
 ): string | null {
   const built = buildCaptionUrl(baseUrl, format);
   if (!built) {
@@ -244,6 +278,10 @@ export function buildCaptionFetchUrl(
 
   const url = new URL(built);
   url.searchParams.set('c', 'WEB');
+  if (translateTo) {
+    // Replace an existing tlang rather than appending a second one.
+    url.searchParams.set('tlang', translateTo);
+  }
   return url.toString();
 }
 

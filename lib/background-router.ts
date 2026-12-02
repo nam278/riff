@@ -38,7 +38,10 @@ export type RouterPorts = {
   getTab: (tabId: number) => Promise<RouterTab | undefined>;
   queryActiveTab: () => Promise<RouterTab | undefined>;
   sendToTab: (tabId: number, message: Msg) => Promise<unknown>;
-  fetchFallback: (videoId: string) => Promise<TranscriptResult>;
+  fetchFallback: (
+    videoId: string,
+    options?: { translateTo?: 'vi' },
+  ) => Promise<TranscriptResult>;
 };
 
 const COMMAND_TYPES = new Set<Msg['type']>([
@@ -75,6 +78,7 @@ const ALL_FAILURE_REASONS = new Set<TranscriptFailureReason>([
   'empty-track',
   'parse-failed',
   'fetch-failed',
+  'not-translatable',
 ]);
 
 /**
@@ -167,6 +171,13 @@ function readCommand(value: unknown): Msg | null {
   if (
     value.type === 'FETCH_TRANSCRIPT' &&
     (typeof value.videoId !== 'string' || value.videoId.length === 0)
+  ) {
+    return null;
+  }
+  if (
+    value.type === 'FETCH_TRANSCRIPT' &&
+    value.translateTo !== undefined &&
+    value.translateTo !== 'vi'
   ) {
     return null;
   }
@@ -339,7 +350,9 @@ async function routeFetchTranscript(
     return contentResult;
   }
 
-  return ports.fetchFallback(message.videoId);
+  return ports.fetchFallback(message.videoId, {
+    translateTo: message.translateTo,
+  });
 }
 
 type FallbackGate = 'match' | 'no-video' | 'unknown';

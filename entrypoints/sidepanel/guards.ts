@@ -34,6 +34,7 @@ const FAILURE_REASONS = new Set<TranscriptFailureReason>([
   'empty-track',
   'parse-failed',
   'fetch-failed',
+  'not-translatable',
 ]);
 
 const TRACK_KINDS = new Set(['manual', 'asr']);

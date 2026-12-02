@@ -241,6 +241,35 @@ describe('transcript result contract', () => {
       parserVersion: PARSER_VERSION,
     });
   });
+
+  it('labels translated captions vi while keeping the source track kind', () => {
+    const result = createTranscriptResult({
+      videoId: 'dQw4w9WgXcQ',
+      title: 'A talk',
+      channel: 'A channel',
+      durationMs: 598_000,
+      thumbnailUrl: '',
+      selection: {
+        kind: 'asr',
+        track: {
+          baseUrl: 'https://www.youtube.com/api/timedtext?v=dQw4w9WgXcQ&lang=en',
+          languageCode: 'en',
+          isTranslatable: true,
+        },
+      },
+      parsed: {
+        ok: true,
+        format: 'srv3',
+        cues: [],
+        segments: [
+          { id: 'seg_1000', startMs: 1000, endMs: 4000, text: 'Xin chào.' },
+        ],
+      },
+      lang: 'vi',
+    });
+
+    expect(result).toMatchObject({ track: 'asr', lang: 'vi' });
+  });
 });
 
 

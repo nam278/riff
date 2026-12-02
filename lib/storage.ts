@@ -25,6 +25,10 @@
 import { z } from 'zod';
 
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
+import {
+  DEFAULT_TRANSLATION_SOURCE,
+  type TranslationSource,
+} from './translation';
 
 export type RiffStatus = 'new' | 'again' | 'good';
 
@@ -84,6 +88,8 @@ export type Settings = {
   theme: ThemeMode;
   /** v1.2 translation card; off by default. */
   translationEnabled: boolean;
+  /** v1.2 translation source; `auto` uses on-device only when ready. */
+  translationSource: TranslationSource;
 };
 
 export type Index = {
@@ -102,6 +108,7 @@ export const DEFAULT_SETTINGS: Settings = {
   uiLang: 'vi',
   theme: 'system',
   translationEnabled: false,
+  translationSource: DEFAULT_TRANSLATION_SOURCE,
 };
 
 export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -258,8 +265,9 @@ const settingsSchema = z
     uiLang: z.enum(['vi', 'en']),
     // Optional so indexes written before the theme setting keep their values.
     theme: z.enum(['light', 'dark', 'system']).default('system'),
-    // Optional so indexes written before v1.2 default translation off.
+    // Optional so indexes written before v1.2 default translation off/auto.
     translationEnabled: z.boolean().default(false),
+    translationSource: z.enum(['auto', 'on-device', 'youtube']).default('auto'),
   })
   .strict();
 

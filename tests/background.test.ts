@@ -196,6 +196,72 @@ describe('fetchAndroidTranscript', () => {
     expect(captionUrl.searchParams.getAll('c')).toEqual(['WEB']);
   });
 
+  it('requests tlang=vi and labels a translated result vi', async () => {
+    const fetchMock = mockFetch({
+      player: androidPlayer({
+        captions: {
+          playerCaptionsTracklistRenderer: {
+            captionTracks: [
+              {
+                baseUrl: CAPTION_URL,
+                languageCode: 'en',
+                vssId: '.en',
+                isTranslatable: true,
+              },
+            ],
+          },
+        },
+      }),
+    });
+
+    const result = await fetchAndroidTranscript(VIDEO_ID, {
+      fetch: fetchMock,
+      timeoutMs: 1000,
+      translateTo: 'vi',
+    });
+
+    expect(result).toMatchObject({ ok: true, track: 'manual', lang: 'vi' });
+    const captionCall = fetchMock.mock.calls.find(
+      ([url]) => String(url).includes('/api/timedtext'),
+    );
+    expect(captionCall).toBeDefined();
+    const captionUrl = new URL(String(captionCall![0]));
+    expect(captionUrl.searchParams.getAll('tlang')).toEqual(['vi']);
+    expect(captionUrl.searchParams.get('lang')).toBe('en');
+  });
+
+  it('returns not-translatable without fetching captions', async () => {
+    const fetchMock = mockFetch({
+      player: androidPlayer({
+        captions: {
+          playerCaptionsTracklistRenderer: {
+            captionTracks: [
+              {
+                baseUrl: CAPTION_URL,
+                languageCode: 'en',
+                vssId: '.en',
+                isTranslatable: false,
+              },
+            ],
+          },
+        },
+      }),
+    });
+
+    await expect(
+      fetchAndroidTranscript(VIDEO_ID, {
+        fetch: fetchMock,
+        timeoutMs: 1000,
+        translateTo: 'vi',
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'not-translatable' });
+    expect(
+      fetchMock.mock.calls.some(([url]) =>
+        String(url).includes('/api/timedtext'),
+      ),
+    ).toBe(false);
+  });
+
   it('falls back for missing title, channel, length, and thumbnail metadata', async () => {
     const fetchMock = mockFetch({
       player: androidPlayer({

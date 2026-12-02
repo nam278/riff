@@ -1,5 +1,6 @@
 /**
- * Chrome Translator API adapter (design spec v1.2, ticket #16).
+ * Translation sources and Chrome Translator API adapter (design spec v1.2,
+ * tickets #16–#17).
  *
  * Pure TypeScript: the browser global is injected as a small port so Vitest
  * can exercise the client without Chrome. The client owns the cached
@@ -7,8 +8,211 @@
  * create/translate. No text leaves the device.
  */
 
+import type { Segment, TranscriptFailureReason } from './messages';
+
 export const TRANSLATION_SOURCE_LANG = 'en';
 export const TRANSLATION_TARGET_LANG = 'vi';
+
+export type TranslationSource = 'auto' | 'on-device' | 'youtube';
+export const DEFAULT_TRANSLATION_SOURCE: TranslationSource = 'auto';
+
+export type ResolvedTranslationSource = 'on-device' | 'youtube';
+
+export function translationSourceLabel(source: TranslationSource): string {
+  switch (source) {
+    case 'auto':
+      return 'Tự động';
+    case 'on-device':
+      return 'On-device';
+    case 'youtube':
+      return 'YouTube';
+  }
+}
+
+/**
+ * Auto means on-device only when the model is already usable. Downloadable,
+ * downloading and unavailable all fall through to YouTube without starting a
+ * model download.
+ */
+export function resolveTranslationSource(
+  source: TranslationSource,
+  availability: TranslatorAvailability | 'unsupported',
+): ResolvedTranslationSource {
+  switch (source) {
+    case 'youtube':
+      return 'youtube';
+    case 'on-device':
+      return 'on-device';
+    case 'auto':
+      return availability === 'available' ? 'on-device' : 'youtube';
+  }
+}
+
+/** How far outside the riff a translated cue may still be a match. */
+export const TRANSLATION_NEAREST_MS = 500;
+
+function cleanCueText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Pick the translated caption text for `[startMs, endMs]`: overlap first,
+ * then the nearest cue within 500ms, otherwise null. Overlapping cues are
+ * joined in time order with duplicate text removed.
+ */
+export function translationForRange(
+  segments: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[],
+  startMs: number,
+  endMs: number,
+  nearestMs: number = TRANSLATION_NEAREST_MS,
+): string | null {
+  if (
+    !Number.isFinite(startMs) ||
+    !Number.isFinite(endMs) ||
+    endMs <= startMs
+  ) {
+    return null;
+  }
+
+  const overlapping = segments
+    .filter((segment) => segment.endMs > startMs && segment.startMs < endMs)
+    .slice()
+    .sort((a, b) => a.startMs - b.startMs);
+
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  for (const segment of overlapping) {
+    const text = cleanCueText(segment.text);
+    if (text && !seen.has(text)) {
+      seen.add(text);
+      parts.push(text);
+    }
+  }
+  if (parts.length > 0) {
+    return parts.join(' ');
+  }
+
+  let best: { distance: number; text: string } | null = null;
+  for (const segment of segments) {
+    const text = cleanCueText(segment.text);
+    if (!text) {
+      continue;
+    }
+    const distance =
+      segment.endMs <= startMs
+        ? startMs - segment.endMs
+        : segment.startMs >= endMs
+          ? segment.startMs - endMs
+          : 0;
+    if (distance > nearestMs) {
+      continue;
+    }
+    if (best === null || distance < best.distance) {
+      best = { distance, text };
+    }
+  }
+  return best?.text ?? null;
+}
+
+export type YouTubeTranslationFailure =
+  | TranscriptFailureReason
+  | 'missing'
+  | 'route-failed';
+
+export type RiffTranslationStatus =
+  | OnDeviceTranslationStatus
+  | 'not-translatable'
+  | 'missing';
+
+/**
+ * Badge label, hint and action for the card. On-device statuses keep the
+ * ticket #16 copy; YouTube failures use the reason-specific hint.
+ */
+export function translationStatusCopy(
+  status: RiffTranslationStatus,
+  activeSource: ResolvedTranslationSource | null,
+  progress: number | null = null,
+  failureReason: YouTubeTranslationFailure | null = null,
+): TranslationStatusCopy {
+  switch (status) {
+    case 'ready':
+      return {
+        label:
+          activeSource === 'youtube'
+            ? 'YouTube'
+            : activeSource === 'on-device'
+              ? 'On-device'
+              : 'Sẵn sàng',
+        hint: null,
+        action: null,
+      };
+    case 'checking':
+      if (activeSource === 'youtube') {
+        return {
+          label: 'YouTube',
+          hint: 'Đang lấy bản dịch từ YouTube…',
+          action: null,
+        };
+      }
+      if (activeSource === 'on-device') {
+        return {
+          label: 'On-device',
+          hint: 'Đang dịch trên máy…',
+          action: null,
+        };
+      }
+      return {
+        label: 'Đang kiểm tra',
+        hint: 'Đang kiểm tra nguồn dịch…',
+        action: null,
+      };
+    case 'not-translatable':
+      return {
+        label: 'Không có bản dịch',
+        hint: youtubeTranslationHint('not-translatable'),
+        action: 'retry',
+      };
+    case 'missing':
+      return {
+        label: 'Chưa khớp',
+        hint: youtubeTranslationHint('missing'),
+        action: 'retry',
+      };
+    case 'error':
+      if (activeSource === 'youtube') {
+        return {
+          label: 'Lỗi dịch',
+          hint: youtubeTranslationHint(failureReason ?? 'fetch-failed'),
+          action: 'retry',
+        };
+      }
+      return onDeviceStatusCopy('error');
+    default:
+      return onDeviceStatusCopy(status, progress);
+  }
+}
+
+/** Vietnamese hint for a failed YouTube translation fetch or alignment. */
+export function youtubeTranslationHint(
+  reason: YouTubeTranslationFailure,
+): string {
+  switch (reason) {
+    case 'not-translatable':
+      return 'Video này không có bản dịch tiếng Việt.';
+    case 'empty-track':
+      return 'YouTube không trả về bản dịch cho video này.';
+    case 'fetch-failed':
+      return 'Không tải được bản dịch từ YouTube.';
+    case 'no-captions':
+      return 'Video không có phụ đề để dịch.';
+    case 'missing':
+      return 'Không tìm thấy bản dịch khớp với câu này.';
+    case 'route-failed':
+      return 'Không kết nối được tới YouTube.';
+    default:
+      return 'Không lấy được bản dịch tiếng Việt từ video này.';
+  }
+}
 
 export type TranslatorAvailability =
   | 'unavailable'
@@ -105,8 +309,15 @@ export function onDeviceStatusCopy(
         action: 'download',
       };
     case 'downloading': {
+      if (progress === null) {
+        return {
+          label: 'Đang tải gói',
+          hint: 'Chrome đang tải gói dịch — giữ side panel mở.',
+          action: null,
+        };
+      }
       const percent = Math.round(
-        Math.min(1, Math.max(0, progress ?? 0)) * 100,
+        Math.min(1, Math.max(0, progress)) * 100,
       );
       return {
         label: `Đang tải ${percent}%`,
