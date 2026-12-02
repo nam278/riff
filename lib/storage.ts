@@ -78,6 +78,8 @@ export type GapMode = 'short' | 'normal' | 'long';
 export type UiLang = 'vi' | 'en';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
+/** Visual skin, independent of light/dark. Comic is the original look. */
+export type ThemeStyle = 'comic' | 'minimal';
 
 export type Settings = {
   /** Legacy v1.1 repeat default; v1.2 one-shot playback no longer reads it. */
@@ -87,6 +89,8 @@ export type Settings = {
   gapMode: GapMode;
   uiLang: UiLang;
   theme: ThemeMode;
+  /** v1.5 visual skin; `comic` keeps the hard-outline look. */
+  themeStyle: ThemeStyle;
   /** v1.2 translation card; off by default. */
   translationEnabled: boolean;
   /** v1.2 translation source; `auto` uses on-device only when ready. */
@@ -102,6 +106,8 @@ export type Settings = {
   lookupDoubleClick: boolean;
   /** Open the result card on selection; otherwise show a small Tra button. */
   lookupAutoOpen: boolean;
+  /** Page-wide lookup, not just the transcript; needs all-sites content access. */
+  lookupPage: boolean;
 };
 
 export type Index = {
@@ -119,6 +125,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gapMode: 'normal',
   uiLang: 'vi',
   theme: 'system',
+  themeStyle: 'comic',
   translationEnabled: false,
   translationSource: DEFAULT_TRANSLATION_SOURCE,
   practiceMode: 'watch',
@@ -127,6 +134,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lookupSelection: true,
   lookupDoubleClick: false,
   lookupAutoOpen: true,
+  lookupPage: true,
 };
 
 export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -283,6 +291,7 @@ const settingsSchema = z
     uiLang: z.enum(['vi', 'en']),
     // Optional so indexes written before the theme setting keep their values.
     theme: z.enum(['light', 'dark', 'system']).default('system'),
+    themeStyle: z.enum(['comic', 'minimal']).default('comic'),
     // Optional so indexes written before v1.2 default translation off/auto.
     translationEnabled: z.boolean().default(false),
     translationSource: z.enum(['auto', 'on-device', 'youtube']).default('auto'),
@@ -295,6 +304,7 @@ const settingsSchema = z
     lookupSelection: z.boolean().default(true),
     lookupDoubleClick: z.boolean().default(false),
     lookupAutoOpen: z.boolean().default(true),
+    lookupPage: z.boolean().default(true),
   })
   .strict();
 

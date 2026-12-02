@@ -2,16 +2,16 @@
 
 Luyện tiếng Anh bằng những đoạn lời nói thật, ngắn — ngay trên YouTube.
 
-Extension Chrome: mở video → side panel lấy caption và chia câu → nghe một riff → ghi âm nhắc lại → so với bản gốc. Bật bản dịch EN–VI để hiểu nghĩa từng câu; chuyển sang **Xem** để phát liên tục như YouTube với transcript highlight và bấm câu để tua. Bôi đen một từ/cụm trong transcript để tra nghĩa ngay trong panel.
+Extension Chrome: mở video → side panel lấy caption và chia câu → nghe một riff → ghi âm nhắc lại → so với bản gốc. Bật bản dịch EN–VI để hiểu nghĩa từng câu; chuyển sang **Xem** để phát liên tục như YouTube với transcript highlight và bấm câu để tua. Bôi đen một từ/cụm trong transcript hoặc trên bất kỳ trang web nào để tra nghĩa ngay tại chỗ.
 
 ## Chế độ
 
 - **Xem** — video phát liên tục bằng control của YouTube; side panel hiện transcript + bản dịch, highlight câu đang phát, tự cuộn theo câu (bật/tắt trong Cài đặt), bấm một câu để tua tới đó và phát tiếp. Không ghi âm, không tự lặp. Đây là chế độ mặc định.
 - **Luyện** — repeat-after: nghe một riff đúng một lượt, video dừng, rồi ghi âm nhắc lại; nghe A/B/A, đánh dấu Đạt/Chưa. Không caption vẫn luyện được bằng A/B thủ công.
 
-Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube**. Theme, tự cuộn, bản dịch và trigger tra từ nằm trong **Cài đặt** (bánh răng ở header).
+Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube**. Kiểu giao diện **Comic / Gọn**, chế độ **Sáng / Tối / Hệ thống**, tự cuộn, bản dịch và trigger tra từ nằm trong **Cài đặt** (bánh răng ở header).
 
-**Tra từ:** bôi đen text tiếng Anh trong transcript (hoặc bật click đúp một từ trong Cài đặt). Từ đơn có phiên âm, definition, ví dụ và nghĩa VI; cụm từ có nghĩa VI. Kết quả cache trong phiên. Đây là tính năng duy nhất gửi chữ đã chọn ra ngoài, tới `dictionaryapi.dev` và MyMemory; có thể tắt trong Cài đặt. Transcript, bản ghi, tiến độ và bản dịch transcript vẫn nằm trên máy — không tài khoản, không API key, không backend.
+**Tra từ:** bôi đen text tiếng Anh trong transcript hoặc trên bất kỳ trang web nào (hoặc bật click đúp một từ trong Cài đặt). Từ đơn có phiên âm, definition, ví dụ, nghĩa VI và phát âm bằng TTS trên máy; cụm từ có nghĩa VI. Kết quả cache trong phiên. Đây là tính năng duy nhất gửi chữ đã chọn ra ngoài, tới `dictionaryapi.dev` và MyMemory; có thể tắt trong Cài đặt. Tra trên mọi trang cần quyền đọc trang khi cài; tắt toggle thì không chạy. Transcript, bản ghi, tiến độ và bản dịch transcript vẫn nằm trên máy — không tài khoản, không API key, không backend.
 
 Nói đuổi (shadowing đồng thời) và dictation vẫn ở roadmap.
 

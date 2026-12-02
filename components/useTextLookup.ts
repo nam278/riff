@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   LookupError,
+  isLookupTextValid,
   lookupText,
   normalizeLookupText,
   type LookupAnchor,
@@ -20,12 +21,17 @@ type UseTextLookupOptions = {
   selection: boolean;
   doubleClick: boolean;
   autoOpen: boolean;
+  /** Closes the card when it changes; panel passes the video id. */
   videoId: string | null;
+  /** `panel` only accepts transcript text; `page` accepts any page selection. */
+  scope?: 'panel' | 'page';
 };
 
 const TRIGGER_SCOPE = '[data-lookup-scope]';
 const TRIGGER_TEXT = '[data-lookup-text]';
 const LOOKUP_CARD = '[data-lookup-card]';
+const NON_TEXT_INPUT =
+  'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
 const DRAG_THRESHOLD_PX = 4;
 
 function anchorFromRange(range: Range): LookupAnchor {
@@ -61,6 +67,7 @@ export function useTextLookup({
   doubleClick: doubleClickTrigger,
   autoOpen,
   videoId,
+  scope = 'panel',
 }: UseTextLookupOptions): {
   state: LookupState;
   open: () => void;
@@ -142,15 +149,24 @@ export function useTextLookup({
         return;
       }
       const text = normalizeLookupText(selection.toString());
-      if (!text) {
+      if (!text || !isLookupTextValid(text)) {
         return;
       }
 
       const anchorElement = elementForNode(selection.anchorNode);
-      if (
-        anchorElement === null ||
-        anchorElement.closest(TRIGGER_SCOPE) === null ||
-        anchorElement.closest(TRIGGER_TEXT) === null
+      if (anchorElement === null) {
+        return;
+      }
+      if (scope === 'panel') {
+        if (
+          anchorElement.closest(TRIGGER_SCOPE) === null ||
+          anchorElement.closest(TRIGGER_TEXT) === null
+        ) {
+          return;
+        }
+      } else if (
+        anchorElement.closest(LOOKUP_CARD) !== null ||
+        anchorElement.closest(NON_TEXT_INPUT) !== null
       ) {
         return;
       }
@@ -202,7 +218,7 @@ export function useTextLookup({
       document.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [close, doubleClickTrigger, enabled, run, selectionTrigger]);
+  }, [close, doubleClickTrigger, enabled, run, scope, selectionTrigger]);
 
   useEffect(() => {
     close();

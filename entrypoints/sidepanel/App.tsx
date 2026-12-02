@@ -57,7 +57,7 @@ import { useRecorder } from './hooks/useRecorder';
 import { useRiffTranslation } from './hooks/useRiffTranslation';
 import { useSegmentTranslations } from './hooks/useSegmentTranslations';
 import { useRiffSession } from './hooks/useRiffSession';
-import { useTextLookup } from './hooks/useTextLookup';
+import { useTextLookup } from '@/components/useTextLookup';
 import { useThemePreference } from './hooks/useThemePreference';
 import { useTranslationPreference } from './hooks/useTranslationPreference';
 import {
@@ -95,7 +95,7 @@ export default function App() {
   const lookupPreference = useLookupPreference();
   const session = useRiffSession(mode);
   useProgressPersistence();
-  const { theme, setTheme } = useThemePreference();
+  const { theme, style: themeStyle, setTheme, setStyle } = useThemePreference();
   const translationPreference = useTranslationPreference();
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -854,8 +854,10 @@ export default function App() {
           onAutoScrollChange={autoScrollPreference.setEnabled}
           onOpenChange={setSettingsOpen}
           onThemeChange={setTheme}
+          onThemeStyleChange={setStyle}
           open={settingsOpen}
           theme={theme}
+          themeStyle={themeStyle}
           translation={{
             action: translation.action,
             download: translation.download,

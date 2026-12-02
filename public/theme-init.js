@@ -16,6 +16,16 @@
     // Blocked storage: fall back to the OS preference.
   }
 
+  var style = 'comic';
+  try {
+    var storedStyle = window.localStorage.getItem('riff-theme-style');
+    if (storedStyle === 'comic' || storedStyle === 'minimal') {
+      style = storedStyle;
+    }
+  } catch (error) {
+    // Blocked storage: fall back to the comic skin.
+  }
+
   var prefersDark = false;
   try {
     prefersDark =
@@ -28,5 +38,6 @@
   var root = document.documentElement;
   root.classList.toggle('dark', dark);
   root.dataset.theme = mode;
+  root.dataset.themeStyle = style;
   root.style.colorScheme = dark ? 'dark' : 'light';
 })();

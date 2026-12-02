@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { applyDomTheme } from '../entrypoints/sidepanel/apply-theme';
 import {
   THEME_ORDER,
+  THEME_STYLE_ORDER,
   isThemeMode,
+  isThemeStyle,
   nextTheme,
   resolveTheme,
   themeLabel,
+  themeStyleLabel,
 } from '../lib/theme';
 
 type FakeRoot = NonNullable<Parameters<typeof applyDomTheme>[2]>;
@@ -64,14 +67,24 @@ describe('theme guards and labels', () => {
     expect(themeLabel('dark')).toBe('Tối');
     expect(themeLabel('system')).toBe('Hệ thống');
   });
+
+  it('guards the visual skins and labels them', () => {
+    expect(THEME_STYLE_ORDER).toEqual(['comic', 'minimal']);
+    expect(isThemeStyle('comic')).toBe(true);
+    expect(isThemeStyle('minimal')).toBe(true);
+    expect(isThemeStyle('sepia')).toBe(false);
+    expect(themeStyleLabel('comic')).toBe('Comic');
+    expect(themeStyleLabel('minimal')).toBe('Gọn');
+  });
 });
 
 describe('applyDomTheme', () => {
   it('applies light, dark, and system to the html element', () => {
     const light = themeRoot();
-    applyDomTheme('light', true, light.root);
+    applyDomTheme('light', true, light.root, 'minimal');
     expect(light.classes.has('dark')).toBe(false);
     expect(light.root.dataset.theme).toBe('light');
+    expect(light.root.dataset.themeStyle).toBe('minimal');
     expect(light.root.style.colorScheme).toBe('light');
 
     const dark = themeRoot();

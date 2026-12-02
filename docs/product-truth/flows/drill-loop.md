@@ -131,12 +131,12 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 
 ### 1.8. Tra từ/cụm từ
 
-**Cài đặt → Tra từ & cụm từ** bật/tắt và chọn trigger. Mặc định bôi đen bật, click đúp tắt; cả hai có thể bật cùng lúc.
+**Cài đặt → Tra từ & cụm từ** bật/tắt và chọn trigger. Mặc định bôi đen bật, click đúp tắt; cả hai có thể bật cùng lúc. **Tra từ trên mọi trang** mặc định bật: content script riêng dựng card trong Shadow DOM trên bất kỳ trang web nào, bỏ qua input/contenteditable.
 
-- Bôi đen text tiếng Anh trong câu (selection phải bắt đầu trong vùng chữ EN) → card neo dưới/trên vùng chọn. `lookupAutoOpen` bật thì mở ngay; tắt thì hiện nút **Tra** nhỏ.
+- Bôi đen text tiếng Anh trong câu hoặc trên trang (selection phải bắt đầu trong vùng chữ EN với panel) → card neo dưới/trên vùng chọn. `lookupAutoOpen` bật thì mở ngay; tắt thì hiện nút **Tra** nhỏ.
 - Từ đơn: nghĩa VI + phiên âm/audio + definition/ví dụ. Cụm từ: nghĩa VI. Nguồn: `dictionaryapi.dev` + `mymemory.translated.net`, không key; cache session.
-- Click thường vẫn phát/chọn câu. Khi click đúp bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở.
-- Card đóng khi click ra ngoài, scroll, Escape, đổi video/mode; auto-scroll tạm dừng khi card mở.
+- Click thường hoặc nút **Phát** trên row vẫn phát/chọn câu; drag chọn chữ không phát. Khi click đúp bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở.
+- Card đóng khi click ra ngoài, scroll, Escape, đổi video/mode/navigation; auto-scroll tạm dừng khi card mở. Phát âm dùng TTS trên máy, không gọi audio CDN.
 - API lỗi → card có lỗi + Thử lại; dictionary lỗi vẫn giữ nghĩa VI, translation lỗi vẫn giữ definition.
 
 ## 2. Đường lui và trạng thái lỗi

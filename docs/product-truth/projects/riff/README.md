@@ -36,8 +36,8 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 | **modes** | Chế độ Luyện/Xem: capability, chuyển mode sạch, seek/highlight khi Xem | Parse transcript, recorder |
 | **drill** | Repeat-after, recording, A/B/A, rating Đạt/Chưa | Transcript, playback timing |
 | **translation** | Bản dịch EN–VI: source resolution, on-device Translator, YouTube `tlang=vi`, căn cue, danh sách EN+VI + thanh trạng thái | Loop, drill state |
-| **lookup** | Tra từ/cụm từ: selection trigger, Free Dictionary API + MyMemory, card, cache/error | Loop, drill, storage transcript |
-| **settings** | Dialog Cài đặt: theme, tự cuộn, bản dịch, trigger lookup; persist `Settings` | Loop, drill |
+| **lookup** | Tra từ/cụm từ: selection trigger (panel + mọi trang), Free Dictionary API + MyMemory, TTS, card, cache/error | Loop, drill, storage transcript |
+| **settings** | Dialog Cài đặt: kiểu Comic/Gọn, sáng/tối, tự cuộn, bản dịch, trigger lookup; persist `Settings` | Loop, drill |
 | **library** | `chrome.storage.local`: video, progress, loop mark, riff status | UI, playback |
 
 ## 4. Nguyên tắc
@@ -53,7 +53,7 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 
 ## 5. Trạng thái
 
-V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Xem / Luyện** (mặc định Xem, Xem đứng đầu picker) với tự cuộn câu đang phát bật/tắt được, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. V1.4 (issue #28) gom theme/tự cuộn/bản dịch/trigger tra từ vào dialog **Cài đặt** và thêm tra từ/cụm từ bằng bôi đen với API công khai không key. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
+V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback, drill/loop, recorder, rating và storage. V1.1 bổ sung theme Sáng/Tối/Hệ thống (ADR-0001) và sửa luồng quyền micro. V1.2 chuyển riff sang phát một lượt + phát lại thủ công, bỏ countdown ghi âm và thêm bản dịch EN–VI bật/tắt với ba nguồn. V1.3 (issue #25) thêm chế độ **Xem / Luyện** (mặc định Xem, Xem đứng đầu picker) với tự cuộn câu đang phát bật/tắt được, bỏ card bản dịch lặp câu, cho panel kéo giãn theo chiều rộng Chrome và thêm license MIT. V1.4 (issue #28) gom theme/tự cuộn/bản dịch/trigger tra từ vào dialog **Cài đặt** và thêm tra từ/cụm từ bằng bôi đen với API công khai không key. V1.5 thêm kiểu **Comic/Gọn**, tra từ trên mọi trang bằng content script Shadow DOM, nút **Phát** riêng trên từng row và phát âm TTS trên máy. Checklist thủ công và go/no-go caption vẫn là điều kiện phát hành.
 
 ## 6. Đọc tiếp
 

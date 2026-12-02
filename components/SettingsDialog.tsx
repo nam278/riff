@@ -12,8 +12,15 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { TranslationBar } from '@/components/TranslationBar';
 import type { LookupPreference } from '@/lib/lookup';
-import { isThemeMode, themeLabel, THEME_ORDER } from '@/lib/theme';
-import type { ThemeMode } from '@/lib/storage';
+import {
+  isThemeMode,
+  isThemeStyle,
+  themeLabel,
+  themeStyleLabel,
+  THEME_ORDER,
+  THEME_STYLE_ORDER,
+} from '@/lib/theme';
+import type { ThemeMode, ThemeStyle } from '@/lib/storage';
 import type {
   RiffTranslationStatus,
   TranslationSource,
@@ -38,6 +45,8 @@ type SettingsDialogProps = {
   onOpenChange: (open: boolean) => void;
   theme: ThemeMode;
   onThemeChange: (theme: ThemeMode) => void;
+  themeStyle: ThemeStyle;
+  onThemeStyleChange: (style: ThemeStyle) => void;
   autoScroll: boolean;
   onAutoScrollChange: (enabled: boolean) => void;
   translation: TranslationSettings;
@@ -108,6 +117,8 @@ export function SettingsDialog({
   onOpenChange,
   theme,
   onThemeChange,
+  themeStyle,
+  onThemeStyleChange,
   autoScroll,
   onAutoScrollChange,
   translation,
@@ -124,27 +135,58 @@ export function SettingsDialog({
         </DialogHeader>
 
         <Section title="Giao diện">
-          <ToggleGroup
-            aria-label="Giao diện"
-            className="comic-shadow-sm w-full rounded-lg border-2 border-foreground bg-card p-0.5"
-            onValueChange={(values) => {
-              const next = values[0];
-              if (isThemeMode(next)) {
-                onThemeChange(next);
-              }
-            }}
-            value={[theme]}
-          >
-            {THEME_ORDER.map((mode) => (
-              <ToggleGroupItem
-                className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-                key={mode}
-                value={mode}
-              >
-                {themeLabel(mode)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+              Kiểu
+            </span>
+            <ToggleGroup
+              aria-label="Kiểu giao diện"
+              className="comic-shadow-sm w-full rounded-lg border-2 border-foreground bg-card p-0.5"
+              onValueChange={(values) => {
+                const next = values[0];
+                if (isThemeStyle(next)) {
+                  onThemeStyleChange(next);
+                }
+              }}
+              value={[themeStyle]}
+            >
+              {THEME_STYLE_ORDER.map((style) => (
+                <ToggleGroupItem
+                  className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                  key={style}
+                  value={style}
+                >
+                  {themeStyleLabel(style)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+              Chế độ
+            </span>
+            <ToggleGroup
+              aria-label="Chế độ sáng tối"
+              className="comic-shadow-sm w-full rounded-lg border-2 border-foreground bg-card p-0.5"
+              onValueChange={(values) => {
+                const next = values[0];
+                if (isThemeMode(next)) {
+                  onThemeChange(next);
+                }
+              }}
+              value={[theme]}
+            >
+              {THEME_ORDER.map((mode) => (
+                <ToggleGroupItem
+                  className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                  key={mode}
+                  value={mode}
+                >
+                  {themeLabel(mode)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
         </Section>
 
         <Section title="Học">
@@ -217,14 +259,21 @@ export function SettingsDialog({
                 câu trễ khoảng 200ms để không phát riff trước khi card mở.
               </p>
               <PreferenceToggle
+                checked={lookup.page}
+                hint="Bôi đen ở bất kỳ trang web nào, không chỉ transcript. Cần quyền đọc trang khi cài."
+                label="Tra từ trên mọi trang"
+                onChange={lookup.setPage}
+              />
+              <PreferenceToggle
                 checked={lookup.autoOpen}
                 hint="Tắt để hiện nút “Tra” nhỏ cạnh vùng chọn thay vì mở card ngay."
                 label="Tự mở kết quả"
                 onChange={lookup.setAutoOpen}
               />
               <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
-                Tra từ gửi chữ đã chọn tới dictionaryapi.dev và MyMemory. Bản
-                dịch transcript vẫn chạy local.
+                Tra từ gửi chữ đã chọn tới dictionaryapi.dev và MyMemory; bật
+                “mọi trang” thì chữ bôi đen trên bất kỳ trang nào cũng được gửi.
+                Bản dịch transcript và phát âm vẫn chạy trên máy.
               </p>
             </>
           ) : null}

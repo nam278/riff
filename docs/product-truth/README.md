@@ -13,7 +13,7 @@ Riff là Chrome extension (Manifest V3) để luyện tiếng Anh bằng cách *
 
 Một **riff** là một đoạn **4–12 giây** (target 4–8 giây). Người dùng mở một video bất kỳ, side panel lấy caption và chia thành từng câu, chọn một câu, nghe nó phát một lượt, bấm phát lại khi cần, ghi âm giọng mình, rồi nghe lại và so với bản gốc. Bản dịch EN–VI là tuỳ chọn, mặc định tắt. Chế độ **Xem** (mặc định) cho phát liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bôi đen một từ/cụm trong transcript để tra nghĩa.
 
-V1.4 có hai chế độ: **Xem** chỉ đọc–nghe, không ghi âm; **Luyện** drill bằng **Nhắc lại (repeat-after)** — nghe hết riff rồi nói. Cài đặt gom trong một dialog: giao diện, tự cuộn, bản dịch và trigger tra từ. **Nói đuổi (shadow đồng thời)** và dictation để sau. Hạ tầng được thiết kế quanh riff — segment, loop, ghi âm, lưu trữ — để các kỹ thuật sau chỉ là thêm một chế độ.
+V1.5 có hai chế độ: **Xem** chỉ đọc–nghe, không ghi âm; **Luyện** drill bằng **Nhắc lại (repeat-after)** — nghe hết riff rồi nói. Cài đặt gom trong một dialog: kiểu giao diện (Comic/Gọn), sáng/tối, tự cuộn, bản dịch và trigger tra từ. Tra từ chạy cả trên transcript lẫn bất kỳ trang web nào. **Nói đuổi (shadow đồng thời)** và dictation để sau. Hạ tầng được thiết kế quanh riff — segment, loop, ghi âm, lưu trữ — để các kỹ thuật sau chỉ là thêm một chế độ.
 
 ## 2. Ai dùng và để làm gì
 
@@ -49,8 +49,8 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 7. Hoạt động xuyên navigation của YouTube SPA; xử lý ads/tab ẩn/video đổi.
 8. Bật/tắt bản dịch EN–VI; chọn nguồn Tự động/On-device/YouTube; danh sách hiện EN+VI và thanh dịch mảnh giữ control.
 9. Chuyển **Xem / Luyện**: Xem phát liên tục, highlight câu đang phát, tự cuộn theo câu (bật/tắt), bấm câu để tua (mặc định); Luyện giữ drill repeat-after; đổi mode dừng sạch loop/ghi âm và giữ vị trí video.
-10. **Cài đặt** trong panel: giao diện, tự cuộn, bản dịch và trigger tra từ; áp dụng ngay, lưu local.
-11. **Tra từ/cụm từ**: bôi đen text EN trong transcript (click đúp một từ là tuỳ chọn) → card nghĩa VI; từ đơn có phiên âm/definition/ví dụ từ `dictionaryapi.dev`, nghĩa VI từ MyMemory; cache session, lỗi có Thử lại.
+10. **Cài đặt** trong panel: kiểu giao diện (Comic/Gọn), sáng/tối, tự cuộn, bản dịch và trigger tra từ; áp dụng ngay, lưu local.
+11. **Tra từ/cụm từ**: bôi đen text EN trong transcript hoặc trên bất kỳ trang web (click đúp một từ là tuỳ chọn) → card nghĩa VI; từ đơn có phiên âm/definition/ví dụ từ `dictionaryapi.dev`, nghĩa VI từ MyMemory, phát âm TTS trên máy; cache session, lỗi có Thử lại.
 
 ## 5. V1 không làm gì
 

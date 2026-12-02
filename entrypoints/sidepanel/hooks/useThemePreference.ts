@@ -6,19 +6,32 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { getRiffStorage, type ThemeMode } from '@/lib/storage';
+import {
+  getRiffStorage,
+  type ThemeMode,
+  type ThemeStyle,
+} from '@/lib/storage';
 import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 
-import { applyDomTheme, cacheTheme, readCachedTheme } from '../apply-theme';
+import {
+  applyDomTheme,
+  cacheTheme,
+  cacheThemeStyle,
+  readCachedTheme,
+  readCachedThemeStyle,
+} from '../apply-theme';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 export function useThemePreference(): {
   theme: ThemeMode;
+  style: ThemeStyle;
   resolved: ResolvedTheme;
   setTheme: (mode: ThemeMode) => void;
+  setStyle: (style: ThemeStyle) => void;
 } {
   const [theme, setThemeState] = useState<ThemeMode>(readCachedTheme);
+  const [style, setStyleState] = useState<ThemeStyle>(readCachedThemeStyle);
   const [resolved, setResolved] = useState<ResolvedTheme>(() =>
     resolveTheme(readCachedTheme(), window.matchMedia(DARK_QUERY).matches),
   );
@@ -36,7 +49,9 @@ export function useThemePreference(): {
           return;
         }
         setThemeState(index.settings.theme);
+        setStyleState(index.settings.themeStyle);
         cacheTheme(index.settings.theme);
+        cacheThemeStyle(index.settings.themeStyle);
       } catch {
         // Storage unavailable: keep the cached/default mode.
       }
@@ -51,7 +66,7 @@ export function useThemePreference(): {
   useEffect(() => {
     const media = window.matchMedia(DARK_QUERY);
     const sync = () => {
-      applyDomTheme(theme, media.matches);
+      applyDomTheme(theme, media.matches, document.documentElement, style);
       setResolved(resolveTheme(theme, media.matches));
     };
 
@@ -60,7 +75,7 @@ export function useThemePreference(): {
     return () => {
       media.removeEventListener('change', sync);
     };
-  }, [theme]);
+  }, [style, theme]);
 
   const setTheme = useCallback((mode: ThemeMode) => {
     userPickedRef.current = true;
@@ -76,5 +91,19 @@ export function useThemePreference(): {
     })();
   }, []);
 
-  return { theme, resolved, setTheme };
+  const setStyle = useCallback((next: ThemeStyle) => {
+    userPickedRef.current = true;
+    setStyleState(next);
+    cacheThemeStyle(next);
+
+    void (async () => {
+      try {
+        await getRiffStorage().updateSettings({ themeStyle: next });
+      } catch {
+        // The localStorage mirror still keeps the choice for this origin.
+      }
+    })();
+  }, []);
+
+  return { theme, style, resolved, setTheme, setStyle };
 }

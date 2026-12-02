@@ -7,17 +7,21 @@
  * variant and the CSS variables in `style.css` both key off it.
  */
 
-import type { ThemeMode } from './storage';
+import type { ThemeMode, ThemeStyle } from './storage';
 
 export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_ORDER = ['system', 'light', 'dark'] as const;
+export const THEME_STYLE_ORDER = ['comic', 'minimal'] as const;
 
 /**
  * localStorage mirror key. Must stay in sync with the string read by
  * `public/theme-init.js`, which paints the theme before this module loads.
  */
 export const THEME_COOKIE_KEY = 'riff-theme';
+
+/** Visual-skin mirror read by `public/theme-init.js` before first paint. */
+export const THEME_STYLE_COOKIE_KEY = 'riff-theme-style';
 
 /** Resolve `system` against the OS preference; explicit modes pass through. */
 export function resolveTheme(mode: ThemeMode, prefersDark: boolean): ResolvedTheme {
@@ -46,4 +50,12 @@ export function themeLabel(mode: ThemeMode): string {
 
 export function isThemeMode(value: unknown): value is ThemeMode {
   return value === 'light' || value === 'dark' || value === 'system';
+}
+
+export function themeStyleLabel(style: ThemeStyle): string {
+  return style === 'minimal' ? 'Gọn' : 'Comic';
+}
+
+export function isThemeStyle(value: unknown): value is ThemeStyle {
+  return value === 'comic' || value === 'minimal';
 }

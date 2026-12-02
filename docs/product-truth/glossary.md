@@ -39,8 +39,10 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **bản dịch** | Câu tiếng Việt của riff, hiện ngay dưới EN trong danh sách khi bật Bản dịch trong Cài đặt. Tuỳ chọn, mặc định tắt, chỉ lưu trong session. |
 | **tự cuộn** | Ở chế độ Xem, danh sách tự đưa câu đang phát vào viewport khi câu đổi và hàng đã ra khỏi màn hình. Bật/tắt trong **Cài đặt → Học**, lưu `Settings.autoScroll`, mặc định bật. |
 | **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header; gom giao diện, tự cuộn, bản dịch và trigger tra từ. Không phải trang options riêng. |
-| **tra từ** | Bôi đen từ/cụm tiếng Anh trong transcript (hoặc click đúp nếu bật) để mở card nghĩa. Dùng API ngoài, cache session; không lưu vào vocab. |
-| **lookup card** | Card nổi neo gần vùng chọn, hiện nghĩa VI và (với từ đơn) phiên âm/definition/ví dụ. Đóng khi click ra ngoài, scroll, Escape, đổi video/mode. |
+| **kiểu giao diện** | Skin thị giác độc lập sáng/tối: **Comic** (mặc định, viền mực/shadow cứng/font Bangers) hoặc **Gọn** (neutral, border mảnh, shadow mềm). Lưu `Settings.themeStyle`. |
+| **tra từ** | Bôi đen từ/cụm tiếng Anh trong transcript hoặc trên bất kỳ trang web (hoặc click đúp nếu bật) để mở card nghĩa. Dùng API ngoài, cache session; không lưu vào vocab. |
+| **page lookup** | Content script riêng chạy trên mọi trang, dựng card trong Shadow DOM khi bôi đen; tắt bằng `Settings.lookupPage`. |
+| **lookup card** | Card nổi neo gần vùng chọn, hiện nghĩa VI và (với từ đơn) phiên âm/definition/ví dụ; nút loa đọc bằng TTS trên máy. Đóng khi click ra ngoài, scroll, Escape, đổi video/mode/navigation. |
 | **nguồn dịch** | Cách lấy bản dịch: `Tự động` (on-device nếu sẵn sàng, ngược lại YouTube), `On-device` (Chrome Translator), hoặc `YouTube` (`tlang=vi` trên track EN). Lưu toàn cục. |
 | **on-device translation** | Dịch EN→VI bằng Chrome Translator API ngay trên máy; không gửi text/audio lên server. Gói ngôn ngữ do Chrome quản lý. |
 | **lookup API** | Hai dịch vụ công khai cho tra từ: `dictionaryapi.dev` (definition/phát âm) và MyMemory (EN–VI). Không key; chỉ nhận chữ đã chọn khi người học chủ động tra. |

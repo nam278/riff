@@ -502,6 +502,41 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.theme).toBe('dark');
   });
 
+  it('defaults the visual skin and page lookup for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.themeStyle;
+    delete legacySettings.lookupPage;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.themeStyle).toBe('comic');
+    expect(index.settings.lookupPage).toBe(true);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the visual skin', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    await storage.saveIndex({
+      ...index,
+      settings: { ...index.settings, themeStyle: 'minimal' },
+    });
+
+    expect((await storage.getIndex()).settings.themeStyle).toBe('minimal');
+  });
+
   it('defaults the translation source to auto for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {

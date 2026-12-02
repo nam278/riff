@@ -55,10 +55,12 @@ export type LookupPreference = {
   selection: boolean;
   doubleClick: boolean;
   autoOpen: boolean;
+  page: boolean;
   setEnabled: (enabled: boolean) => void;
   setSelection: (enabled: boolean) => void;
   setDoubleClick: (enabled: boolean) => void;
   setAutoOpen: (enabled: boolean) => void;
+  setPage: (enabled: boolean) => void;
 };
 
 export type LookupResult = {

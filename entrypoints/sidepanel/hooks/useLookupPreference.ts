@@ -14,14 +14,21 @@ type LookupSettings = {
   lookupSelection: boolean;
   lookupDoubleClick: boolean;
   lookupAutoOpen: boolean;
+  lookupPage: boolean;
 };
 
-function fromSettings(settings: LookupSettings): Omit<LookupPreference, 'setEnabled' | 'setSelection' | 'setDoubleClick' | 'setAutoOpen'> {
+type LookupValues = Omit<
+  LookupPreference,
+  'setEnabled' | 'setSelection' | 'setDoubleClick' | 'setAutoOpen' | 'setPage'
+>;
+
+function fromSettings(settings: LookupSettings): LookupValues {
   return {
     enabled: settings.lookupEnabled,
     selection: settings.lookupSelection,
     doubleClick: settings.lookupDoubleClick,
     autoOpen: settings.lookupAutoOpen,
+    page: settings.lookupPage,
   };
 }
 
@@ -32,6 +39,7 @@ export function useLookupPreference(): LookupPreference {
       lookupSelection: DEFAULT_SETTINGS.lookupSelection,
       lookupDoubleClick: DEFAULT_SETTINGS.lookupDoubleClick,
       lookupAutoOpen: DEFAULT_SETTINGS.lookupAutoOpen,
+      lookupPage: DEFAULT_SETTINGS.lookupPage,
     }),
   );
   /** A user click wins over the slower mount-time index read. */
@@ -64,6 +72,7 @@ export function useLookupPreference(): LookupPreference {
       selection: partial.lookupSelection ?? previous.selection,
       doubleClick: partial.lookupDoubleClick ?? previous.doubleClick,
       autoOpen: partial.lookupAutoOpen ?? previous.autoOpen,
+      page: partial.lookupPage ?? previous.page,
     }));
 
     void (async () => {
@@ -91,6 +100,10 @@ export function useLookupPreference(): LookupPreference {
     (enabled: boolean) => persist({ lookupAutoOpen: enabled }),
     [persist],
   );
+  const setPage = useCallback(
+    (enabled: boolean) => persist({ lookupPage: enabled }),
+    [persist],
+  );
 
   return {
     ...preference,
@@ -98,5 +111,6 @@ export function useLookupPreference(): LookupPreference {
     setSelection,
     setDoubleClick,
     setAutoOpen,
+    setPage,
   };
 }
