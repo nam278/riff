@@ -83,7 +83,7 @@ Rules:
 - **Content script — isolated** (`entrypoints/content.ts`): finds `#movie_player video`, reads `currentTime`, obeys play/pause/seek/rate, plays one riff pass, reports SPA/ads/visibility changes. No UI, no drill logic.
 - **Content script — MAIN** (`entrypoints/youtube-main.content.ts`): reads `ytInitialPlayerResponse` and `#movie_player.getAudioTrack()`, posts tracks/metadata to the isolated script. No `chrome.*`, no `eval`.
 - **Background** (`entrypoints/background.ts`): message router, resolves active tab, fallback fetch. Holds no durable state — MV3 kills the worker at any time.
-- **Side panel** (`entrypoints/sidepanel/`): all UI, drill orchestration, recording, `chrome.storage.local`. Never touches the page's `document`.
+- **Side panel** (`app/sidepanel/` shell + `features/`): shell composition, drill orchestration, recording, `chrome.storage.local`. Feature UI/hooks live under `features/<domain>/`; shared UI stays in `components/`. Never touches the page's `document`.
 - **Mic permission page** (`entrypoints/mic-permission/`): grants microphone once from extension origin; side panel cannot reliably prompt.
 
 ### Hard rules
@@ -107,6 +107,7 @@ Rules:
 ```
 riff/
 ├── wxt.config.ts
+├── vitest.config.ts               # @/ alias for tests
 ├── entrypoints/
 │   ├── background.ts              # router + tab resolve + fallback fetch
 │   ├── content.ts                 # video controller + loop + SPA/ads/visibility
@@ -114,13 +115,42 @@ riff/
 │   ├── youtube-main.content.ts    # MAIN world: player response + getAudioTrack
 │   ├── lookup.content.tsx         # page-wide lookup Shadow DOM (all sites)
 │   ├── mic-permission/{index.html,main.tsx,page.css}
-│   └── sidepanel/{index.html,main.tsx,App.tsx,store.ts,rules.ts,guards.ts,progress.ts,messaging.ts,apply-theme.ts,ManualAbPanel.tsx,SavedVideosDialog.tsx,style.css,hooks/}
+│   └── sidepanel/{index.html,main.tsx}
+├── app/sidepanel/
+│   ├── App.tsx                    # wires the controller, renders PanelView
+│   ├── panel-view.tsx             # composition shell
+│   ├── use-panel-controller.ts    # state + drill + cross-feature actions
+│   ├── use-panel-state.ts         # store view, prefs, session, lookup, translation
+│   ├── use-panel-drill.ts         # drill/recorder/A-B-A wiring + transport actions
+│   ├── components/                # panel-{header,content,footer,dialogs}, loading-riffs
+│   ├── store/                     # one shared zustand store, split by slice
+│   ├── rules/                     # pure range/copy/guard helpers, split by concern
+│   ├── guards.ts                  # runtime reply guards
+│   ├── progress.ts                # storage boundary + debounce
+│   ├── messaging.ts               # sendRouteMessage
+│   ├── apply-theme.ts             # .dark + localStorage mirror
+│   ├── fonts.css, style.css
+│   └── hooks/usePracticeModePreference.ts
+├── features/
+│   ├── drill/{components,hooks}   # DrillControls, LoopBar, Rating, Recorder, TakeReview, ManualAbPanel · useDrill, useRecorder + hooks/recorder/, useAbaPlayback
+│   ├── lookup/{components,hooks}  # LookupCard, PageLookupOverlay · useTextLookup, useLookupPreference
+│   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
+│   ├── settings/{components,hooks}# SettingsDialog · useThemePreference
+│   ├── transcript/{components,hooks} # SegmentList · useAutoScrollPreference
+│   └── translation/hooks/         # useRiffTranslation + translation-view, use-translation-request, youtube-translation · useSegmentTranslations, useTranslationPreference
+├── components/
+│   ├── ui/                        # shadcn copy-ins (Base UI, base-nova)
+│   ├── EmptyState.tsx
+│   ├── ModeToggle.tsx
+│   └── TranslationBar.tsx         # shared by panel + SettingsDialog
 ├── lib/{messages,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,modes,cues,lookup,translation,recorder,storage,theme,format,utils}.ts
-├── components/{VideoHeader,SegmentList,ModeToggle,LoopBar,DrillControls,TakeReview,Rating,Recorder,LookupCard,PageLookupOverlay,SettingsDialog,TranslationBar,EmptyState}.tsx + useTextLookup.ts
-├── components/ui/                 # shadcn copy-ins (Base UI, base-nova)
 ├── public/theme-init.js           # áp theme + skin trước paint (CSP-safe)
 ├── styles/page-lookup.css         # token/utility dùng chung cho card trên trang
-└── tests/{youtube,loop,drill,modes,cues,lookup,recorder,storage,format,content,background,background-router,sidepanel-store,sidepanel-theme,sidepanel-messaging,translation,setup}.test.ts + fixtures/youtube.ts
+└── tests/
+    ├── app/sidepanel/{apply-theme,guards,store}.test.ts
+    ├── entrypoints/content/transcript.test.ts
+    ├── lib/{youtube,loop,drill,modes,cues,lookup,lookup-settings,recorder,storage,format,background-transcript,background-router,translation,shared-translator,utils}.test.ts
+    └── fixtures/youtube.ts
 ```
 
 ## Commands
@@ -130,7 +160,7 @@ pnpm install           # first time
 pnpm dev               # WXT dev (Chrome, HMR)
 pnpm run compile       # tsc --noEmit — ticket-gate typecheck
 pnpm test              # Vitest, full lane
-pnpm exec vitest run tests/youtube.test.ts   # focused ticket-gate test
+pnpm exec vitest run tests/lib/youtube.test.ts  # focused ticket-gate test
 pnpm run build         # production build → .output/chrome-mv3
 pnpm dlx shadcn@latest add <component>       # add a shadcn (Base UI) component
 gh auth setup-git      # git credential helper for github.com (once)

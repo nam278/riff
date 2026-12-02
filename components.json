@@ -5,7 +5,7 @@
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "entrypoints/sidepanel/style.css",
+    "css": "app/sidepanel/style.css",
     "baseColor": "neutral",
     "cssVariables": true,
     "prefix": ""

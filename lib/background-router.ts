@@ -322,7 +322,8 @@ function isContentVideoState(value: unknown): value is ContentVideoState {
     typeof value.paused === 'boolean' &&
     typeof value.hasVideo === 'boolean' &&
     typeof value.isLive === 'boolean' &&
-    typeof value.isAd === 'boolean'
+    typeof value.isAd === 'boolean' &&
+    typeof value.tabVisible === 'boolean'
   );
 }
 

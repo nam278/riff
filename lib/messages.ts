@@ -57,6 +57,8 @@ export type VideoState = {
   hasVideo: boolean;
   isLive: boolean;
   isAd: boolean;
+  /** The YouTube tab itself is foreground; a hidden tab can skip fast polls. */
+  tabVisible: boolean;
 };
 
 /**

@@ -1,0 +1,137 @@
+/**
+ * Side-panel orchestration. Composes shared state, drill wiring and the
+ * cross-feature actions that need both (mode switch, sentence click, header
+ * copy). `App.tsx` only wires the provider and renders the view.
+ */
+
+import { useCallback } from 'react';
+import { toast } from 'sonner';
+
+import type { PracticeMode } from '@/lib/modes';
+import { transcriptFailureCopy } from './rules';
+import { usePanelDrill } from './use-panel-drill';
+import { usePanelState } from './use-panel-state';
+
+export function usePanelController() {
+  const state = usePanelState();
+  const drill = usePanelDrill(state);
+
+  const {
+    lookup,
+    mode,
+    modeCapabilities,
+    modePreference,
+    range,
+    session,
+    setManualOpen,
+    translation,
+    translationPreference,
+    view,
+  } = state;
+  const { aba, drill: drillState, handleSelectRiff, recorder } = drill;
+
+  const handleModeChange = (next: PracticeMode) => {
+    if (next === mode) {
+      return;
+    }
+    // A mode switch is a context change: drop any armed/recording take, stop
+    // A/B/A audio and reset the drill, but never seek the video.
+    aba.cancel();
+    recorder.reset();
+    drillState.cancel();
+    lookup.close();
+    setManualOpen(false);
+    modePreference.setMode(next);
+
+    if (next === 'watch') {
+      void session.stopLoopIfNeeded();
+      // Xem should feel like YouTube, not inherit the riff practice speed.
+      session.setVideoRate(1);
+    } else {
+      // Luyện owns the video while the learner picks a sentence.
+      void session.stopRiff();
+    }
+  };
+
+  const handleSegmentSelect = useCallback(
+    (segmentId: string) => {
+      if (modeCapabilities.drill) {
+        handleSelectRiff(segmentId);
+        return;
+      }
+      if (recorder.active) {
+        toast.info('Đang thu — dừng bản ghi trước khi tua.');
+        return;
+      }
+      aba.cancel();
+      void session.seekToSegment(segmentId);
+    },
+    [
+      aba.cancel,
+      handleSelectRiff,
+      modeCapabilities.drill,
+      recorder.active,
+      session.seekToSegment,
+    ],
+  );
+
+  const disabledReason = view.isAd
+    ? 'Đang quảng cáo — loop tạm dừng.'
+    : view.isLive || view.status === 'live-unsupported'
+      ? 'Video live chưa hỗ trợ.'
+      : view.videoId === null
+        ? 'Mở một video YouTube để bắt đầu.'
+        : range === null
+          ? 'Chọn một riff hoặc đặt A/B bên dưới.'
+          : null;
+
+  const headerLoading =
+    !view.video && (view.status === 'loading' || view.transcriptLoading);
+  const showVideoHeader =
+    view.video !== null || view.videoId !== null || headerLoading;
+  const badge =
+    view.status === 'manual'
+      ? 'A/B'
+      : view.video
+        ? view.video.track === 'asr'
+          ? 'EN · ASR'
+          : 'EN · thủ công'
+        : '—';
+  const thumbnailUrl =
+    view.video?.thumbnailUrl ??
+    (view.videoId ? `https://i.ytimg.com/vi/${view.videoId}/mqdefault.jpg` : null);
+
+  const failureCopy = view.failure ? transcriptFailureCopy(view.failure) : null;
+  const showTranslationStatus =
+    translationPreference.enabled &&
+    (translation.action !== null ||
+      translation.hint !== null ||
+      (translation.label.length > 0 && translation.status !== 'ready'));
+
+  const handleOpenManual = () => {
+    if (view.status === 'manual') {
+      document
+        .getElementById('manual-ab-inline')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    setManualOpen(true);
+  };
+
+  return {
+    ...state,
+    ...drill,
+    handleModeChange,
+    handleSegmentSelect,
+    disabledReason,
+    headerLoading,
+    showVideoHeader,
+    badge,
+    thumbnailUrl,
+    failureCopy,
+    showTranslationStatus,
+    handleOpenManual,
+  };
+}
+
+export type PanelController = ReturnType<typeof usePanelController>;

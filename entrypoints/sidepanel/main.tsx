@@ -1,11 +1,11 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 
-import App from './App.tsx';
-import { applyInitialTheme } from './apply-theme';
+import App from '@/app/sidepanel/App';
+import { applyInitialTheme } from '@/app/sidepanel/apply-theme';
 
-import './fonts.css';
-import './style.css';
+import '@/app/sidepanel/fonts.css';
+import '@/app/sidepanel/style.css';
 
 applyInitialTheme();
 

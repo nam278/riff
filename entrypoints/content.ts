@@ -43,7 +43,8 @@ import { fetchTranscript } from './content/transcript';
 
 const PLAYER_SELECTOR = '#movie_player';
 
-const SPA_POLL_MS = 500;
+/** Fallback for SPA navigation; `yt-navigate-finish` covers the normal path. */
+const SPA_POLL_MS = 1000;
 const MAIN_REPLY_TIMEOUT_MS = 800;
 const SEEK_FALLBACK_MS = 200;
 const SEEK_TIMEOUT_MS = 2000;
@@ -97,7 +98,11 @@ export default defineContentScript({
     window.addEventListener('yt-navigate-finish', handleNavigate);
     document.addEventListener('yt-navigate-finish', handleNavigate);
     document.addEventListener('yt-page-data-updated', handleNavigate);
-    window.setInterval(checkVideoIdentity, SPA_POLL_MS);
+    window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        checkVideoIdentity();
+      }
+    }, SPA_POLL_MS);
   },
 });
 
@@ -270,6 +275,7 @@ async function readVideoState(): Promise<ContentVideoState> {
     hasVideo: Boolean(video),
     isLive,
     isAd: isAdShowing(),
+    tabVisible: document.visibilityState === 'visible',
   };
 }
 

@@ -1,0 +1,88 @@
+import type { ReactNode } from 'react';
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { LookupCard } from '@/features/lookup/components/LookupCard';
+import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
+
+import type { PanelController } from '../use-panel-controller';
+
+type PanelDialogsProps = {
+  panel: PanelController;
+  manualPanel: ReactNode;
+};
+
+export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
+  const {
+    autoScrollPreference,
+    lookup,
+    lookupPreference,
+    manualOpen,
+    modeCapabilities,
+    setManualOpen,
+    setSettingsOpen,
+    setStyle,
+    setTheme,
+    settingsOpen,
+    theme,
+    themeStyle,
+    translation,
+    translationPreference,
+  } = panel;
+
+  return (
+    <>
+      <LookupCard
+        onClose={lookup.close}
+        onOpen={lookup.open}
+        onRetry={lookup.retry}
+        state={lookup.state}
+      />
+
+      <SettingsDialog
+        autoScroll={autoScrollPreference.enabled}
+        lookup={lookupPreference}
+        onAutoScrollChange={autoScrollPreference.setEnabled}
+        onOpenChange={setSettingsOpen}
+        onThemeChange={setTheme}
+        onThemeStyleChange={setStyle}
+        open={settingsOpen}
+        theme={theme}
+        themeStyle={themeStyle}
+        translation={{
+          action: translation.action,
+          download: translation.download,
+          enabled: translationPreference.enabled,
+          hint: translation.hint,
+          label: translation.label,
+          progress: translation.progress,
+          retry: translation.retry,
+          setEnabled: translationPreference.setEnabled,
+          setSource: translationPreference.setSource,
+          source: translationPreference.source,
+          status: translation.status,
+        }}
+      />
+
+      {modeCapabilities.drill ? (
+        <Dialog onOpenChange={setManualOpen} open={manualOpen}>
+          <DialogContent className="max-h-[85dvh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="comic-title text-2xl">Đặt A/B thủ công</DialogTitle>
+              <DialogDescription className="text-sm">
+                Tua video trên YouTube tới chỗ muốn luyện, rồi đặt A và B. Panel chỉ đọc
+                thời điểm hiện tại của video, không tự tua.
+              </DialogDescription>
+            </DialogHeader>
+            {manualPanel}
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </>
+  );
+}

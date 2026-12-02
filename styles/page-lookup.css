@@ -1,2 +1,2 @@
 /* The in-page card reuses the panel's tokens and shadcn utilities. */
-@import "../entrypoints/sidepanel/style.css";
+@import "../app/sidepanel/style.css";
