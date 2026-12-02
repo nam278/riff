@@ -60,7 +60,17 @@ export function PageSubtitleBar({
         >
           {text}
         </p>
-        {translation === null ? null : (
+        {translation === null ? (
+          settings.translationEnabled ? (
+            <p
+              aria-hidden="true"
+              className="riff-page-subtitle__vi"
+              lang="vi"
+            >
+              &#160;
+            </p>
+          ) : null
+        ) : (
           <p className="riff-page-subtitle__vi" lang="vi">
             {translation}
           </p>
