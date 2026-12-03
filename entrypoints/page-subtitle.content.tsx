@@ -288,12 +288,14 @@ export default defineContentScript({
     const requestTranscript = async (
       videoId: string,
       translateTo?: 'vi',
+      preferNativeVi = false,
     ): Promise<PageSubtitleTranscriptResponse | null> => {
       try {
         const response: unknown = await chrome.runtime.sendMessage({
           type: 'PAGE_SUBTITLE_TRANSCRIPT',
           videoId,
           ...(translateTo === 'vi' ? { translateTo: 'vi' as const } : {}),
+          ...(preferNativeVi ? { preferNativeVi: true as const } : {}),
         });
         return isPageSubtitleTranscriptResponse(response) ? response : null;
       } catch {
@@ -367,19 +369,28 @@ export default defineContentScript({
 
     const ensureYouTubeCues = async (
       videoId: string,
+      preferNativeVi: boolean,
     ): Promise<Segment[] | null> => {
       if (youtubeCues !== null) {
         return youtubeCues;
       }
-      const response = await requestTranscript(videoId, 'vi');
-      if (loadedVideoId !== videoId) {
+      const response = await requestTranscript(
+        videoId,
+        'vi',
+        preferNativeVi,
+      );
+      if (
+        loadedVideoId !== videoId ||
+        (settings?.preferVietnameseCaptions === true) !== preferNativeVi
+      ) {
         return null;
       }
       if (
         response !== null &&
         response.ok &&
         response.result.ok &&
-        response.result.videoId === videoId
+        response.result.videoId === videoId &&
+        response.result.lang.toLowerCase().startsWith('vi')
       ) {
         youtubeCues = response.result.segments;
         return youtubeCues;
@@ -448,7 +459,10 @@ export default defineContentScript({
       }
 
       if (source === 'youtube') {
-        const cues = await ensureYouTubeCues(videoId);
+        const cues = await ensureYouTubeCues(
+          videoId,
+          current.preferVietnameseCaptions,
+        );
         return cues === null
           ? null
           : translationForRange(cues, segment.startMs, segment.endMs);
@@ -656,7 +670,9 @@ export default defineContentScript({
       const translationChanged =
         previous === null ||
         previous.translationEnabled !== next.translationEnabled ||
-        previous.translationSource !== next.translationSource;
+        previous.translationSource !== next.translationSource ||
+        previous.preferVietnameseCaptions !==
+          next.preferVietnameseCaptions;
       const modeChanged =
         previous === null || previous.practiceMode !== next.practiceMode;
 

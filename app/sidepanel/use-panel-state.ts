@@ -222,6 +222,8 @@ export function usePanelState() {
     videoId: view.videoId,
     tabId: view.tabId,
     ai: aiConfig,
+    preferVietnameseCaptions:
+      translationPreference.preferVietnameseCaptions,
   });
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
   const handleVisibleChange = useCallback((ids: string[]) => {

@@ -15,7 +15,7 @@ import { DEFAULT_SETTINGS } from '@/lib/storage';
 const SETTINGS: PageLookupSettings = {
   lookupEnabled: true,
   lookupSelection: true,
-  lookupDoubleClick: false,
+  lookupDoubleClick: true,
   lookupAutoOpen: true,
   lookupPage: true,
   theme: 'system',

@@ -40,7 +40,7 @@ export type RouterPorts = {
   sendToTab: (tabId: number, message: Msg) => Promise<unknown>;
   fetchFallback: (
     videoId: string,
-    options?: { translateTo?: 'vi' },
+    options?: { translateTo?: 'vi'; preferNativeVi?: boolean },
   ) => Promise<TranscriptResult>;
 };
 
@@ -179,6 +179,13 @@ function readCommand(value: unknown): Msg | null {
     value.type === 'FETCH_TRANSCRIPT' &&
     value.translateTo !== undefined &&
     value.translateTo !== 'vi'
+  ) {
+    return null;
+  }
+  if (
+    value.type === 'FETCH_TRANSCRIPT' &&
+    value.preferNativeVi !== undefined &&
+    typeof value.preferNativeVi !== 'boolean'
   ) {
     return null;
   }
@@ -369,6 +376,7 @@ async function routeFetchTranscript(
 
   return ports.fetchFallback(message.videoId, {
     translateTo: message.translateTo,
+    preferNativeVi: message.preferNativeVi,
   });
 }
 

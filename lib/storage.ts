@@ -114,6 +114,8 @@ export type Settings = {
   translationEnabled: boolean;
   /** v1.2 translation source; `auto` uses on-device only when ready. */
   translationSource: TranslationSource;
+  /** Prefer an existing Vietnamese caption track over YouTube auto-translation. */
+  preferVietnameseCaptions: boolean;
   /** Shared AI provider id; OpenCode Go is the first preset. */
   aiProvider: string;
   /** Selected AI model id for the provider catalog. */
@@ -159,6 +161,7 @@ export const DEFAULT_SETTINGS: Settings = {
   themeStyle: 'comic',
   translationEnabled: false,
   translationSource: DEFAULT_TRANSLATION_SOURCE,
+  preferVietnameseCaptions: true,
   aiProvider: DEFAULT_AI_PROVIDER_ID,
   aiModel: DEFAULT_AI_MODEL_ID,
   aiEffort: DEFAULT_AI_EFFORT,
@@ -169,7 +172,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageSubtitle: true,
   lookupEnabled: true,
   lookupSelection: true,
-  lookupDoubleClick: false,
+  lookupDoubleClick: true,
   lookupAutoOpen: true,
   lookupPage: true,
 };
@@ -373,6 +376,8 @@ const settingsSchema = z
     translationSource: z
       .enum(['auto', 'on-device', 'youtube', 'ai'])
       .default('auto'),
+    // Optional so indexes written before v1.14 prefer native VI captions.
+    preferVietnameseCaptions: z.boolean().default(true),
     // Optional so indexes written before the AI adapter default to Go.
     aiProvider: z.string().min(1).default(DEFAULT_AI_PROVIDER_ID),
     aiModel: z.string().default(DEFAULT_AI_MODEL_ID),
@@ -390,7 +395,7 @@ const settingsSchema = z
     // Optional so indexes written before v1.4 default lookup on with drag select.
     lookupEnabled: z.boolean().default(true),
     lookupSelection: z.boolean().default(true),
-    lookupDoubleClick: z.boolean().default(false),
+    lookupDoubleClick: z.boolean().default(true),
     lookupAutoOpen: z.boolean().default(true),
     lookupPage: z.boolean().default(true),
   })

@@ -40,6 +40,7 @@ describe('pickPageSubtitleSettings', () => {
       themeStyle: 'minimal',
       translationEnabled: true,
       translationSource: 'ai',
+      preferVietnameseCaptions: true,
       lookup: {
         lookupEnabled: true,
         lookupSelection: true,
@@ -57,6 +58,7 @@ describe('pickPageSubtitleSettings', () => {
     expect(defaults.enabled).toBe(true);
     expect(defaults.translationEnabled).toBe(false);
     expect(defaults.translationSource).toBe('auto');
+    expect(defaults.preferVietnameseCaptions).toBe(true);
   });
 });
 
@@ -73,6 +75,12 @@ describe('samePageSubtitleSettings', () => {
       samePageSubtitleSettings(SETTINGS, {
         ...SETTINGS,
         translationSource: 'youtube',
+      }),
+    ).toBe(false);
+    expect(
+      samePageSubtitleSettings(SETTINGS, {
+        ...SETTINGS,
+        preferVietnameseCaptions: false,
       }),
     ).toBe(false);
   });
@@ -95,6 +103,8 @@ describe('isPageSubtitleSettings', () => {
     expect(isPageSubtitleSettings({ ...SETTINGS, translationSource: 'local' })).toBe(
       false,
     );
+    const { preferVietnameseCaptions: _prefer, ...withoutPreference } = SETTINGS;
+    expect(isPageSubtitleSettings(withoutPreference)).toBe(false);
     expect(isPageSubtitleSettings({ ...SETTINGS, lookup: null })).toBe(false);
     expect(
       isPageSubtitleSettings({
@@ -146,8 +156,16 @@ describe('message guards', () => {
         type: 'PAGE_SUBTITLE_TRANSCRIPT',
         videoId: 'dQw4w9WgXcQ',
         translateTo: 'vi',
+        preferNativeVi: true,
       }),
     ).toBe(true);
+    expect(
+      isPageSubtitleTranscriptRequest({
+        type: 'PAGE_SUBTITLE_TRANSCRIPT',
+        videoId: 'dQw4w9WgXcQ',
+        preferNativeVi: 'yes',
+      }),
+    ).toBe(false);
     expect(
       isPageSubtitleTranscriptRequest({
         type: 'PAGE_SUBTITLE_TRANSCRIPT',

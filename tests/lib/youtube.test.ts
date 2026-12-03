@@ -18,6 +18,7 @@ import {
   parseTranscriptBody,
   parseYouTubeUrl,
   selectEnglishTrack,
+  selectVietnameseTrack,
   type CaptionCue,
   type CaptionTrack,
 } from '@/lib/youtube';
@@ -132,6 +133,46 @@ describe('selectEnglishTrack', () => {
       track: manualEnGb,
       kind: 'manual',
     });
+  });
+});
+
+describe('selectVietnameseTrack', () => {
+  const manualVi = {
+    baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=vi',
+    languageCode: 'vi',
+    vssId: '.vi',
+    name: { simpleText: 'Tiếng Việt' },
+  } satisfies CaptionTrack;
+  const asrVi = {
+    baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=vi&kind=asr',
+    languageCode: 'vi-VN',
+    kind: 'asr',
+    vssId: 'a.vi',
+  } satisfies CaptionTrack;
+  const english = {
+    baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=en',
+    languageCode: 'en',
+    vssId: '.en',
+  } satisfies CaptionTrack;
+
+  it('prefers a manual Vietnamese track over ASR', () => {
+    expect(selectVietnameseTrack([english, asrVi, manualVi])).toEqual({
+      track: manualVi,
+      kind: 'manual',
+    });
+  });
+
+  it('falls back to Vietnamese ASR', () => {
+    expect(selectVietnameseTrack([english, asrVi])).toEqual({
+      track: asrVi,
+      kind: 'asr',
+    });
+  });
+
+  it('returns null when there is no Vietnamese track', () => {
+    expect(selectVietnameseTrack([english])).toBeNull();
+    expect(selectVietnameseTrack([])).toBeNull();
+    expect(selectVietnameseTrack(undefined)).toBeNull();
   });
 });
 

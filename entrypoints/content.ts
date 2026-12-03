@@ -134,6 +134,8 @@ function handleRuntimeMessage(
         (msg as { translateTo?: unknown }).translateTo === 'vi'
           ? 'vi'
           : undefined;
+      const preferNativeVi =
+        (msg as { preferNativeVi?: unknown }).preferNativeVi === true;
       void fetchTranscript(
         videoId,
         {
@@ -142,7 +144,7 @@ function handleRuntimeMessage(
           readCurrentVideoId,
           getDocumentTitle: () => document.title,
         },
-        translateTo,
+        { ...(translateTo ? { translateTo } : {}), preferNativeVi },
       ).then(
         sendResponse,
         () => sendResponse({ ok: false, reason: 'fetch-failed' }),

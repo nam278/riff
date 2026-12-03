@@ -19,6 +19,7 @@ type LoadYouTubeTranslationInput = {
   tabId: number | null;
   cache: Map<string, Extract<TranscriptResult, { ok: true }>>;
   isCurrent: () => boolean;
+  preferNativeVi: boolean;
 };
 
 export async function loadYouTubeTranslation({
@@ -26,8 +27,9 @@ export async function loadYouTubeTranslation({
   tabId,
   cache,
   isCurrent,
+  preferNativeVi,
 }: LoadYouTubeTranslationInput): Promise<YouTubeLoad | null> {
-  const cacheKey = youtubeTranslationCacheKey(videoId);
+  const cacheKey = youtubeTranslationCacheKey(videoId, preferNativeVi);
   const cached = cache.get(cacheKey);
   if (cached) {
     return { kind: 'success', result: cached };
@@ -39,6 +41,7 @@ export async function loadYouTubeTranslation({
       tabId: tabId ?? undefined,
       videoId,
       translateTo: YOUTUBE_TRANSLATION_LANG,
+      preferNativeVi,
     });
     if (!isCurrent()) {
       return null;
@@ -52,7 +55,7 @@ export async function loadYouTubeTranslation({
     if (response.ok) {
       // A content script from an older extension build ignores translateTo
       // and answers with English captions; never show those as Vietnamese.
-      if (response.lang !== 'vi') {
+      if (!response.lang.toLowerCase().startsWith('vi')) {
         return { kind: 'failure', reason: 'fetch-failed' };
       }
       cache.set(cacheKey, response);

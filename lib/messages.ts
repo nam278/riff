@@ -131,6 +131,8 @@ export type Msg =
       videoId: string;
       /** v1.2 asks YouTube for translated captions; English stays the default. */
       translateTo?: 'vi';
+      /** v1.14: use an existing VI track before `tlang=vi` auto-translation. */
+      preferNativeVi?: boolean;
     };
 
 /** Content script → side panel events (design spec §5). */

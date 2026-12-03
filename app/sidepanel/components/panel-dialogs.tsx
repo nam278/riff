@@ -70,9 +70,13 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           enabled: translationPreference.enabled,
           hint: translation.hint,
           label: translation.label,
+          preferVietnameseCaptions:
+            translationPreference.preferVietnameseCaptions,
           progress: translation.progress,
           retry: translation.retry,
           setEnabled: translationPreference.setEnabled,
+          setPreferVietnameseCaptions:
+            translationPreference.setPreferVietnameseCaptions,
           setSource: translationPreference.setSource,
           source: translationPreference.source,
           status: translation.status,

@@ -36,7 +36,7 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 | **playback** | Đồng bộ video state, phát một riff một lượt, phát lại thủ công, tốc độ phát, ads/visibility/SPA | Nội dung câu, lưu trữ |
 | **modes** | Chế độ Xem/Luyện/Nghe chép: capability, chuyển mode sạch, seek/highlight khi Xem, phiên chép theo video | Parse transcript, recorder |
 | **drill** | Repeat-after, recording, A/B/A, rating Đạt/Chưa | Transcript, playback timing |
-| **translation** | Bản dịch EN–VI: source resolution, on-device Translator, YouTube `tlang=vi`, AI consumer, căn cue, danh sách EN+VI + thanh trạng thái, cache per-video cho AI | Loop, drill state |
+| **translation** | Bản dịch EN–VI: source resolution, on-device Translator, YouTube track VI có sẵn + `tlang=vi`, AI consumer, căn cue, danh sách EN+VI + thanh trạng thái, cache per-video cho AI | Loop, drill state |
 | **page subtitle** | Thanh đọc-only full-width dưới player: tự fetch caption qua background, theo player clock, EN + VI từ YouTube/on-device/AI, tra từ trong thanh, ẩn ở Nghe chép/ads/không câu | Playback/loop, transcript parse, chọn nguồn dịch |
 | **ai** | Adapter OpenAI-compatible dùng chung: provider preset (OpenCode Go), model catalog/usage, API key/model/effort, failure mapping; translation và `/btw` chỉ là consumer | Prompt dịch, transcript parsing, UI bản dịch |
 | **lookup** | Tra từ/cụm từ: selection trigger (panel + mọi trang), Free Dictionary API + MyMemory, TTS, card, cache/error | Loop, drill, storage transcript |
@@ -49,7 +49,7 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 - **Side panel là UI điều khiển duy nhất**; trên trang YouTube chỉ có thanh phụ đề đọc-only, không overlay điều khiển. Thanh tự chạy theo player và vẫn hiện khi panel đóng.
 - **Content script chỉ phụ thuộc** `#movie_player video` + `getVideoData()`; ad state class là ngoại lệ có tài liệu.
 - **Transcript là best-effort**; luôn có manual A/B. Caption lấy qua MAIN world/runtime pot, fallback ANDROID 20.x.
-- **Bản dịch là tuỳ chọn**: on-device không gửi text ra ngoài; nguồn YouTube chỉ thêm `tlang=vi` vào caption hiện có; nguồn AI là BYOK opt-in, chỉ gửi text của riff hoặc câu đang hiện trên thanh phụ đề (qua background), không tự fallback.
+- **Bản dịch là tuỳ chọn**: on-device không gửi text ra ngoài; nguồn YouTube dùng track VI có sẵn trước, không có mới thêm `tlang=vi` vào caption hiện có; nguồn AI là BYOK opt-in, chỉ gửi text của riff hoặc câu đang hiện trên thanh phụ đề (qua background), không tự fallback.
 - **Tra từ, bản dịch AI và `/btw` là ba ngoại lệ outbound**: tra từ chỉ gửi chữ đã chọn khi người học chủ động tra, có toggle + disclosure, không lưu kết quả vào storage; AI chỉ gửi text riff/câu đang hiện trên thanh phụ đề khi chọn nguồn AI, key local, cache trên máy và xoá được; `/btw` chỉ gửi câu hỏi + ngữ cảnh người học chọn + system prompt tuỳ chỉnh khi toggle bật; chat chỉ trong phiên panel, không lưu storage.
 - **Không giữ state trong service worker**; state ở `chrome.storage.local` và side panel.
 - **UI dùng shadcn copy-ins** (Base UI, `base-nova`); state UI bằng zustand, logic thuần vẫn ở `lib/`.

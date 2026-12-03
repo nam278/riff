@@ -163,6 +163,9 @@ function handleMessage(
       ...(message.translateTo === 'vi'
         ? { translateTo: 'vi' as const }
         : {}),
+      ...(message.preferNativeVi === true
+        ? { preferNativeVi: true as const }
+        : {}),
     };
     void routeMessage(request, ports).then(
       (response) => {

@@ -31,7 +31,16 @@ import {
 import { loadYouTubeTranslation } from './youtube-translation';
 
 export function useTranslationRequest(input: UseRiffTranslationInput) {
-  const { enabled, source, text, range, videoId, tabId, ai } = input;
+  const {
+    enabled,
+    source,
+    text,
+    range,
+    videoId,
+    tabId,
+    ai,
+    preferVietnameseCaptions,
+  } = input;
   const rangeStart = range?.startMs ?? null;
   const rangeEnd = range?.endMs ?? null;
 
@@ -49,6 +58,8 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
   const requestRef = useRef(0);
   /** Hides the previous riff's translation for the frame before the effect runs. */
   const translatedKeyRef = useRef<string | null>(null);
+  /** Drops cue sets that belong to another video/source/preference. */
+  const youtubeCuesKeyRef = useRef<string | null>(null);
   const youtubeCacheRef = useRef(
     new Map<string, Extract<TranscriptResult, { ok: true }>>(),
   );
@@ -72,6 +83,11 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     }
 
     translatedKeyRef.current = null;
+    const cuesKey = `${videoId}|${source}|${preferVietnameseCaptions}`;
+    if (youtubeCuesKeyRef.current !== cuesKey) {
+      youtubeCuesKeyRef.current = cuesKey;
+      setYoutubeCues(null);
+    }
     const currentKey =
       makeTranslationKey(videoId, rangeStart, rangeEnd, source, currentText) ??
       '';
@@ -119,6 +135,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
           tabId,
           cache: youtubeCacheRef.current,
           isCurrent,
+          preferNativeVi: preferVietnameseCaptions,
         });
         if (!isCurrent() || outcome === null) {
           return;
@@ -369,6 +386,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     tabId,
     retryCount,
     ai,
+    preferVietnameseCaptions,
   ]);
 
   const download = useCallback(() => {

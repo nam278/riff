@@ -146,6 +146,7 @@ describe('YouTube translation helpers', () => {
   it('keys the session cache by video and target language', () => {
     expect(YOUTUBE_TRANSLATION_LANG).toBe('vi');
     expect(youtubeTranslationCacheKey('abc')).toBe('abc:vi');
+    expect(youtubeTranslationCacheKey('abc', true)).toBe('abc:vi:native');
   });
 
   it('retries only transient caption failures', () => {

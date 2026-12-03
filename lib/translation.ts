@@ -34,9 +34,14 @@ export function isTranslationSource(
   );
 }
 
-/** Session cache key for YouTube translated captions (video + target lang). */
-export function youtubeTranslationCacheKey(videoId: string): string {
-  return `${videoId}:${YOUTUBE_TRANSLATION_LANG}`;
+/** Session cache key for YouTube captions (video + target lang + source preference). */
+export function youtubeTranslationCacheKey(
+  videoId: string,
+  preferNativeVi = false,
+): string {
+  return preferNativeVi
+    ? `${videoId}:${YOUTUBE_TRANSLATION_LANG}:native`
+    : `${videoId}:${YOUTUBE_TRANSLATION_LANG}`;
 }
 
 /** Empty/failed caption responses are worth one automatic retry. */
