@@ -168,6 +168,11 @@ export function isFinalPageSubtitleTranscriptFailure(
   if (reason === 'no-captions') {
     return options.adShowing !== true;
   }
+  // The player element can still be mounting right after a SPA transition;
+  // `no-video` is not definitive for the strip while the watch URL is live.
+  if (reason === 'no-video') {
+    return false;
+  }
   return !isTransientTranscriptFailure(reason);
 }
 

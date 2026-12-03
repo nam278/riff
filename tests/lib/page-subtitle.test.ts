@@ -135,7 +135,6 @@ describe('page subtitle retry policy', () => {
       'fetch-failed',
     ];
     const final: TranscriptFailureReason[] = [
-      'no-video',
       'blocked',
       'login-required',
       'live-unsupported',
@@ -145,6 +144,8 @@ describe('page subtitle retry policy', () => {
     for (const reason of transient) {
       expect(isFinalPageSubtitleTranscriptFailure(reason)).toBe(false);
     }
+    // A watch URL can be live a tick before the new player element mounts.
+    expect(isFinalPageSubtitleTranscriptFailure('no-video')).toBe(false);
     for (const reason of final) {
       expect(isFinalPageSubtitleTranscriptFailure(reason)).toBe(true);
     }
