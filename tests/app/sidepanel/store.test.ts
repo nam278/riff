@@ -732,7 +732,7 @@ describe('loop events and copy', () => {
     expect(loopStoppedMessage('ad')).toContain('quảng cáo');
     expect(loopStoppedMessage('autoplay-blocked')).toContain('tự phát');
     expect(commandErrorMessage('ad')).toContain('quảng cáo');
-    expect(commandErrorMessage('invalid-riff')).toContain('riff');
+    expect(commandErrorMessage('invalid-riff')).toContain('không hợp lệ');
   });
 
   it('counts completed loops without resetting on a video change', () => {
