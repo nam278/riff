@@ -129,9 +129,8 @@
 
 :host([data-riff-page-subtitle-placement="in-video"]) .riff-page-subtitle {
   --riff-page-subtitle-outline:
-    0 0 2px #000, -1px -1px 0 #000, 0 -1px 0 #000, 1px -1px 0 #000,
-    -1px 0 0 #000, 1px 0 0 #000, -1px 1px 0 #000, 0 1px 0 #000,
-    1px 1px 0 #000, 0 2px 5px rgba(0, 0, 0, 0.85);
+    0 0 1px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.85),
+    0 2px 8px rgba(0, 0, 0, 0.6), 0 0 18px rgba(0, 0, 0, 0.4);
 
   pointer-events: none;
 }
@@ -178,5 +177,11 @@
  * context that would cover the page header.
  */
 .riff-page-subtitle [data-lookup-card-id] {
-  z-index: 2147483647;
+  /*
+   * The card carries an inline depth z-index (50 + depth), which would lose
+   * to YouTube's player controls when the strip lives inside #movie_player.
+   * Only an important shadow-style rule can override the inline value; equal
+   * z-indexes keep nested cards ordered by DOM order.
+   */
+  z-index: 2147483647 !important;
 }

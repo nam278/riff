@@ -127,7 +127,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 ## 12.1. V1.16 — Phụ đề trong video
 
 - Thêm `Settings.pageSubtitleInVideo` (mặc định bật) và toggle con **Phụ đề trong video** trong **Cài đặt → Học**.
-- Bật: host Shadow DOM nằm trong `#movie_player`, absolute full-width, canh giữa, cách đáy 64px, chữ EN/VI trắng viền đen, không nền; tự hiện trong fullscreen.
+- Bật: host Shadow DOM nằm trong `#movie_player`, absolute full-width, canh giữa, cách đáy 64px, chữ EN/VI trắng, bóng đen mềm, không nền; tự hiện trong fullscreen.
 - Tắt: host về first child của `#below` — row full-width theo theme YouTube như v1.12.
 - Chỉ dòng EN nhận pointer events để bôi đen/tra từ; vùng trống và dòng VI click xuyên qua play/pause. Ads/Nghe chép/không câu vẫn ẩn.
 - Mount thủ công + keep-alive 1s reparent host khi YouTube xoá/di chuyển; đổi setting reparent ngay.
