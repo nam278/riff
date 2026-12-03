@@ -8,8 +8,8 @@ Everything needed to submit Riff 1.17.0 to the Chrome Web Store.
 | `listing-vi.md` | Vietnamese locale copy |
 | `privacy-practices.md` | Single purpose, permission justifications, data-usage answers, reviewer test path |
 | `submission-checklist.md` | Step-by-step dashboard checklist, preflight commands, optional Pages/API notes |
-| `privacy-policy.md` | Privacy policy source (GitHub blob URL) |
-| `privacy-policy.html` | Standalone page, ready for GitHub Pages or any static host |
+| `privacy-policy.md` | Privacy policy source |
+| `privacy-policy.html` | Public page: <https://nam278.github.io/riff/store/privacy-policy.html> |
 | `assets/screenshot-hero.png` | 1280×800 — YouTube page, side panel and bilingual row |
 | `assets/screenshot-drill.png` | 1280×800 — repeat-after drill and recorder |
 | `assets/screenshot-dictation.png` | 1280×800 — Nghe chép dictation and word-level diff |
@@ -29,5 +29,6 @@ Everything needed to submit Riff 1.17.0 to the Chrome Web Store.
   the bundled Bangers/Nunito fonts.
 - Do not upload the `.output` folder or the raw profile. The only package to
   upload is `.output/riff-1.17.0-chrome.zip`.
-- Keep the privacy policy URL in the listing pointed at a live page. After the
-  docs branch merges, the GitHub blob URL in `listing-en.md` is live.
+- The privacy policy is live at
+  <https://nam278.github.io/riff/store/privacy-policy.html> (GitHub Pages from
+  `main`). Keep that URL in the listing.

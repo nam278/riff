@@ -50,7 +50,7 @@ Tiếng Việt (locale bổ sung). Bản mặc định: tiếng Anh.
 
 - Trang chủ: <https://github.com/nam278/riff>
 - Hỗ trợ: <https://github.com/nam278/riff/issues>
-- Chính sách riêng tư: <https://github.com/nam278/riff/blob/main/store/privacy-policy.md>
+- Chính sách riêng tư: <https://nam278.github.io/riff/store/privacy-policy.html>
 
 ## Hình ảnh
 

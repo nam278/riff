@@ -51,9 +51,7 @@ English (default). Add Vietnamese as an additional locale with
 
 - Homepage: <https://github.com/nam278/riff>
 - Support: <https://github.com/nam278/riff/issues>
-- Privacy policy: <https://github.com/nam278/riff/blob/main/store/privacy-policy.md>
-  (after this docs branch merges; see `store/submission-checklist.md` for the
-  optional GitHub Pages URL)
+- Privacy policy: <https://nam278.github.io/riff/store/privacy-policy.html>
 
 ## Graphics
 

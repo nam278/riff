@@ -58,6 +58,25 @@ pnpm run compile
 - Workflow và gate cho agent: `AGENTS.md`.
 - Handoff cũ (lịch sử): `docs/research/handoffs/2026-12-01-riff-handoff.md`.
 
+## Chrome Web Store
+
+Bộ package để submit lên Chrome Web Store nằm trong [`store/`](store/) — xem [`store/README.md`](store/README.md) để biết thứ tự upload.
+
+- **Listing:** [`store/listing-en.md`](store/listing-en.md) (mặc định) và [`store/listing-vi.md`](store/listing-vi.md).
+- **Privacy policy:** [`store/privacy-policy.md`](store/privacy-policy.md); bản public: <https://nam278.github.io/riff/store/privacy-policy.html>.
+- **Privacy practices + quyền:** [`store/privacy-practices.md`](store/privacy-practices.md).
+- **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md).
+- **Assets:** 5 screenshot 1280×800, promo tile 440×280 và icon 128×128 trong [`store/assets/`](store/assets/).
+
+Tạo package để upload:
+
+```bash
+pnpm zip
+# .output/riff-<version>-chrome.zip
+```
+
+Package hiện tại là `1.17.0`; chưa submit lên store.
+
 ## License
 
 [MIT](LICENSE) © 2026 Nam

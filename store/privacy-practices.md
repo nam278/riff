@@ -63,11 +63,11 @@ data, not code; Riff never evaluates remote code.
 
 ## Privacy policy URL
 
-<https://github.com/nam278/riff/blob/main/store/privacy-policy.md>
+<https://nam278.github.io/riff/store/privacy-policy.html>
 
-If GitHub Pages is enabled for this repo, the standalone page
-`store/privacy-policy.html` is a nicer URL; see
-`store/submission-checklist.md`.
+`store/privacy-policy.html` is the public page; `store/privacy-policy.md` is
+the source. The Markdown fallback is
+<https://github.com/nam278/riff/blob/main/store/privacy-policy.md>.
 
 ## Reviewer instructions
 
