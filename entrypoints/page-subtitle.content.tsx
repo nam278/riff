@@ -10,6 +10,10 @@
  * here, AI runs in the background because the content script cannot read the
  * key and YouTube's CSP can block the provider. Lookup reuses the same card
  * stack as the page-wide overlay, restricted to the strip's Shadow DOM.
+ *
+ * v1.16 defaults the strip to a read-only overlay inside `#movie_player`
+ * (YouTube caption position, visible in fullscreen). Turning the setting off
+ * keeps the original full-width row under the player in `#below`.
  */
 
 import { createRoot, type Root } from 'react-dom/client';
@@ -32,6 +36,7 @@ import {
   pageSubtitleRetryDelayMs,
   pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
+  PAGE_SUBTITLE_HOST_MOVED_EVENT,
   type PageSubtitleSettings,
   type PageSubtitleTranscriptResponse,
 } from '@/lib/page-subtitle';
@@ -96,7 +101,6 @@ export default defineContentScript({
     let root: Root | null = null;
     let shadowRoot: ShadowRoot | null = null;
     let active = false;
-    let autoMounted = false;
     let keepAliveId: number | null = null;
     let startRetryId: number | null = null;
     let translationTimer: number | null = null;
@@ -134,6 +138,35 @@ export default defineContentScript({
       !PRACTICE_MODE_CAPABILITIES[settings.practiceMode].dictation &&
       currentVideoId() !== null;
 
+    type SubtitlePlacement = 'in-video' | 'below';
+
+    /**
+     * Chrome closes a showing popover when its shadow host moves, without a
+     * `toggle` event. Tell the lookup stack so it clears the invisible card
+     * instead of keeping stale state.
+     */
+    const announceHostMove = (): void => {
+      window.dispatchEvent(new CustomEvent(PAGE_SUBTITLE_HOST_MOVED_EVENT));
+    };
+
+    /**
+     * v1.16: one source of truth for the strip's two homes. The attribute
+     * drives the CSS, `prepend` keeps the v1.12 first-child row, and `target`
+     * is the only DOM lookup mount and keep-alive need.
+     */
+    const resolvePlacement = (): {
+      attribute: SubtitlePlacement;
+      target: Element | null;
+      prepend: boolean;
+    } => {
+      const inVideo = settings?.inVideo === true;
+      return {
+        attribute: inVideo ? 'in-video' : 'below',
+        target: document.querySelector(inVideo ? '#movie_player' : '#below'),
+        prepend: !inVideo,
+      };
+    };
+
     const render = (): void => {
       if (root === null || settings === null) {
         return;
@@ -157,10 +190,23 @@ export default defineContentScript({
         uiPromise = createShadowRootUi<Root>(ctx, {
           name: 'riff-page-subtitle',
           position: 'inline',
-          anchor: '#below',
-          append: 'first',
+          // Manual mount (not autoMount): the host can live in the player or
+          // under it, and keepAttached follows moves/re-renders without
+          // recreating the React root.
+          anchor: () => resolvePlacement().target ?? undefined,
+          append: (anchor, host) => {
+            if (resolvePlacement().prepend) {
+              anchor.prepend(host);
+            } else {
+              anchor.append(host);
+            }
+          },
           onMount(container, shadow, shadowHost) {
             shadowHost.setAttribute('data-riff-page-subtitle', '');
+            shadowHost.setAttribute(
+              'data-riff-page-subtitle-placement',
+              resolvePlacement().attribute,
+            );
             const mountedRoot = createRoot(container);
             if (epoch === uiEpoch) {
               shadowRoot = shadow;
@@ -195,14 +241,48 @@ export default defineContentScript({
       }
     };
 
+    /**
+     * v1.16: one live host, two homes. In-video mode lives inside the player
+     * so fullscreen and the player clock stay together; below mode keeps the
+     * original first-child row. Re-appending after a SPA re-render is enough
+     * because the shadow root/React root survives the move.
+     */
+    const syncHostPlacement = (): void => {
+      if (ui === null || !ui.mounted) {
+        return;
+      }
+      const { attribute, target, prepend } = resolvePlacement();
+      if (
+        ui.shadowHost.getAttribute('data-riff-page-subtitle-placement') !==
+        attribute
+      ) {
+        ui.shadowHost.setAttribute(
+          'data-riff-page-subtitle-placement',
+          attribute,
+        );
+      }
+
+      if (target === null) {
+        return;
+      }
+      if (prepend) {
+        if (target.firstElementChild !== ui.shadowHost) {
+          target.prepend(ui.shadowHost);
+          announceHostMove();
+        }
+        return;
+      }
+      if (ui.shadowHost.parentElement !== target) {
+        target.append(ui.shadowHost);
+        announceHostMove();
+      }
+    };
+
     const keepAttached = (): void => {
       if (!active || ui === null || !ui.mounted) {
         return;
       }
-      const below = document.querySelector('#below');
-      if (below !== null && below.firstElementChild !== ui.shadowHost) {
-        below.prepend(ui.shadowHost);
-      }
+      syncHostPlacement();
     };
 
     const startKeepAlive = (): void => {
@@ -240,10 +320,10 @@ export default defineContentScript({
         if (!active) {
           return;
         }
-        if (!autoMounted) {
-          mounted.autoMount();
-          autoMounted = true;
+        if (mounted.mounted === undefined) {
+          mounted.mount();
         }
+        syncHostPlacement();
         startKeepAlive();
         render();
       } catch {
@@ -333,7 +413,6 @@ export default defineContentScript({
       uiPromise = null;
       root = null;
       shadowRoot = null;
-      autoMounted = false;
     };
 
     const requestSettings = async (): Promise<PageSubtitleSettings | null> => {
@@ -863,6 +942,7 @@ export default defineContentScript({
 
       render();
       void start();
+      syncHostPlacement();
 
       if (currentVideoId() !== loadedVideoId) {
         nextLoadAt = 0;

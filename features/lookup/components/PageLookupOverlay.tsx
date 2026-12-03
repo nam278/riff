@@ -5,7 +5,13 @@
  * read the access-restricted `chrome.storage.local`.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
@@ -19,10 +25,49 @@ import {
   isPageLookupEnabled,
   type PageLookupSettings,
 } from '@/lib/lookup-settings';
+import { PAGE_SUBTITLE_HOST_MOVED_EVENT } from '@/lib/page-subtitle';
 import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
+
+function canUseTopLayer(stack: HTMLElement): boolean {
+  return (
+    typeof stack.showPopover === 'function' &&
+    typeof stack.hidePopover === 'function'
+  );
+}
+
+function syncTopLayer(stack: HTMLElement, open: boolean): void {
+  if (!canUseTopLayer(stack)) {
+    return;
+  }
+  try {
+    const isOpen = stack.matches(':popover-open');
+    if (open && !isOpen) {
+      stack.showPopover();
+    } else if (!open && isOpen) {
+      stack.hidePopover();
+    }
+  } catch {
+    // Browsers that refuse the top layer keep the fixed max z-index rule.
+  }
+}
+
+function reshowTopLayer(stack: HTMLElement): void {
+  if (!canUseTopLayer(stack)) {
+    return;
+  }
+  try {
+    if (!stack.matches(':popover-open')) {
+      return;
+    }
+    stack.hidePopover();
+    stack.showPopover();
+  } catch {
+    // The fixed max z-index rule remains the fallback.
+  }
+}
 
 export function PageLookupOverlay({
   settings,
@@ -30,6 +75,7 @@ export function PageLookupOverlay({
   selectionRoot = null,
   enabled,
   ignoreSelector,
+  topLayer = false,
 }: {
   settings: PageLookupSettings;
   shadowRoot?: ShadowRoot | null;
@@ -39,10 +85,17 @@ export function PageLookupOverlay({
   enabled?: boolean;
   /** Ignore gestures from another Riff surface (page-wide overlay only). */
   ignoreSelector?: string;
+  /**
+   * Raise the card stack into the top layer while cards exist. The page
+   * subtitle uses this so no player/page stacking context can cover it; the
+   * max z-index rule in page-subtitle.css stays as the fallback.
+   */
+  topLayer?: boolean;
 }) {
   const [prefersDark, setPrefersDark] = useState(
     () => window.matchMedia(DARK_QUERY).matches,
   );
+  const stackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const media = window.matchMedia(DARK_QUERY);
@@ -97,10 +150,86 @@ export function PageLookupOverlay({
     };
   }, [closeAll]);
 
+  useEffect(() => {
+    if (!topLayer) {
+      return;
+    }
+    // Moving the shadow host closes a showing popover without a `toggle`
+    // event, so the content script tells us to clear the invisible card.
+    window.addEventListener(PAGE_SUBTITLE_HOST_MOVED_EVENT, closeAll);
+    return () =>
+      window.removeEventListener(PAGE_SUBTITLE_HOST_MOVED_EVENT, closeAll);
+  }, [closeAll, topLayer]);
+
+  const cardCount = lookup.cards.length;
+  useLayoutEffect(() => {
+    if (!topLayer) {
+      return;
+    }
+    const stack = stackRef.current;
+    if (stack === null) {
+      return;
+    }
+    stack.setAttribute('popover', 'manual');
+    syncTopLayer(stack, cardCount > 0);
+  }, [cardCount, topLayer]);
+
+  useEffect(() => {
+    if (!topLayer) {
+      return;
+    }
+    const keepAboveFullscreen = (): void => {
+      // Exiting fullscreen does not add an element above the popover.
+      if (document.fullscreenElement === null) {
+        return;
+      }
+      const stack = stackRef.current;
+      if (stack === null || !canUseTopLayer(stack)) {
+        return;
+      }
+      try {
+        if (!stack.matches(':popover-open')) {
+          return;
+        }
+        const root = stack.getRootNode();
+        const active =
+          root instanceof ShadowRoot
+            ? root.activeElement
+            : document.activeElement;
+        const selection =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement
+            ? active.selectionStart !== null && active.selectionEnd !== null
+              ? { start: active.selectionStart, end: active.selectionEnd }
+              : null
+            : null;
+        // The Fullscreen API adds its element to the top layer after the
+        // popover; re-showing the manual popover puts it back on top.
+        reshowTopLayer(stack);
+        if (active instanceof HTMLElement && active.isConnected) {
+          active.focus({ preventScroll: true });
+          if (
+            selection !== null &&
+            (active instanceof HTMLInputElement ||
+              active instanceof HTMLTextAreaElement)
+          ) {
+            active.setSelectionRange(selection.start, selection.end);
+          }
+        }
+      } catch {
+        // The fixed max z-index rule remains the fallback.
+      }
+    };
+    document.addEventListener('fullscreenchange', keepAboveFullscreen);
+    return () =>
+      document.removeEventListener('fullscreenchange', keepAboveFullscreen);
+  }, [topLayer]);
+
   return (
     <div
       className={cn('riff-page-lookup font-sans', resolved === 'dark' && 'dark')}
       data-theme-style={settings.themeStyle}
+      ref={stackRef}
       style={{ colorScheme: resolved }}
     >
       <LookupStack

@@ -26,9 +26,19 @@ import {
   type TranslationSource,
 } from './translation';
 
+/**
+ * v1.16: moving a shadow host closes its showing popover without a `toggle`
+ * event. The page-subtitle host dispatches this after a real reparent so the
+ * lookup stack can clear a card that is no longer visible.
+ */
+export const PAGE_SUBTITLE_HOST_MOVED_EVENT =
+  'riff:page-subtitle-host-moved';
+
 export type PageSubtitleSettings = {
   /** `Settings.pageSubtitle`; the only on/off switch. */
   enabled: boolean;
+  /** v1.16: overlay inside the player instead of the row under it. */
+  inVideo: boolean;
   /** Nghe chép hides every sentence, so the strip stays off in that mode. */
   practiceMode: PracticeMode;
   theme: ThemeMode;
@@ -46,6 +56,7 @@ export function pickPageSubtitleSettings(
 ): PageSubtitleSettings {
   return {
     enabled: settings.pageSubtitle,
+    inVideo: settings.pageSubtitleInVideo,
     practiceMode: settings.practiceMode,
     theme: settings.theme,
     themeStyle: settings.themeStyle,
@@ -62,6 +73,7 @@ export function samePageSubtitleSettings(
 ): boolean {
   return (
     left.enabled === right.enabled &&
+    left.inVideo === right.inVideo &&
     left.practiceMode === right.practiceMode &&
     left.theme === right.theme &&
     left.themeStyle === right.themeStyle &&
@@ -80,6 +92,7 @@ export function isPageSubtitleSettings(
   }
   return (
     typeof value.enabled === 'boolean' &&
+    typeof value.inVideo === 'boolean' &&
     isPracticeMode(value.practiceMode) &&
     (value.theme === 'light' ||
       value.theme === 'dark' ||

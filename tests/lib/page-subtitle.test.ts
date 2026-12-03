@@ -24,6 +24,7 @@ import { DEFAULT_SETTINGS } from '@/lib/storage';
 const SETTINGS = pickPageSubtitleSettings({
   ...DEFAULT_SETTINGS,
   pageSubtitle: true,
+  pageSubtitleInVideo: true,
   practiceMode: 'watch',
   theme: 'dark',
   themeStyle: 'minimal',
@@ -40,6 +41,7 @@ describe('pickPageSubtitleSettings', () => {
   it('copies the page-subtitle, mode, theme, translation and lookup fields', () => {
     expect(SETTINGS).toEqual({
       enabled: true,
+      inVideo: true,
       practiceMode: 'watch',
       theme: 'dark',
       themeStyle: 'minimal',
@@ -61,6 +63,7 @@ describe('pickPageSubtitleSettings', () => {
   it('keeps the feature on by default and the translation source auto', () => {
     const defaults = pickPageSubtitleSettings(DEFAULT_SETTINGS);
     expect(defaults.enabled).toBe(true);
+    expect(defaults.inVideo).toBe(true);
     expect(defaults.translationEnabled).toBe(false);
     expect(defaults.translationSource).toBe('auto');
     expect(defaults.preferVietnameseCaptions).toBe(true);
@@ -88,6 +91,12 @@ describe('samePageSubtitleSettings', () => {
         preferVietnameseCaptions: false,
       }),
     ).toBe(false);
+    expect(
+      samePageSubtitleSettings(SETTINGS, {
+        ...SETTINGS,
+        inVideo: false,
+      }),
+    ).toBe(false);
   });
 });
 
@@ -110,6 +119,9 @@ describe('isPageSubtitleSettings', () => {
     );
     const { preferVietnameseCaptions: _prefer, ...withoutPreference } = SETTINGS;
     expect(isPageSubtitleSettings(withoutPreference)).toBe(false);
+    const { inVideo: _inVideo, ...withoutPlacement } = SETTINGS;
+    expect(isPageSubtitleSettings(withoutPlacement)).toBe(false);
+    expect(isPageSubtitleSettings({ ...SETTINGS, inVideo: 'yes' })).toBe(false);
     expect(isPageSubtitleSettings({ ...SETTINGS, lookup: null })).toBe(false);
     expect(
       isPageSubtitleSettings({

@@ -106,6 +106,7 @@ export function PageSubtitleBar({
         selectionRoot={shadowRoot}
         settings={settings.lookup}
         shadowRoot={shadowRoot}
+        topLayer
       />
     </div>
   );

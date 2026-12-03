@@ -58,10 +58,12 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onClearAiCache={clearAiCache}
         onOpenChange={setSettingsOpen}
         onPageSubtitleChange={pageSubtitlePreference.setEnabled}
+        onPageSubtitleInVideoChange={pageSubtitlePreference.setInVideo}
         onThemeChange={setTheme}
         onThemeStyleChange={setStyle}
         open={settingsOpen}
         pageSubtitle={pageSubtitlePreference.enabled}
+        pageSubtitleInVideo={pageSubtitlePreference.inVideo}
         theme={theme}
         themeStyle={themeStyle}
         translation={{

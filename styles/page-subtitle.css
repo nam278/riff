@@ -110,10 +110,106 @@
 }
 
 /*
+ * v1.16 in-player overlay. The host sits at YouTube's caption height, on top
+ * of the video but below the player's settings menu. Only the EN line takes
+ * pointer events so the empty strip and the VI line click through to
+ * play/pause; lookup cards re-enable pointer events for themselves.
+ */
+:host([data-riff-page-subtitle-placement="in-video"]) {
+  position: absolute !important;
+  top: auto !important;
+  right: 0 !important;
+  bottom: 64px !important;
+  left: 0 !important;
+  width: 100% !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+  z-index: auto !important;
+}
+
+:host([data-riff-page-subtitle-placement="in-video"]) .riff-page-subtitle {
+  --riff-page-subtitle-outline:
+    0 0 1px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.85),
+    0 2px 8px rgba(0, 0, 0, 0.6), 0 0 18px rgba(0, 0, 0, 0.4);
+
+  pointer-events: none;
+}
+
+:host([data-riff-page-subtitle-placement="in-video"]) .riff-page-subtitle__bar {
+  position: relative;
+  z-index: 60;
+  width: 100%;
+  padding: 0 7%;
+  border-bottom: 0;
+  background: transparent;
+  color: #fff;
+  pointer-events: none;
+}
+
+:host([data-riff-page-subtitle-placement="in-video"]) .riff-page-subtitle__en {
+  display: inline-block;
+  max-width: 100%;
+  color: #fff;
+  font-size: clamp(18px, 1.65vw, 28px);
+  line-height: 1.35;
+  text-shadow: var(--riff-page-subtitle-outline);
+  cursor: text;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+:host([data-riff-page-subtitle-placement="in-video"]) .riff-page-subtitle__vi {
+  display: block;
+  margin-top: 3px;
+  color: #fff;
+  font-size: clamp(14px, 1.2vw, 20px);
+  font-weight: 400;
+  line-height: 1.35;
+  opacity: 0.92;
+  text-shadow: var(--riff-page-subtitle-outline);
+  pointer-events: none;
+}
+
+/*
+ * v1.16: when a lookup card is open, `PageLookupOverlay` promotes this
+ * wrapper to the top layer with the Popover API. That escapes every
+ * player/page stacking context (controls, settings menu, masthead, dialogs)
+ * while remaining inside `#movie_player`, so the card still shows in
+ * fullscreen. The max z-index below is the fallback when the top layer is
+ * unavailable.
+ */
+.riff-page-subtitle [popover].riff-page-lookup {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.riff-page-subtitle [popover].riff-page-lookup:not(:popover-open) {
+  display: none;
+}
+
+/*
  * Lookup cards are fixed-position siblings of the strip. Lift them above
  * YouTube's masthead/player chrome without giving the strip itself a stacking
  * context that would cover the page header.
  */
 .riff-page-subtitle [data-lookup-card-id] {
-  z-index: 2147483647;
+  /*
+   * The card carries an inline depth z-index (50 + depth), which would lose
+   * to YouTube's player controls when the strip lives inside #movie_player.
+   * Only an important shadow-style rule can override the inline value; equal
+   * z-indexes keep nested cards ordered by DOM order.
+   */
+  z-index: 2147483647 !important;
 }

@@ -776,6 +776,7 @@ describe('index migration', () => {
       uiLang: 'en',
     };
     delete legacySettings.pageSubtitle;
+    delete legacySettings.pageSubtitleInVideo;
     area.data.set(INDEX_KEY, {
       version: 1,
       videoIds: [],
@@ -786,7 +787,23 @@ describe('index migration', () => {
     const index = await storage.getIndex();
 
     expect(index.settings.pageSubtitle).toBe(true);
+    expect(index.settings.pageSubtitleInVideo).toBe(true);
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the page subtitle placement toggle and rejects a non-boolean', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ pageSubtitleInVideo: false });
+    expect((await storage.getIndex()).settings.pageSubtitleInVideo).toBe(false);
+
+    await expect(
+      storage.updateSettings({
+        pageSubtitleInVideo: 'yes' as never,
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.pageSubtitleInVideo).toBe(false);
   });
 
   it('persists the page subtitle toggle and rejects a non-boolean', async () => {

@@ -56,6 +56,8 @@ type SettingsDialogProps = {
   onAutoScrollChange: (enabled: boolean) => void;
   pageSubtitle: boolean;
   onPageSubtitleChange: (enabled: boolean) => void;
+  pageSubtitleInVideo: boolean;
+  onPageSubtitleInVideoChange: (inVideo: boolean) => void;
   translation: TranslationSettings;
   lookup: LookupPreference;
   btw: {
@@ -118,6 +120,8 @@ export function SettingsDialog({
   onAutoScrollChange,
   pageSubtitle,
   onPageSubtitleChange,
+  pageSubtitleInVideo,
+  onPageSubtitleInVideoChange,
   translation,
   lookup,
   btw,
@@ -258,10 +262,20 @@ export function SettingsDialog({
               />
               <PreferenceToggle
                 checked={pageSubtitle}
-                hint="Hiện câu đang phát (EN + VI nếu bật dịch) ngay dưới video trên trang YouTube. Chạy cả khi panel đóng; chọn từ để tra như bình thường."
+                hint="Hiện câu đang phát (EN + VI nếu bật dịch) trên trang YouTube. Chạy cả khi panel đóng; chọn từ để tra như bình thường."
                 label="Phụ đề trên trang"
                 onChange={onPageSubtitleChange}
               />
+              {pageSubtitle ? (
+                <div className="border-l-2 border-foreground/20 pl-3">
+                  <PreferenceToggle
+                    checked={pageSubtitleInVideo}
+                    hint="Bật: chữ trắng viền đen trong player như caption YouTube, tự hiện cả khi fullscreen. Tắt: thanh đầy đủ dưới video."
+                    label="Phụ đề trong video"
+                    onChange={onPageSubtitleInVideoChange}
+                  />
+                </div>
+              ) : null}
             </div>
           </TabsContent>
 
