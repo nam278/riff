@@ -43,6 +43,9 @@ import { formatTime } from '@/lib/format';
 import type { LoopPhase } from '@/lib/loop';
 import {
   compareTakeDuration,
+  isRecorderActive,
+  isRecorderCapturing,
+  isRecorderPreparing,
   type AbaStage,
   type RecorderError,
   type RecorderStage,
@@ -115,15 +118,6 @@ export type GuidedDrillCardProps = {
 const actionClass =
   'h-10 text-[11px] font-black tracking-[0.08em] uppercase';
 
-function isCapturing(stage: RecorderStage): boolean {
-  return (
-    stage === 'permission' ||
-    stage === 'waiting-pause' ||
-    stage === 'arming' ||
-    stage === 'recording'
-  );
-}
-
 /**
  * Sticky Luyện card (v1.18): one primary action per step, visible disabled
  * reasons, and separate playback for the sample, the learner's take and the
@@ -178,9 +172,11 @@ export function GuidedDrillCard({
   const step = guidedStep({ hasRange, phase: drillPhase });
   const stepIndex = guidedStepIndex(step);
   const samplePlaying = loopPhase === 'playing' || loopPhase === 'gap';
-  const capturing = isCapturing(recorder.stage);
+  const capturing =
+    isRecorderPreparing(recorder.stage) ||
+    isRecorderCapturing(recorder.stage);
   const saving = recorder.stage === 'saving';
-  const busy = capturing || saving;
+  const busy = isRecorderActive(recorder.stage);
   const activeTake = takes.find((take) => take.id === activeTakeId) ?? null;
   const activePlaying = playback.running || samplePlaying;
 

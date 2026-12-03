@@ -490,6 +490,15 @@ export function isRecorderActive(stage: RecorderStage): boolean {
   return stage !== 'idle';
 }
 
+/** True from the permission prompt through arming, before capture starts. */
+export function isRecorderPreparing(stage: RecorderStage): boolean {
+  return (
+    stage === 'permission' ||
+    stage === 'waiting-pause' ||
+    stage === 'arming'
+  );
+}
+
 /** True while audio is being captured. */
 export function isRecorderCapturing(stage: RecorderStage): boolean {
   return stage === 'recording';

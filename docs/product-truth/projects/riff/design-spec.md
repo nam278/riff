@@ -633,13 +633,14 @@ riff/
 ├── styles/page-subtitle.css     # page subtitle tokens + CSS vars style (row dưới mặc định + overlay, theme YouTube)
 ├── docs/
 └── tests/
-    ├── app/sidepanel/{apply-theme,guards,polling,store}.test.ts
+    ├── app/sidepanel/{apply-theme,guards,polling,store,takes}.test.ts
     ├── entrypoints/content/transcript.test.ts
     ├── features/ai/{copy,settings-view}.test.ts
+    ├── features/drill/drill-playback-policy.test.ts
     ├── features/page-subtitle/settings-view.test.ts
     ├── features/translation/{ai-translation,ai-translation-cache}.test.ts
     ├── lib/ai/client.test.ts
-    ├── lib/{youtube,loop,drill,drill-steps,modes,cues,dictation,lru,lookup,lookup-settings,recorder,storage,format,background-transcript,background-router,translation,shared-translator,utils,page-subtitle,page-subtitle-style}.test.ts
+    ├── lib/{youtube,loop,drill,drill-steps,modes,cues,dictation,lru,lookup,lookup-settings,lookup-stack,recorder,storage,format,transcript-retry,background-transcript,background-router,translation,shared-translator,utils,page-subtitle,page-subtitle-style}.test.ts
     └── fixtures/youtube.ts
 ```
 
