@@ -1,0 +1,350 @@
+/**
+ * Page subtitle appearance (v1.17).
+ *
+ * The persisted style is global and covers both surfaces: the in-player
+ * overlay and the row under the player. This module is pure so the content
+ * script and (later) the Settings preview resolve the same CSS values without
+ * Chrome or the DOM. Defaults must keep the v1.16 look: white overlay text
+ * with a soft black shadow, and a YouTube-themed flat row.
+ *
+ * The resolver takes the resolved YouTube theme instead of reading
+ * `--yt-spec-*` so auto colours are concrete and testable; the content script
+ * still observes the `dark` attribute and feeds the result here.
+ */
+
+export const PAGE_SUBTITLE_FONT_FAMILIES = [
+  'youtube',
+  'nunito',
+  'bangers',
+  'serif',
+  'mono',
+] as const;
+
+export type PageSubtitleFontFamily =
+  (typeof PAGE_SUBTITLE_FONT_FAMILIES)[number];
+
+export type PageSubtitleLineStyle = {
+  fontFamily: PageSubtitleFontFamily;
+  /** 300–900; Bangers only has a real 400 face. */
+  fontWeight: number;
+  italic: boolean;
+  /** `auto` or a `#rrggbb` colour. */
+  color: 'auto' | string;
+  /** 75–160; multiplies the surface's responsive base size. */
+  sizePercent: number;
+  /** `auto` or 0–100; the shadow is always black. */
+  shadow: 'auto' | number;
+};
+
+export type PageSubtitleBackground = {
+  mode: 'auto' | 'custom';
+  /** `#rrggbb`; used when `mode` is `custom`. */
+  color: string;
+  /** 0–100; used when `mode` is `custom`. */
+  opacity: number;
+};
+
+export type PageSubtitleStyle = {
+  en: PageSubtitleLineStyle;
+  vi: PageSubtitleLineStyle;
+  background: PageSubtitleBackground;
+};
+
+export const PAGE_SUBTITLE_FONT_STACKS: Record<
+  PageSubtitleFontFamily,
+  string
+> = {
+  youtube:
+    '"Roboto", "YouTube Sans", system-ui, -apple-system, "Segoe UI", sans-serif',
+  nunito:
+    '"Nunito Variable", "Nunito", ui-rounded, system-ui, sans-serif',
+  bangers: '"Bangers", "YouTube Sans", system-ui, sans-serif',
+  serif: 'Georgia, "Times New Roman", serif',
+  mono: 'ui-monospace, "SFMono-Regular", "Roboto Mono", monospace',
+};
+
+/** A fresh object so settings copies never share the nested style. */
+export function createDefaultPageSubtitleStyle(): PageSubtitleStyle {
+  return {
+    en: {
+      fontFamily: 'youtube',
+      fontWeight: 500,
+      italic: false,
+      color: 'auto',
+      sizePercent: 100,
+      shadow: 'auto',
+    },
+    vi: {
+      fontFamily: 'youtube',
+      fontWeight: 400,
+      italic: false,
+      color: 'auto',
+      sizePercent: 100,
+      shadow: 'auto',
+    },
+    background: {
+      mode: 'auto',
+      color: '#000000',
+      opacity: 60,
+    },
+  };
+}
+
+export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle =
+  createDefaultPageSubtitleStyle();
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+export function isPageSubtitleHexColor(value: unknown): value is string {
+  return typeof value === 'string' && HEX_COLOR.test(value);
+}
+
+function isPageSubtitleLineStyle(
+  value: unknown,
+): value is PageSubtitleLineStyle {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    isPageSubtitleFontFamily(value.fontFamily) &&
+    isIntegerBetween(value.fontWeight, 300, 900) &&
+    typeof value.italic === 'boolean' &&
+    (value.color === 'auto' || isPageSubtitleHexColor(value.color)) &&
+    isNumberBetween(value.sizePercent, 75, 160) &&
+    (value.shadow === 'auto' || isNumberBetween(value.shadow, 0, 100))
+  );
+}
+
+function isPageSubtitleBackground(
+  value: unknown,
+): value is PageSubtitleBackground {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    (value.mode === 'auto' || value.mode === 'custom') &&
+    isPageSubtitleHexColor(value.color) &&
+    isNumberBetween(value.opacity, 0, 100)
+  );
+}
+
+export function isPageSubtitleFontFamily(
+  value: unknown,
+): value is PageSubtitleFontFamily {
+  return PAGE_SUBTITLE_FONT_FAMILIES.includes(
+    value as PageSubtitleFontFamily,
+  );
+}
+
+export function isPageSubtitleStyle(
+  value: unknown,
+): value is PageSubtitleStyle {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    isPageSubtitleLineStyle(value.en) &&
+    isPageSubtitleLineStyle(value.vi) &&
+    isPageSubtitleBackground(value.background)
+  );
+}
+
+export function samePageSubtitleStyle(
+  left: PageSubtitleStyle,
+  right: PageSubtitleStyle,
+): boolean {
+  return (
+    sameLineStyle(left.en, right.en) &&
+    sameLineStyle(left.vi, right.vi) &&
+    left.background.mode === right.background.mode &&
+    left.background.color === right.background.color &&
+    left.background.opacity === right.background.opacity
+  );
+}
+
+function sameLineStyle(
+  left: PageSubtitleLineStyle,
+  right: PageSubtitleLineStyle,
+): boolean {
+  return (
+    left.fontFamily === right.fontFamily &&
+    left.fontWeight === right.fontWeight &&
+    left.italic === right.italic &&
+    left.color === right.color &&
+    left.sizePercent === right.sizePercent &&
+    left.shadow === right.shadow
+  );
+}
+
+export type PageSubtitleSurface = 'in-video' | 'below';
+export type PageSubtitleResolvedTheme = 'light' | 'dark';
+
+export type ResolvedPageSubtitleLine = {
+  color: string;
+  fontFamily: string;
+  fontWeight: number;
+  fontStyle: 'normal' | 'italic';
+  /** Multiplier applied to the surface's responsive base size. */
+  sizeScale: number;
+  textShadow: string;
+};
+
+export type ResolvedPageSubtitleBackground = {
+  /** CSS `background` for the bar. */
+  background: string;
+  /** `transparent` when a custom background hides the row border; null keeps it. */
+  borderColor: string | null;
+  custom: boolean;
+};
+
+export type ResolvedPageSubtitleStyle = {
+  en: ResolvedPageSubtitleLine;
+  vi: ResolvedPageSubtitleLine;
+  background: ResolvedPageSubtitleBackground;
+};
+
+const ROW_TEXT_COLOR: Record<PageSubtitleResolvedTheme, string> = {
+  light: '#0f0f0f',
+  dark: '#f1f1f1',
+};
+
+const ROW_BASE_BACKGROUND: Record<PageSubtitleResolvedTheme, string> = {
+  light: '#ffffff',
+  dark: '#0f0f0f',
+};
+
+const OVERLAY_AUTO_SHADOW = 60;
+const ROW_AUTO_SHADOW = 0;
+
+/**
+ * Resolve the persisted style for one surface and YouTube theme. A custom
+ * background forces auto text to white on both surfaces; explicit colours win.
+ */
+export function resolvePageSubtitleStyle(
+  style: PageSubtitleStyle,
+  surface: PageSubtitleSurface,
+  theme: PageSubtitleResolvedTheme,
+): ResolvedPageSubtitleStyle {
+  const customBackground = style.background.mode === 'custom';
+
+  return {
+    en: resolveLine(style.en, surface, theme, customBackground),
+    vi: resolveLine(style.vi, surface, theme, customBackground),
+    background: customBackground
+      ? {
+          background: hexToRgba(
+            style.background.color,
+            style.background.opacity,
+          ),
+          borderColor: 'transparent',
+          custom: true,
+        }
+      : {
+          background:
+            surface === 'in-video'
+              ? 'transparent'
+              : ROW_BASE_BACKGROUND[theme],
+          borderColor: null,
+          custom: false,
+        },
+  };
+}
+
+function resolveLine(
+  line: PageSubtitleLineStyle,
+  surface: PageSubtitleSurface,
+  theme: PageSubtitleResolvedTheme,
+  customBackground: boolean,
+): ResolvedPageSubtitleLine {
+  const autoColor =
+    surface === 'in-video' || customBackground
+      ? '#ffffff'
+      : ROW_TEXT_COLOR[theme];
+  const shadow =
+    line.shadow === 'auto'
+      ? surface === 'in-video'
+        ? OVERLAY_AUTO_SHADOW
+        : ROW_AUTO_SHADOW
+      : line.shadow;
+
+  return {
+    color: line.color === 'auto' ? autoColor : line.color,
+    fontFamily: PAGE_SUBTITLE_FONT_STACKS[line.fontFamily],
+    fontWeight: line.fontWeight,
+    fontStyle: line.italic ? 'italic' : 'normal',
+    sizeScale: line.sizePercent / 100,
+    textShadow: pageSubtitleTextShadow(shadow),
+  };
+}
+
+const SHADOW_LAYERS = [
+  { geometry: '0 0 1px', alpha: 0.9 },
+  { geometry: '0 1px 2px', alpha: 0.85 },
+  { geometry: '0 2px 8px', alpha: 0.6 },
+  { geometry: '0 0 18px', alpha: 0.4 },
+] as const;
+
+/**
+ * The v1.16 soft outline is the 60 baseline. 0 turns it off; 1–100 scales the
+ * black opacity (clamped at 1) without changing the geometry, so the default
+ * overlay text-shadow stays byte-identical.
+ */
+export function pageSubtitleTextShadow(level: number): string {
+  if (!Number.isFinite(level) || level <= 0) {
+    return 'none';
+  }
+  const scale = Math.min(level, 100) / OVERLAY_AUTO_SHADOW;
+  return SHADOW_LAYERS.map(({ geometry, alpha }) => {
+    const value = Math.min(1, alpha * scale);
+    return `${geometry} rgba(0, 0, 0, ${formatAlpha(value)})`;
+  }).join(', ');
+}
+
+export function hexToRgba(hex: string, opacityPercent: number): string {
+  const red = parseHexPair(hex, 1);
+  const green = parseHexPair(hex, 3);
+  const blue = parseHexPair(hex, 5);
+  const opacity =
+    Math.min(100, Math.max(0, Number.isFinite(opacityPercent) ? opacityPercent : 0)) /
+    100;
+  return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
+}
+
+function parseHexPair(hex: string, offset: number): number {
+  const parsed = Number.parseInt(hex.slice(offset, offset + 2), 16);
+  return Number.isNaN(parsed) ? 0 : Math.min(255, Math.max(0, parsed));
+}
+
+function formatAlpha(value: number): string {
+  return String(Number(value.toFixed(3)));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isIntegerBetween(
+  value: unknown,
+  min: number,
+  max: number,
+): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= max
+  );
+}
+
+function isNumberBetween(
+  value: unknown,
+  min: number,
+  max: number,
+): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= min &&
+    value <= max
+  );
+}

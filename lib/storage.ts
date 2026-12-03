@@ -32,6 +32,12 @@ import {
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
 import { PRACTICE_MODES, type PracticeMode } from './modes';
 import {
+  DEFAULT_PAGE_SUBTITLE_STYLE,
+  PAGE_SUBTITLE_FONT_FAMILIES,
+  createDefaultPageSubtitleStyle,
+  type PageSubtitleStyle,
+} from './page-subtitle-style';
+import {
   DEFAULT_TRANSLATION_SOURCE,
   type TranslationSource,
 } from './translation';
@@ -134,6 +140,8 @@ export type Settings = {
   pageSubtitle: boolean;
   /** v1.16 overlay inside the player instead of the row under it. */
   pageSubtitleInVideo: boolean;
+  /** v1.17 global appearance for the strip, both surfaces. */
+  pageSubtitleStyle: PageSubtitleStyle;
   /** v1.4 external word/phrase lookup. */
   lookupEnabled: boolean;
   /** Lookup triggers; both can be on at once. */
@@ -173,6 +181,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoScroll: true,
   pageSubtitle: true,
   pageSubtitleInVideo: true,
+  pageSubtitleStyle: createDefaultPageSubtitleStyle(),
   lookupEnabled: true,
   lookupSelection: true,
   lookupDoubleClick: true,
@@ -241,7 +250,10 @@ export function createDefaultIndex(): Index {
   return {
     version: INDEX_VERSION,
     videoIds: [],
-    settings: { ...DEFAULT_SETTINGS },
+    settings: {
+      ...DEFAULT_SETTINGS,
+      pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+    },
   };
 }
 
@@ -365,6 +377,59 @@ const aiTranslationCacheSchema = z
   })
   .strict();
 
+const pageSubtitleHexColor = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'expected a #rrggbb colour');
+
+/** EN defaults to 500 and VI to 400, so each line needs its own schema. */
+function pageSubtitleLineStyleSchema(defaultWeight: number) {
+  return z
+    .object({
+      fontFamily: z.enum(PAGE_SUBTITLE_FONT_FAMILIES).default('youtube'),
+      fontWeight: z
+        .number()
+        .int()
+        .min(300)
+        .max(900)
+        .default(defaultWeight),
+      italic: z.boolean().default(false),
+      color: z
+        .union([z.literal('auto'), pageSubtitleHexColor])
+        .default('auto'),
+      sizePercent: z.number().min(75).max(160).default(100),
+      shadow: z
+        .union([z.literal('auto'), z.number().min(0).max(100)])
+        .default('auto'),
+    })
+    .strict();
+}
+
+const pageSubtitleEnStyleSchema = pageSubtitleLineStyleSchema(500);
+const pageSubtitleViStyleSchema = pageSubtitleLineStyleSchema(400);
+
+const pageSubtitleBackgroundSchema = z
+  .object({
+    mode: z.enum(['auto', 'custom']).default('auto'),
+    color: pageSubtitleHexColor.default('#000000'),
+    opacity: z.number().min(0).max(100).default(60),
+  })
+  .strict();
+
+/**
+ * v1.17 style. Every nested field defaults so older indexes and partial
+ * patches get the v1.16 look; `en` and `vi` keep their own weights.
+ */
+const pageSubtitleStyleSchema = z
+  .object({
+    en: pageSubtitleEnStyleSchema.default(DEFAULT_PAGE_SUBTITLE_STYLE.en),
+    vi: pageSubtitleViStyleSchema.default(DEFAULT_PAGE_SUBTITLE_STYLE.vi),
+    background: pageSubtitleBackgroundSchema.default(
+      DEFAULT_PAGE_SUBTITLE_STYLE.background,
+    ),
+  })
+  .strict()
+  .default(DEFAULT_PAGE_SUBTITLE_STYLE);
+
 const settingsSchema = z
   .object({
     defaultRepeats: z.number().int().min(1),
@@ -397,6 +462,8 @@ const settingsSchema = z
     pageSubtitle: z.boolean().default(true),
     // Optional so indexes written before v1.16 default to the in-player overlay.
     pageSubtitleInVideo: z.boolean().default(true),
+    // Optional so indexes written before v1.17 keep the v1.16 look.
+    pageSubtitleStyle: pageSubtitleStyleSchema,
     // Optional so indexes written before v1.4 default lookup on with drag select.
     lookupEnabled: z.boolean().default(true),
     lookupSelection: z.boolean().default(true),
@@ -548,7 +615,10 @@ function salvageSettings(raw: unknown): Settings {
       return parsed.data;
     }
   }
-  return { ...DEFAULT_SETTINGS };
+  return {
+    ...DEFAULT_SETTINGS,
+    pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+  };
 }
 
 export function createRiffStorage(
