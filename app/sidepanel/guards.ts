@@ -17,6 +17,7 @@ import type {
   TranscriptResult,
   VideoState,
 } from '../../lib/messages';
+import { isTransientTranscriptFailure } from '../../lib/transcript-retry';
 
 const ROUTE_ERROR_CODES = new Set<RouteErrorCode>([
   'no-youtube-tab',
@@ -167,18 +168,34 @@ export function classifyTranscriptResponse(
 /** Up to three retries after the first attempt; ~800ms apart. */
 export const TRANSCRIPT_RETRY_LIMIT = 3;
 export const TRANSCRIPT_RETRY_DELAY_MS = 800;
+/** A transient transcript answer gets one more attempt, not a long loop. */
+export const TRANSCRIPT_FAILURE_RETRY_LIMIT = 1;
 
 /**
  * A panel opened right after navigation can reach the background before the
- * content script is ready, and a pre-roll ad can reject the fetch. Retry only
- * those two transient outcomes, only for a foreground load — a background
- * cache refresh must stay silent and never hammer the tab.
+ * content script is ready, and an ad can reject the fetch. Retry those
+ * transient outcomes only for a foreground load — a background cache refresh
+ * must stay silent and never hammer the tab.
+ *
+ * While an ad owns the player the load is deferred instead of retried: the
+ * polling loop reloads it once the ad clears, so spending attempts now would
+ * just build on a doomed request. The same reasoning covers a panic retry of
+ * `empty-track`/`parse-failed`/`fetch-failed` after the player has settled.
  */
 export function shouldRetryTranscript(
   outcome: TranscriptResponseOutcome,
-  options: { background: boolean; retries: number },
+  options: { background: boolean; retries: number; adShowing?: boolean },
 ): boolean {
-  if (options.background || options.retries >= TRANSCRIPT_RETRY_LIMIT) {
+  if (options.background || options.adShowing) {
+    return false;
+  }
+  if (outcome.kind === 'failure') {
+    return (
+      isTransientTranscriptFailure(outcome.reason) &&
+      options.retries < TRANSCRIPT_FAILURE_RETRY_LIMIT
+    );
+  }
+  if (options.retries >= TRANSCRIPT_RETRY_LIMIT) {
     return false;
   }
   return (

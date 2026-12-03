@@ -8,7 +8,10 @@
  * Chrome or the page DOM.
  */
 
-import type { TranscriptResult } from './messages';
+import type {
+  TranscriptFailureReason,
+  TranscriptResult,
+} from './messages';
 import { isPracticeMode, type PracticeMode } from './modes';
 import {
   isPageLookupSettings,
@@ -17,6 +20,7 @@ import {
   type PageLookupSettings,
 } from './lookup-settings';
 import type { Settings, ThemeMode, ThemeStyle } from './storage';
+import { isTransientTranscriptFailure } from './transcript-retry';
 import {
   isTranslationSource,
   type TranslationSource,
@@ -151,6 +155,66 @@ export type PageSubtitleTranscriptRequest = {
 export type PageSubtitleTranscriptResponse =
   | { ok: true; result: TranscriptResult }
   | { ok: false; error: string };
+
+/**
+ * A failed English load is either final for this video or worth a retry.
+ * `no-captions` is normally final, but an ad can own the player when the
+ * request is made; in that case the next tick after the ad must try again.
+ */
+export function isFinalPageSubtitleTranscriptFailure(
+  reason: TranscriptFailureReason,
+  options: { adShowing?: boolean } = {},
+): boolean {
+  if (reason === 'no-captions') {
+    return options.adShowing !== true;
+  }
+  return !isTransientTranscriptFailure(reason);
+}
+
+/** First retry delay for a failed strip transcript load. */
+export const PAGE_SUBTITLE_RETRY_BASE_MS = 1_000;
+/** Ceiling for the strip transcript backoff. */
+export const PAGE_SUBTITLE_RETRY_MAX_MS = 30_000;
+
+export function pageSubtitleRetryDelayMs(attempt: number): number {
+  const safe = Number.isFinite(attempt) ? Math.floor(attempt) : 1;
+  const exponent = Math.min(Math.max(safe, 1), 16) - 1;
+  return Math.min(
+    PAGE_SUBTITLE_RETRY_BASE_MS * 2 ** exponent,
+    PAGE_SUBTITLE_RETRY_MAX_MS,
+  );
+}
+
+/** First retry delay for a failed VI cue set; cue fetches are less urgent. */
+export const PAGE_SUBTITLE_TRANSLATION_RETRY_BASE_MS = 5_000;
+/** Ceiling for the strip translation backoff. */
+export const PAGE_SUBTITLE_TRANSLATION_RETRY_MAX_MS = 60_000;
+
+export function pageSubtitleTranslationRetryDelayMs(attempt: number): number {
+  const safe = Number.isFinite(attempt) ? Math.floor(attempt) : 1;
+  const exponent = Math.min(Math.max(safe, 1), 16) - 1;
+  return Math.min(
+    PAGE_SUBTITLE_TRANSLATION_RETRY_BASE_MS * 2 ** exponent,
+    PAGE_SUBTITLE_TRANSLATION_RETRY_MAX_MS,
+  );
+}
+
+/**
+ * A failed VI cue fetch can be retried unless the source itself said it can
+ * never translate this video. `no-captions` is transient here: the English
+ * transcript already loaded, so a missing track is an ad/player race.
+ */
+export function isFinalPageSubtitleTranslationFailure(
+  reason: TranscriptFailureReason,
+): boolean {
+  return (
+    reason === 'no-video' ||
+    reason === 'blocked' ||
+    reason === 'login-required' ||
+    reason === 'live-unsupported' ||
+    reason === 'not-translatable'
+  );
+}
 
 export function isPageSubtitleTranscriptRequest(
   value: unknown,
