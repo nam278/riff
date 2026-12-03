@@ -300,7 +300,7 @@ export function SettingsDialog({
             <div className="flex flex-col gap-2.5">
               <PreferenceToggle
                 checked={translation.enabled}
-                hint="On-device và YouTube không gửi text ra ngoài. Nguồn AI gửi câu đang chọn và các câu đang thấy tới nhà cung cấp AI đã chọn."
+                hint="On-device và YouTube không gửi text ra ngoài. Nguồn AI gửi câu đang chọn, câu trước đó làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trên thanh phụ đề tới nhà cung cấp AI đã chọn."
                 label="Bật bản dịch EN–VI"
                 onChange={translation.setEnabled}
               />
