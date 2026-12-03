@@ -230,6 +230,98 @@ describe('fetchAndroidTranscript', () => {
     expect(captionUrl.searchParams.get('lang')).toBe('en');
   });
 
+  it('prefers an existing VI track over tlang when asked', async () => {
+    const viCaptionUrl = `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=vi`;
+    const fetchMock = mockFetch({
+      player: androidPlayer({
+        captions: {
+          playerCaptionsTracklistRenderer: {
+            captionTracks: [
+              {
+                baseUrl: CAPTION_URL,
+                languageCode: 'en',
+                vssId: '.en',
+                isTranslatable: true,
+              },
+              {
+                baseUrl: viCaptionUrl,
+                languageCode: 'vi',
+                vssId: '.vi',
+              },
+            ],
+          },
+        },
+      }),
+    });
+
+    const result = await fetchAndroidTranscript(VIDEO_ID, {
+      fetch: fetchMock,
+      timeoutMs: 1000,
+      translateTo: 'vi',
+      preferNativeVi: true,
+    });
+
+    expect(result).toMatchObject({ ok: true, track: 'manual', lang: 'vi' });
+    const captionCall = fetchMock.mock.calls.find(
+      ([url]) => String(url).includes('/api/timedtext'),
+    );
+    expect(captionCall).toBeDefined();
+    const captionUrl = new URL(String(captionCall![0]));
+    expect(captionUrl.searchParams.get('lang')).toBe('vi');
+    expect(captionUrl.searchParams.getAll('tlang')).toEqual([]);
+  });
+
+  it('falls back to tlang when the preferred VI track is empty', async () => {
+    const viCaptionUrl = `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=vi`;
+    const fetchMock = mockFetch({
+      player: androidPlayer({
+        captions: {
+          playerCaptionsTracklistRenderer: {
+            captionTracks: [
+              {
+                baseUrl: CAPTION_URL,
+                languageCode: 'en',
+                vssId: '.en',
+                isTranslatable: true,
+              },
+              {
+                baseUrl: viCaptionUrl,
+                languageCode: 'vi',
+                vssId: '.vi',
+              },
+            ],
+          },
+        },
+      }),
+      caption: () => captionResponse(SRV3_BODY),
+    });
+    const nativeFailFetch = vi.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (new URL(url).searchParams.get('lang') === 'vi') {
+          return captionResponse('', 'text/xml; charset=UTF-8');
+        }
+        return fetchMock(input, init);
+      },
+    );
+
+    const result = await fetchAndroidTranscript(VIDEO_ID, {
+      fetch: nativeFailFetch,
+      timeoutMs: 1000,
+      translateTo: 'vi',
+      preferNativeVi: true,
+    });
+
+    expect(result).toMatchObject({ ok: true, lang: 'vi' });
+    const captionCalls = nativeFailFetch.mock.calls.filter(([url]) =>
+      String(url).includes('/api/timedtext'),
+    );
+    expect(captionCalls).toHaveLength(2);
+    const fallbackUrl = new URL(String(captionCalls[1]![0]));
+    expect(fallbackUrl.searchParams.get('lang')).toBe('en');
+    expect(fallbackUrl.searchParams.getAll('tlang')).toEqual(['vi']);
+  });
+
   it('returns not-translatable without fetching captions', async () => {
     const fetchMock = mockFetch({
       player: androidPlayer({

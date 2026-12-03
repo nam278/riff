@@ -37,8 +37,10 @@ type TranslationSettings = {
   hint: string | null;
   action: 'download' | 'retry' | null;
   progress: number | null;
+  preferVietnameseCaptions: boolean;
   setEnabled: (enabled: boolean) => void;
   setSource: (source: TranslationSource) => void;
+  setPreferVietnameseCaptions: (enabled: boolean) => void;
   download: () => void;
   retry: () => void;
 };
@@ -307,6 +309,16 @@ export function SettingsDialog({
                   progress={translation.progress}
                   source={translation.source}
                   status={translation.status}
+                />
+              ) : null}
+              {translation.enabled &&
+              (translation.source === 'auto' ||
+                translation.source === 'youtube') ? (
+                <PreferenceToggle
+                  checked={translation.preferVietnameseCaptions}
+                  hint="Nếu video có track phụ đề tiếng Việt, dùng track đó trước; không có hoặc tải lỗi mới lấy bản dịch tự động từ track tiếng Anh. Chỉ áp dụng cho nguồn YouTube."
+                  label="Ưu tiên phụ đề VI có sẵn"
+                  onChange={translation.setPreferVietnameseCaptions}
                 />
               ) : null}
             </div>

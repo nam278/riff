@@ -20,6 +20,7 @@ import {
   isTrackTranslatable,
   parseTranscriptBody,
   selectEnglishTrack,
+  selectVietnameseTrack,
   type ParsedTranscript,
   type TrackSelection,
 } from '../../lib/youtube';
@@ -37,11 +38,23 @@ export type TranscriptDeps = {
   getDocumentTitle: () => string;
 };
 
+export type FetchTranscriptOptions = {
+  translateTo?: 'vi';
+  /** Prefer an existing Vietnamese caption track before `tlang=vi`. */
+  preferNativeVi?: boolean;
+};
+
+type TranscriptCandidate = {
+  selection: TrackSelection;
+  translateTo?: 'vi';
+};
+
 export async function fetchTranscript(
   videoId: string,
   deps: TranscriptDeps,
-  translateTo?: 'vi',
+  options: FetchTranscriptOptions = {},
 ): Promise<TranscriptResult> {
+  const { translateTo, preferNativeVi = false } = options;
   const video = deps.findVideo();
   if (!video) {
     return { ok: false, reason: 'no-captions' };
@@ -68,20 +81,56 @@ export async function fetchTranscript(
       return { ok: false, reason: availability };
     }
 
-    const selection = mismatched
+    const english = mismatched
       ? null
       : selectEnglishTrack(data?.tracks ?? null);
+    const nativeVi =
+      english && translateTo === 'vi' && preferNativeVi
+        ? selectVietnameseTrack(data?.tracks ?? null)
+        : null;
 
-    if (data && selection) {
+    if (data && english) {
       // A track that cannot be translated is a definitive answer, not a
-      // transient fetch failure: do not wait for a pot or ask Android.
-      if (translateTo && !isTrackTranslatable(selection.track)) {
+      // transient fetch failure: do not wait for a pot or ask Android. A
+      // native VI track still works even when the English track is not
+      // translatable.
+      if (!nativeVi && translateTo && !isTrackTranslatable(english.track)) {
         return { ok: false, reason: 'not-translatable' };
       }
-      // The runtime URL only becomes fetchable once it carries a PoToken.
-      // Video paused before first play has no pot; #6 owns the Android fallback.
-      if (hasCaptionPot(selection.track.baseUrl)) {
-        return fetchTrackTranscript(data, selection, video, deps, translateTo);
+
+      const candidates = transcriptCandidates(
+        english,
+        nativeVi,
+        translateTo,
+      );
+      const ready = candidates.find((candidate) =>
+        hasCaptionPot(candidate.selection.track.baseUrl),
+      );
+      if (ready) {
+        const first = await fetchTrackTranscript(
+          data,
+          ready.selection,
+          video,
+          deps,
+          ready.translateTo,
+        );
+        if (first.ok) {
+          return first;
+        }
+        const fallback = candidates.find(
+          (candidate) =>
+            candidate !== ready &&
+            hasCaptionPot(candidate.selection.track.baseUrl),
+        );
+        return fallback
+          ? fetchTrackTranscript(
+              data,
+              fallback.selection,
+              video,
+              deps,
+              fallback.translateTo,
+            )
+          : first;
       }
       if (Date.now() >= deadline) {
         return { ok: false, reason: 'empty-track' };
@@ -95,6 +144,23 @@ export async function fetchTranscript(
 
     await delay(TRACK_POLL_MS);
   }
+}
+
+function transcriptCandidates(
+  english: TrackSelection,
+  nativeVi: TrackSelection | null,
+  translateTo: 'vi' | undefined,
+): TranscriptCandidate[] {
+  const candidates: TranscriptCandidate[] = [];
+  if (nativeVi) {
+    candidates.push({ selection: nativeVi });
+  }
+  // A native VI track does not need the English track to be translatable;
+  // only the `tlang=vi` fallback does.
+  if (!translateTo || isTrackTranslatable(english.track)) {
+    candidates.push({ selection: english, translateTo });
+  }
+  return candidates;
 }
 
 async function fetchTrackTranscript(

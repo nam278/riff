@@ -146,36 +146,51 @@ function parseTimeParam(raw: string | null): number | null {
 }
 
 /**
+ * Pick the best caption track in a language: human-made first, then ASR.
+ * `vssId` starting with `a.` is ASR even when `kind` is missing.
+ */
+function selectLanguageTrack(
+  tracks: readonly CaptionTrack[] | null | undefined,
+  languagePrefix: 'en' | 'vi',
+): TrackSelection | null {
+  if (!tracks?.length) {
+    return null;
+  }
+
+  const matches = tracks.filter(
+    (track) =>
+      typeof track.baseUrl === 'string' &&
+      track.baseUrl.length > 0 &&
+      typeof track.languageCode === 'string' &&
+      track.languageCode.toLowerCase().startsWith(languagePrefix),
+  );
+
+  const manual = matches.find((track) => !isAsrTrack(track));
+  if (manual) {
+    return { track: manual, kind: 'manual' };
+  }
+
+  // No manual track means every remaining match is ASR; keep player order
+  // rather than searching for an ASR marker that must already be there.
+  const asr = matches[0];
+  return asr ? { track: asr, kind: 'asr' } : null;
+}
+
+/**
  * Pick the best English caption track: human-made first, then ASR.
  * `vssId` starting with `a.` is ASR even when `kind` is missing.
  */
 export function selectEnglishTrack(
   tracks: readonly CaptionTrack[] | null | undefined,
 ): TrackSelection | null {
-  if (!tracks?.length) {
-    return null;
-  }
+  return selectLanguageTrack(tracks, 'en');
+}
 
-  const english = tracks.filter(
-    (track) =>
-      typeof track.baseUrl === 'string' &&
-      track.baseUrl.length > 0 &&
-      typeof track.languageCode === 'string' &&
-      track.languageCode.toLowerCase().startsWith('en'),
-  );
-
-  const manual = english.find((track) => !isAsrTrack(track));
-  if (manual) {
-    // The timedtext track shape carries no default-track signal, so a manual
-    // `en`/`en-US`/`en-GB` track is chosen in player order. A default flag can
-    // be layered in by the transport work in #5.
-    return { track: manual, kind: 'manual' };
-  }
-
-  // No manual track means every remaining English track is ASR; keep player
-  // order rather than searching for an ASR marker that must already be there.
-  const asr = english[0];
-  return asr ? { track: asr, kind: 'asr' } : null;
+/** Pick an existing Vietnamese caption track when the learner prefers it. */
+export function selectVietnameseTrack(
+  tracks: readonly CaptionTrack[] | null | undefined,
+): TrackSelection | null {
+  return selectLanguageTrack(tracks, 'vi');
 }
 
 function isAsrTrack(track: CaptionTrack): boolean {

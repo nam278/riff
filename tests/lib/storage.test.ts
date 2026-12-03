@@ -564,6 +564,37 @@ describe('index migration', () => {
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
   });
 
+  it('defaults the native VI preference on for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.preferVietnameseCaptions;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.preferVietnameseCaptions).toBe(true);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the native VI preference', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ preferVietnameseCaptions: false });
+
+    expect(
+      (await storage.getIndex()).settings.preferVietnameseCaptions,
+    ).toBe(false);
+  });
+
   it('persists the translation toggle and source', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
@@ -795,7 +826,7 @@ describe('index migration', () => {
     expect(index.settings).toMatchObject({
       lookupEnabled: true,
       lookupSelection: true,
-      lookupDoubleClick: false,
+      lookupDoubleClick: true,
       lookupAutoOpen: true,
     });
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });

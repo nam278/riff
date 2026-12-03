@@ -48,7 +48,7 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 5. Đánh dấu **Đạt/Chưa** và lưu trạng thái từng riff.
 6. Lưu video, segment, loop mark, progress trong `chrome.storage.local`.
 7. Hoạt động xuyên navigation của YouTube SPA; xử lý ads/tab ẩn/video đổi.
-8. Bật/tắt bản dịch EN–VI; chọn nguồn Tự động/On-device/YouTube/AI; danh sách hiện EN+VI và thanh dịch mảnh giữ control. Nguồn AI là BYOK opt-in: cấu hình key/model/effort trong Cài đặt → AI, chỉ gửi text của riff, cache theo video.
+8. Bật/tắt bản dịch EN–VI; chọn nguồn Tự động/On-device/YouTube/AI; ưu tiên track phụ đề VI có sẵn trước khi lấy bản dịch tự động của YouTube (mặc định bật); danh sách hiện EN+VI và thanh dịch mảnh giữ control. Nguồn AI là BYOK opt-in: cấu hình key/model/effort trong Cài đặt → AI, chỉ gửi text của riff, cache theo video.
 9. Chuyển **Xem / Luyện / Nghe chép**: Xem phát liên tục, highlight câu đang phát, tự cuộn theo câu (bật/tắt), bấm câu để tua (mặc định); Luyện giữ drill repeat-after; Nghe chép có hàng đợi ẩn chữ, một lượt phát, chấm word-level diff, toggle từ thừa đầu/cuối và summary, phiên chỉ trong bộ nhớ panel; đổi mode dừng sạch loop/ghi âm và giữ vị trí video.
 10. **Cài đặt** trong panel, chia tab Giao diện/Học/AI/Dịch/Tra từ: kiểu giao diện (Comic/Gọn), sáng/tối, tự cuộn, phụ đề trên trang, bản dịch, AI và trigger tra từ; áp dụng ngay, lưu local.
 11. **Tra từ/cụm từ**: bôi đen text EN trong transcript hoặc trên bất kỳ trang web (click đúp một từ là tuỳ chọn) → card nghĩa VI; từ đơn có phiên âm/definition/ví dụ từ `dictionaryapi.dev`, nghĩa VI từ MyMemory, phát âm TTS trên máy; cache session, lỗi có Thử lại.

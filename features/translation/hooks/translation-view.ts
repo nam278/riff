@@ -33,6 +33,8 @@ export type UseRiffTranslationInput = {
   videoId: string | null;
   tabId: number | null;
   ai: AiConfig;
+  /** v1.14: prefer an existing VI track before YouTube auto-translation. */
+  preferVietnameseCaptions: boolean;
 };
 
 export type RiffTranslation = TranslationView & {

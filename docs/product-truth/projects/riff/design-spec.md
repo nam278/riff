@@ -1,5 +1,5 @@
 ---
-title: Riff Design Spec v1.12
+title: Riff Design Spec v1.14
 status: current
 last_updated: 2026-12-03
 document_type: reference
@@ -8,8 +8,8 @@ document_type: reference
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Phiên bản:** 1.12 — Thanh phụ đề độc lập trên trang
-**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau; v1.8 theo issues #41–#42 (2026-12-02) thêm `/btw`: chat AI nối tiếp theo từng video, chỉ trong phiên panel; v1.9 theo issue #44 (2026-12-02) thêm system prompt tuỳ chỉnh cho `/btw`, mặc định + khôi phục mặc định, đóng băng theo cuộc chat; v1.10 theo issues #46–#52 (2026-12-02) thêm chế độ thứ ba **Nghe chép**: chép câu theo video, ẩn đáp án, chấm word-level diff, phiên chỉ trong bộ nhớ panel; v1.11 (2026-12-03) thêm **thanh phụ đề trên trang** dưới player; v1.12 (2026-12-03) làm thanh này **độc lập với panel**: tự fetch caption, theo dõi player, dịch đủ nguồn (kể cả AI qua background), style full-width theo theme YouTube và tra từ được trong thanh.
+**Phiên bản:** 1.14 — Ưu tiên phụ đề VI có sẵn
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau; v1.8 theo issues #41–#42 (2026-12-02) thêm `/btw`: chat AI nối tiếp theo từng video, chỉ trong phiên panel; v1.9 theo issue #44 (2026-12-02) thêm system prompt tuỳ chỉnh cho `/btw`, mặc định + khôi phục mặc định, đóng băng theo cuộc chat; v1.10 theo issues #46–#52 (2026-12-02) thêm chế độ thứ ba **Nghe chép**: chép câu theo video, ẩn đáp án, chấm word-level diff, phiên chỉ trong bộ nhớ panel; v1.11 (2026-12-03) thêm **thanh phụ đề trên trang** dưới player; v1.12 (2026-12-03) làm thanh này **độc lập với panel**: tự fetch caption, theo dõi player, dịch đủ nguồn (kể cả AI qua background), style full-width theo theme YouTube và tra từ được trong thanh; v1.13 (2026-12-03) bật **click đúp tra từ** làm mặc định; v1.14 (2026-12-03) ưu tiên **track phụ đề VI có sẵn** trước bản dịch tự động của YouTube.
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
 > Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. **Luyện** dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc; riff phát **một lượt**, người học tự bấm Phát lại. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) hiện câu đang phát ngay dưới player, tự cập nhật kể cả khi panel đóng; nó chỉ đọc, không điều khiển player. Bôi đen từ/cụm trong transcript hoặc trong thanh phụ đề để tra nghĩa (API ngoài, tuỳ chọn). Nói đuổi (shadow đồng thời) để sau.
@@ -274,16 +274,17 @@ Panel thử lại `FETCH_TRANSCRIPT` tối đa 3 lần, cách nhau 800ms, khi co
 
 ### 6.6. Bản dịch EN–VI (v1.2)
 
-Bản dịch là tuỳ chọn, mặc định tắt; bật và chọn **Nguồn dịch** (`Tự động` / `On-device` / `YouTube` / `AI`) trong **Cài đặt → Bản dịch**. Khi có trạng thái cần chú ý (đang kiểm tra/tải, lỗi, hint, nút Thử lại), một **thanh trạng thái dịch** mảnh nằm dưới `VideoHeader`; khi mọi thứ ổn, danh sách tự hiện EN + VI mà không cần thanh. Không có card lặp câu: trong panel, danh sách riff là nơi duy nhất hiện bản dịch (trừ đáp án Nghe chép đã mở, §19); thanh phụ đề trên trang là surface đọc-only riêng (§20).
+Bản dịch là tuỳ chọn, mặc định tắt; bật và chọn **Nguồn dịch** (`Tự động` / `On-device` / `YouTube` / `AI`) trong **Cài đặt → Bản dịch**, kèm toggle **Ưu tiên phụ đề VI có sẵn** (mặc định bật, chỉ áp dụng cho nguồn YouTube). Khi có trạng thái cần chú ý (đang kiểm tra/tải, lỗi, hint, nút Thử lại), một **thanh trạng thái dịch** mảnh nằm dưới `VideoHeader`; khi mọi thứ ổn, danh sách tự hiện EN + VI mà không cần thanh. Không có card lặp câu: trong panel, danh sách riff là nơi duy nhất hiện bản dịch (trừ đáp án Nghe chép đã mở, §19); thanh phụ đề trên trang là surface đọc-only riêng (§20).
 
-Khi bật, **danh sách riff** hiện VI ngay dưới EN (màu muted, nhỏ hơn); trong panel, đây là nơi duy nhất hiện bản dịch của câu (thanh phụ đề trên trang là surface đọc-only riêng, §20). YouTube map toàn bộ cue `tlang=vi` đã fetch một lần; on-device và AI dịch câu đang thấy theo thứ tự tài liệu, câu active do controller dịch và seed vào list, hàng đợi tuần tự và cache text đã chuẩn hoá trong session — controller và list dùng chung cache nên không dịch lại cùng một câu. Cuộn tới đâu dịch tới đó; dòng đang dịch hiện “Đang dịch…”, lỗi giữ EN và không spam lỗi từng dòng.
+Khi bật, **danh sách riff** hiện VI ngay dưới EN (màu muted, nhỏ hơn); trong panel, đây là nơi duy nhất hiện bản dịch của câu (thanh phụ đề trên trang là surface đọc-only riêng, §20). YouTube map toàn bộ cue của track VI đã chọn (native hoặc `tlang=vi`) trong một lần fetch; on-device và AI dịch câu đang thấy theo thứ tự tài liệu, câu active do controller dịch và seed vào list, hàng đợi tuần tự và cache text đã chuẩn hoá trong session — controller và list dùng chung cache nên không dịch lại cùng một câu. Cuộn tới đâu dịch tới đó; dòng đang dịch hiện “Đang dịch…”, lỗi giữ EN và không spam lỗi từng dòng.
 
-- **Tự động:** dùng Chrome Translator chỉ khi `availability()` trả `available`; nếu không, dùng YouTube. Không tự chọn AI, không tự tải gói ngôn ngữ.
+- **Tự động:** dùng Chrome Translator chỉ khi `availability()` trả `available`; nếu không, dùng YouTube (track VI có sẵn nếu bật ưu tiên, ngược lại `tlang=vi`). Không tự chọn AI, không tự tải gói ngôn ngữ.
 - **On-device:** `Translator.availability/create({ sourceLanguage: 'en', targetLanguage: 'vi' })` trong side panel. Gói cần tải chỉ tải khi người học chọn On-device hoặc bấm nút tải; hiện tiến độ. Một translator + cache text dùng chung cho câu active và list trong session; sequence token bỏ kết quả muộn. Không gửi text/audio ra ngoài.
-- **YouTube:** thêm/thay `tlang=vi` trên URL timedtext của đúng track EN đã chọn; chỉ dùng khi track có `isTranslatable: true`. Content script và Android fallback dùng cùng quy tắc. Kết quả có `lang: 'vi'`, giữ `track` nguồn, không ghi cache/`VideoRecord`/drill. `not-translatable` không fallback Android.
+- **YouTube:** nếu `preferVietnameseCaptions` bật và video có track VI (manual trước, ASR sau), fetch chính track VI đó; không có track VI hoặc track VI tải lỗi/rỗng thì mới thêm/thay `tlang=vi` trên URL timedtext của đúng track EN đã chọn. Chỉ đường `tlang` mới cần `isTranslatable: true`; track VI có sẵn không cần. Content script và Android fallback dùng cùng quy tắc. Kết quả có `lang` bắt đầu bằng `vi` (track VI có thể là `vi-VN`), giữ `track` nguồn, không ghi cache/`VideoRecord`/drill. Track VI thiếu cue cho câu nào thì câu đó `missing`/“Chưa khớp”; không fallback từng câu. Không có track VI và track EN `not-translatable` thì không fallback Android.
+- **Ưu tiên phụ đề VI có sẵn (v1.14):** toggle trong **Cài đặt → Bản dịch**, chỉ hiện khi bật dịch và nguồn là `Tự động`/`YouTube`; mặc định bật. `Tự động` vẫn chọn on-device trước nếu model sẵn sàng, nên toggle chỉ tác động khi nguồn thực tế là YouTube. Track VI chọn manual trước, ASR sau; nếu không fetch được track VI thì quay lại `tlang=vi` từ track EN.
 - **AI:** gọi AI adapter dùng chung tới provider BYOK đã cấu hình; chỉ gửi text của từng riff, không gửi title/transcript xung quanh. Cache theo video + config, lỗi có copy riêng và **Thử lại**, không tự fallback. Chi tiết ở §6.7.
 - **Căn thời gian:** `translationForRange` lấy cue dịch chồng lấn `[startMs, endMs]`, ghép theo thứ tự và dedupe; không overlap thì lấy cue gần nhất trong 500ms; vẫn không có thì trả `null` và thanh dịch hiện hint. `segmentTranslationsFromCues` áp cùng quy tắc cho mọi riff trong danh sách.
-- **Cache/lỗi:** cache YouTube theo `videoId + lang` trong session; `empty-track`/`fetch-failed` retry tự động một lần rồi hiện nút Thử lại. Không tự đổi nguồn sau khi người học đã chọn.
+- **Cache/lỗi:** cache YouTube theo `videoId + lang + preference` trong session; `empty-track`/`fetch-failed` retry tự động một lần rồi hiện nút Thử lại. Không tự đổi nguồn sau khi người học đã chọn.
 
 ### 6.7. AI adapter dùng chung + nguồn dịch AI (v1.6, issue #31)
 
@@ -445,6 +446,7 @@ type Index = {
     themeStyle: 'comic' | 'minimal';   // comic
     translationEnabled: boolean;        // false
     translationSource: 'auto' | 'on-device' | 'youtube' | 'ai'; // auto
+    preferVietnameseCaptions: boolean; // true; track VI có sẵn trước tlang=vi
     aiProvider: string;                // 'opencode-go'
     aiModel: string;                   // 'deepseek-v4.1-flash'
     aiEffort: string;                  // 'low' hoặc '' nếu model không có effort
@@ -455,7 +457,7 @@ type Index = {
     pageSubtitle: boolean;             // true; thanh phụ đề độc lập dưới player
     lookupEnabled: boolean;            // true
     lookupSelection: boolean;          // true; bôi đen để tra
-    lookupDoubleClick: boolean;        // false; click đúp một từ
+    lookupDoubleClick: boolean;        // true; click đúp một từ
     lookupAutoOpen: boolean;           // true; tắt thì hiện nút Tra
     lookupPage: boolean;               // true; bôi đen trên mọi trang
   };
@@ -476,7 +478,7 @@ type Index = {
 - Cache AI: TTL 30 ngày, tối đa 2.000 entry/video và 50 video (LRU); ghi debounce 1s, flush `pagehide`/`visibilitychange`; đọc một lần mỗi video để seed session; entry hết hạn/bản ghi hỏng bị xoá. Xoá cache khi xoá video, khi vượt quota, hoặc bằng nút **Xoá cache** trong **Cài đặt → AI**.
 - `practiceMode` và `autoScroll` là preference toàn cục từ v1.3, không thuộc video; đổi video không reset. Mặc định `watch` + `autoScroll: true`; index cũ thiếu field nhận default qua zod. `practiceMode` nhận thêm `dictation` từ v1.10 nhưng phiên Nghe chép (câu hiện tại, draft, entry, rate, toggle) chỉ nằm trong bộ nhớ panel, không thêm field vào `Progress`/`VideoRecord` và mất khi đóng/reload panel (§19).
 - `pageSubtitle` là preference toàn cục từ v1.11, mặc định bật; tắt thì content script remove bar ngay cả khi panel đóng. Thanh phụ đề tự fetch caption và giữ câu/bản dịch trong bộ nhớ content script; không ghi câu/bản dịch vào storage. `practiceMode = dictation` ẩn bar vì mode này che đáp án.
-- `lookup*` là preference toàn cục từ v1.4; mặc định bật bôi đen, tắt click đúp, tự mở card. Đổi video/mode không reset. Không lưu kết quả tra vào storage (chỉ cache session trong bộ nhớ). `lookupPage` mặc định bật từ v1.5.
+- `lookup*` là preference toàn cục từ v1.4; mặc định bật bôi đen, click đúp, tự mở card. Đổi video/mode không reset. Không lưu kết quả tra vào storage (chỉ cache session trong bộ nhớ). `lookupPage` mặc định bật từ v1.5.
 - `themeStyle` là preference toàn cục từ v1.5, tách khỏi `theme` (Sáng/Tối/Hệ thống); mặc định `comic`, mirror `localStorage` để tránh nháy skin.
 - `done` suy ra từ `status === 'good'`; progress bar tính theo số riff **đã có ít nhất 1 take**, không theo `good`.
 - `parserVersion` tăng mỗi lần đổi merge; cache chỉ dùng nếu khớp.
@@ -636,7 +638,7 @@ riff/
 12. Storage đầy → thông báo + xoá bớt.
 13. Content script: seek tay khi loop → không double-advance; `play()` bị reject (autoplay) → hướng dẫn; visibility → loop dừng. (Thuộc #5, không phải unit `lib/loop`.)
 14. Bật/tắt Bản dịch trong Cài đặt, nhớ giữa video và lần mở panel; VI trong danh sách đổi đúng khi đổi riff, reset khi đổi video; thanh trạng thái chỉ hiện khi cần.
-15. Nguồn Tự động/On-device/YouTube: Chrome có/không có Translator, video có/không có `tlang`, tải gói ngôn ngữ, lỗi `not-translatable`.
+15. Nguồn Tự động/On-device/YouTube: Chrome có/không có Translator, video có/không có track VI và `tlang`, tải gói ngôn ngữ, lỗi `not-translatable`.
 16. Manual A/B không hiện thanh dịch; A/B/A, Đạt/Chưa, mic flow không đổi.
 17. Mở Cài đặt bằng bánh răng; đổi theme/kiểu/tự cuộn/nguồn dịch/lookup trigger, đóng mở lại panel vẫn giữ.
 18. Bôi đen một từ và một cụm trong transcript → card đúng vị trí, nghĩa VI; từ đơn có definition/phát âm; click thường hoặc nút Phát vẫn phát câu; click đúp chỉ mở card khi bật trigger; API lỗi có Thử lại.
@@ -658,6 +660,7 @@ riff/
 34. Nghe chép — summary/restart: summary chỉ hiện khi mọi câu có entry, nằm dưới card cuối và queue vẫn thấy; `Đã chép X/Y`, `Đúng A/B từ`, gần đúng, đã xem, bỏ qua đúng; câu đã xem/bỏ qua không vào accuracy; **Làm lại từ đầu** tạo phiên mới ở câu đầu, rate 1, toggle on.
 35. Nghe chép — mode/video resume: chuyển sang Xem/Luyện rồi quay lại giữ câu, draft, kết quả; đổi video mở phiên riêng, quay lại video cũ còn phiên trong LRU 10; đóng/reload panel mất phiên nhưng mode preference vẫn `dictation`; video không caption hiện “Nghe chép cần phụ đề” + nút chuyển sang Luyện, không panel trống.
 36. Thanh phụ đề trên trang: mở video có caption (kể cả đi từ trang chủ bằng SPA) → bar full-width nằm ngay dưới player, trên tiêu đề, EN đúng câu đang phát; đóng panel → bar vẫn tự cập nhật; bật Bản dịch → VI hiện dưới EN khi sẵn sàng với YouTube/on-device/AI (AI qua background, key không rời storage); tắt setting/Nghe chép/ads/không caption → không có chữ; đổi video SPA → không sót câu cũ; màu/font theo theme sáng/tối của YouTube, full width; bôi đen hoặc click đúp từ trong EN → card tra từ mở trong bar, page-wide lookup không mở card trùng; fullscreen ẩn bar (không có overlay điều khiển).
+37. Ưu tiên phụ đề VI có sẵn: bật mặc định trong Cài đặt → Bản dịch; video có track VI manual/ASR dùng track đó (panel + thanh phụ đề); video không có track VI hoặc track VI tải lỗi/rỗng fallback `tlang=vi`; track VI thiếu cue cho câu nào thì câu đó “Chưa khớp”; tắt toggle thì luôn dùng `tlang=vi`; đổi toggle khi panel mở refetch đúng, không trộn cache native/auto.
 
 ## 13. Rủi ro và cách cô lập
 
@@ -728,7 +731,7 @@ riff/
 - **Nghe chép:** ẩn drill transport, recorder, rating, manual A/B và take review; hiện card chép câu + hàng đợi ẩn chữ. Câu mới/resume phiên chưa trả lời phát một lượt, **Phát lại** và Ctrl/Cmd+Enter, rate 0.75x/1x local, textarea cả câu, **Kiểm tra**/**Xem đáp án**/**Thử lại**/**Câu trước**/**Câu sau**/**Bỏ qua**, diff theo từ, toggle **Bỏ qua từ thừa đầu/cuối**, summary cuối queue. Không ghi âm, không lưu kết quả, không chấm phát âm. Chi tiết ở §19.
 - **Chuyển mode:** `aba.cancel()`, `recorder.reset()` (dừng mic, bỏ take dở, đóng trang quyền nếu còn), `drill.cancel()`, đóng lookup/`/btw`/manual. Rời Nghe chép: huỷ playback đang chờ/đang chạy rồi gửi `STOP`; Xem nhận rate 1, Luyện nhận lại rate đã lưu (rate Nghe chép không ghi vào Luyện). Luyện→Xem dừng loop nếu đang chạy và đặt video rate 1; Xem→Luyện gửi `STOP` để pause tại chỗ. Không seek, không tự phát riff, giữ `activeSegmentId`. Quay lại Nghe chép resume phiên của video (§19).
 - **Bản dịch:** bỏ card “Câu đang luyện” (lặp câu); nguồn dịch và nút tải/thử lại nằm trong **Cài đặt → Bản dịch**; ngoài panel chỉ còn thanh trạng thái mảnh khi cần. Trong panel, danh sách là nơi duy nhất hiện EN+VI (trừ đáp án Nghe chép đã mở); thanh phụ đề trên trang là surface đọc-only riêng. Ở Xem, target dịch là câu đang phát (fallback câu đang chọn trước câu đầu); ở Luyện là câu đang chọn; ở Nghe chép chỉ câu đã kiểm tra/xem. Cache text dùng chung controller/list.
-- **Thanh phụ đề trên trang (v1.12):** content script tự theo player clock — Xem/Luyện là câu đang phát, Nghe chép tắt hẳn; không transcript/ads → bar ẩn. VI hiện khi bản dịch đang bật và sẵn sàng: YouTube dùng cue `tlang=vi`, on-device dùng Translator API trong trang khi có, AI gọi qua background (key/cache ở đó); lỗi nguồn không fallback ngầm và không lên bar. Style full-width theo theme sáng/tối của YouTube; bôi đen/click đúp trong EN mở card tra từ ngay trong bar. Tắt bằng **Cài đặt → Học** (`pageSubtitle`); đóng panel không ảnh hưởng.
+- **Thanh phụ đề trên trang (v1.12):** content script tự theo player clock — Xem/Luyện là câu đang phát, Nghe chép tắt hẳn; không transcript/ads → bar ẩn. VI hiện khi bản dịch đang bật và sẵn sàng: YouTube dùng track VI có sẵn nếu bật ưu tiên, ngược lại `tlang=vi`; on-device dùng Translator API trong trang khi có, AI gọi qua background (key/cache ở đó); lỗi nguồn không fallback ngầm và không lên bar. Style full-width theo theme sáng/tối của YouTube; bôi đen/click đúp trong EN mở card tra từ ngay trong bar. Tắt bằng **Cài đặt → Học** (`pageSubtitle`); đóng panel không ảnh hưởng.
 - **Không đổi:** loop engine, drill state machine, recorder state machine, `PLAY_RIFF`/`STOP`/`SET_RATE`, storage transcript/progress, privacy của transcript/translation on-device/YouTube (tra từ, AI và `/btw` là ba ngoại lệ opt-in ở §6.7/§16).
 - **Để sau:** nút play/pause riêng trong panel Xem, auto-scroll thông minh tạm dừng khi người học tự cuộn, shadowing.
 
@@ -741,7 +744,7 @@ riff/
 | Giao diện | Kiểu Comic / Gọn; chế độ Sáng / Tối / Hệ thống |
 | Học | Tự cuộn transcript khi Xem (`Settings.autoScroll`); phụ đề trên trang (`Settings.pageSubtitle`) |
 | AI | Bật `/btw`, system prompt `/btw` (mặc định/lưu/khôi phục), provider, key (masked/lưu/xoá), model + giá, effort, usage, disclosure, xoá cache bản dịch AI |
-| Dịch | Bật/tắt bản dịch, nguồn Tự động/On-device/YouTube/AI, trạng thái + tải gói/thử lại |
+| Dịch | Bật/tắt bản dịch, nguồn Tự động/On-device/YouTube/AI, ưu tiên phụ đề VI có sẵn, trạng thái + tải gói/thử lại |
 | Tra từ | Bật/tắt, trigger bôi đen/click đúp, tự mở kết quả, tra trên mọi trang, disclosure API ngoài |
 
 - **Kiểu giao diện:** `themeStyle` (`comic` mặc định / `minimal`) độc lập với `theme` sáng-tối. Skin Gọn chỉ override token và một số utility (border mảnh, shadow mềm, bỏ font display, bỏ chấm nền), không fork component. `data-theme-style` trên `<html>` (panel) hoặc wrapper trong Shadow DOM (card trên trang); `theme-init.js` đọc mirror `localStorage` trước paint.
@@ -817,14 +820,14 @@ Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô n
 
 **Host và vị trí.** Content script riêng `entrypoints/page-subtitle.content.tsx`, `matches: *://*.youtube.com/*`, `runAt: document_idle`, `cssInjectionMode: 'ui'`; chỉ hoạt động khi `location.pathname === '/watch'` (Shorts/mobile inert). Host Shadow DOM là **first child của `#below`** — row dưới player, trên tiêu đề/metadata; chỉ dùng id `#below`, không bind class layout. `#below` chưa có thì WXT `autoMount` chờ; YouTube xoá children khi SPA thì re-attach host còn sống mỗi 1s. Đi từ trang chủ sang watch bằng SPA không reload document, nên script match toàn bộ YouTube và bắt đầu bằng `yt-navigate-finish`/poll; rời watch thì stop/remove.
 
-**Nguồn dữ liệu.** Content script độc lập với side panel. Nó xin `GET_PAGE_SUBTITLE_SETTINGS` (enabled, `practiceMode`, `theme`/`themeStyle`, `translationEnabled`/`translationSource`, lookup slice) từ background; background broadcast `PAGE_SUBTITLE_SETTINGS_CHANGED` mỗi khi index đổi. Transcript lấy qua `PAGE_SUBTITLE_TRANSCRIPT` → background route `FETCH_TRANSCRIPT` tới `sender.tab`, giữ Android fallback; kết quả cache trong bộ nhớ content script theo video. Script đọc `#movie_player video` mỗi 250ms, dùng `playingSegmentId`; ads (`ad-showing`/`ad-interrupting`), không caption hoặc không có câu → ẩn. Đổi video SPA → clear + fetch lại, không sót câu cũ. Đóng panel không ảnh hưởng.
+**Nguồn dữ liệu.** Content script độc lập với side panel. Nó xin `GET_PAGE_SUBTITLE_SETTINGS` (enabled, `practiceMode`, `theme`/`themeStyle`, `translationEnabled`/`translationSource`/`preferVietnameseCaptions`, lookup slice) từ background; background broadcast `PAGE_SUBTITLE_SETTINGS_CHANGED` mỗi khi index đổi. Transcript lấy qua `PAGE_SUBTITLE_TRANSCRIPT` → background route `FETCH_TRANSCRIPT` tới `sender.tab`, giữ Android fallback; kết quả cache trong bộ nhớ content script theo video. Script đọc `#movie_player video` mỗi 250ms, dùng `playingSegmentId`; ads (`ad-showing`/`ad-interrupting`), không caption hoặc không có câu → ẩn. Đổi video SPA → clear + fetch lại, không sót câu cũ. Đóng panel không ảnh hưởng.
 
 **Nội dung và dịch.** EN luôn hiện; VI chỉ khi `translationEnabled` và nguồn trả kết quả:
 
-- **YouTube:** fetch cue `tlang=vi` qua cùng route, map bằng `translationForRange`.
+- **YouTube:** nếu `preferVietnameseCaptions` bật và có track VI, fetch track VI trước (manual trước, ASR sau); không có hoặc tải lỗi mới fetch cue `tlang=vi` trên track EN. Cả hai đều map bằng `translationForRange`.
 - **On-device:** `Translator` API trong trang nếu `available`; không tự tải gói, không có gói thì chỉ EN.
 - **AI:** gửi `PAGE_SUBTITLE_TRANSLATE_AI { videoId, text }` tới background; background đọc key/provider/model/effort, dùng prompt + cache AI hiện có và chỉ nhận câu đang hiện. Key không rời storage, không log. Lỗi/không key → chỉ EN, không fallback ngầm sang nguồn khác.
-- **Tự động:** on-device nếu available, ngược lại YouTube; AI không bao giờ được chọn tự động.
+- **Tự động:** on-device nếu available, ngược lại YouTube (track VI có sẵn nếu bật ưu tiên, ngược lại `tlang=vi`); AI không bao giờ được chọn tự động.
 
 Không hiện trạng thái/lỗi dịch trên bar; đổi câu nhanh khi seek được debounce 250ms trước khi gọi dịch.
 
@@ -834,7 +837,7 @@ Không hiện trạng thái/lỗi dịch trên bar; đổi câu nhanh khi seek �
 
 **Theme và layout.** Bám theme sáng/tối của YouTube: đọc attribute `dark` trên `<html>` bằng `MutationObserver` và dùng `--yt-spec-base-background`/`--yt-spec-text-primary`/`--yt-spec-text-secondary`/`--yt-spec-10-percent-layer` với fallback theo `data-theme`; font Roboto/YouTube Sans. Full-width row trong `#below`, EN 18px/VI 14px, viền dưới 1px, text wrap, **không max-width riêng**. Card tra từ bên trong vẫn dùng token/skin của extension (import `app/sidepanel/style.css`), nên không phụ thuộc theme bar. Fullscreen ẩn vì host ngoài player.
 
-**Cài đặt.** `Settings.pageSubtitle` mặc định `true`; toggle **Phụ đề trên trang** trong **Cài đặt → Học**. Tắt → broadcast → content script remove bar ngay cả khi panel đóng. Không cần mở panel để bar chạy; panel chỉ là nơi đổi setting.
+**Cài đặt.** `Settings.pageSubtitle` mặc định `true`; toggle **Phụ đề trên trang** trong **Cài đặt → Học**. Tắt → broadcast → content script remove bar ngay cả khi panel đóng. Không cần mở panel để bar chạy; panel chỉ là nơi đổi setting. Toggle **Ưu tiên phụ đề VI có sẵn** nằm ở **Cài đặt → Bản dịch** và áp dụng cho cả bar.
 
 **Không làm ở v1.12:** overlay điều khiển/click-to-seek, phụ đề trong fullscreen/miniplayer, lưu câu/bản dịch vào storage, thêm đường text ra ngoài ngoài AI translation đã opt-in, tra từ trên dòng VI.
 

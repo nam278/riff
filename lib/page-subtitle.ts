@@ -31,6 +31,8 @@ export type PageSubtitleSettings = {
   themeStyle: ThemeStyle;
   translationEnabled: boolean;
   translationSource: TranslationSource;
+  /** v1.14: use an existing VI track before YouTube auto-translation. */
+  preferVietnameseCaptions: boolean;
   /** Same lookup slice the page-wide overlay uses. */
   lookup: PageLookupSettings;
 };
@@ -45,6 +47,7 @@ export function pickPageSubtitleSettings(
     themeStyle: settings.themeStyle,
     translationEnabled: settings.translationEnabled,
     translationSource: settings.translationSource,
+    preferVietnameseCaptions: settings.preferVietnameseCaptions,
     lookup: pickPageLookupSettings(settings),
   };
 }
@@ -60,6 +63,7 @@ export function samePageSubtitleSettings(
     left.themeStyle === right.themeStyle &&
     left.translationEnabled === right.translationEnabled &&
     left.translationSource === right.translationSource &&
+    left.preferVietnameseCaptions === right.preferVietnameseCaptions &&
     samePageLookupSettings(left.lookup, right.lookup)
   );
 }
@@ -79,6 +83,7 @@ export function isPageSubtitleSettings(
     (value.themeStyle === 'comic' || value.themeStyle === 'minimal') &&
     typeof value.translationEnabled === 'boolean' &&
     isTranslationSource(value.translationSource) &&
+    typeof value.preferVietnameseCaptions === 'boolean' &&
     isPageLookupSettings(value.lookup)
   );
 }
@@ -139,6 +144,8 @@ export type PageSubtitleTranscriptRequest = {
   type: 'PAGE_SUBTITLE_TRANSCRIPT';
   videoId: string;
   translateTo?: 'vi';
+  /** v1.14: prefer an existing VI track over `tlang=vi` auto-translation. */
+  preferNativeVi?: boolean;
 };
 
 export type PageSubtitleTranscriptResponse =
@@ -153,7 +160,9 @@ export function isPageSubtitleTranscriptRequest(
     value.type === 'PAGE_SUBTITLE_TRANSCRIPT' &&
     typeof value.videoId === 'string' &&
     value.videoId.length > 0 &&
-    (value.translateTo === undefined || value.translateTo === 'vi')
+    (value.translateTo === undefined || value.translateTo === 'vi') &&
+    (value.preferNativeVi === undefined ||
+      typeof value.preferNativeVi === 'boolean')
   );
 }
 

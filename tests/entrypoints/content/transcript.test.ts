@@ -326,7 +326,9 @@ describe('fetchTranscript translated captions', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await fetchTranscript(VIDEO_ID, deps(playerWith(true)), 'vi');
+    const result = await fetchTranscript(VIDEO_ID, deps(playerWith(true)), {
+      translateTo: 'vi',
+    });
 
     expect(result).toMatchObject({
       ok: true,
@@ -349,9 +351,129 @@ describe('fetchTranscript translated captions', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
-      fetchTranscript(VIDEO_ID, deps(playerWith(false)), 'vi'),
+      fetchTranscript(VIDEO_ID, deps(playerWith(false)), {
+        translateTo: 'vi',
+      }),
     ).resolves.toEqual({ ok: false, reason: 'not-translatable' });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('uses an existing Vietnamese track before tlang when preferred', async () => {
+    vi.stubGlobal('window', { setTimeout, clearTimeout });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      new Response(TRANSLATED_SRV3, {
+        status: 200,
+        headers: { 'content-type': 'text/xml' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const player: PlayerData = {
+      ...PLAYER_DATA,
+      tracks: [
+        {
+          baseUrl: `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=en&pot=en`,
+          languageCode: 'en',
+          vssId: '.en',
+          isTranslatable: true,
+        },
+        {
+          baseUrl: `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=vi&pot=vi`,
+          languageCode: 'vi',
+          vssId: '.vi',
+        },
+      ],
+    };
+
+    const result = await fetchTranscript(VIDEO_ID, deps(player), {
+      translateTo: 'vi',
+      preferNativeVi: true,
+    });
+
+    expect(result).toMatchObject({ ok: true, lang: 'vi', track: 'manual' });
+    const [url] = fetchMock.mock.calls[0]!;
+    const captionUrl = new URL(String(url));
+    expect(captionUrl.searchParams.get('lang')).toBe('vi');
+    expect(captionUrl.searchParams.getAll('tlang')).toEqual([]);
+  });
+
+  it('falls back to tlang when the preferred Vietnamese track fails', async () => {
+    vi.stubGlobal('window', { setTimeout, clearTimeout });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      return url.searchParams.get('lang') === 'vi'
+        ? new Response('', {
+            status: 200,
+            headers: { 'content-type': 'text/xml' },
+          })
+        : new Response(TRANSLATED_SRV3, {
+            status: 200,
+            headers: { 'content-type': 'text/xml' },
+          });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const player: PlayerData = {
+      ...PLAYER_DATA,
+      tracks: [
+        {
+          baseUrl: `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=en&pot=en`,
+          languageCode: 'en',
+          vssId: '.en',
+          isTranslatable: true,
+        },
+        {
+          baseUrl: `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=vi&pot=vi`,
+          languageCode: 'vi',
+          vssId: '.vi',
+        },
+      ],
+    };
+
+    const result = await fetchTranscript(VIDEO_ID, deps(player), {
+      translateTo: 'vi',
+      preferNativeVi: true,
+    });
+
+    expect(result).toMatchObject({ ok: true, lang: 'vi' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const fallbackUrl = new URL(String(fetchMock.mock.calls[1]![0]));
+    expect(fallbackUrl.searchParams.get('lang')).toBe('en');
+    expect(fallbackUrl.searchParams.getAll('tlang')).toEqual(['vi']);
+  });
+
+  it('keeps the native VI track when the English track is not translatable', async () => {
+    vi.stubGlobal('window', { setTimeout, clearTimeout });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
+      new Response(TRANSLATED_SRV3, {
+        status: 200,
+        headers: { 'content-type': 'text/xml' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const player: PlayerData = {
+      ...PLAYER_DATA,
+      tracks: [
+        {
+          baseUrl: `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=en&pot=en`,
+          languageCode: 'en',
+          vssId: '.en',
+          isTranslatable: false,
+        },
+        {
+          baseUrl: `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=vi&pot=vi`,
+          languageCode: 'vi',
+          vssId: '.vi',
+        },
+      ],
+    };
+
+    const result = await fetchTranscript(VIDEO_ID, deps(player), {
+      translateTo: 'vi',
+      preferNativeVi: true,
+    });
+
+    expect(result).toMatchObject({ ok: true, lang: 'vi' });
+    const [url] = fetchMock.mock.calls[0]!;
+    expect(new URL(String(url)).searchParams.get('lang')).toBe('vi');
   });
 });
 

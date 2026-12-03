@@ -12,8 +12,10 @@ import type { TranslationSource } from '@/lib/translation';
 export function useTranslationPreference(): {
   enabled: boolean;
   source: TranslationSource;
+  preferVietnameseCaptions: boolean;
   setEnabled: (enabled: boolean) => void;
   setSource: (source: TranslationSource) => void;
+  setPreferVietnameseCaptions: (enabled: boolean) => void;
 } {
   const [enabled, setEnabledState] = useState(
     DEFAULT_SETTINGS.translationEnabled,
@@ -21,9 +23,12 @@ export function useTranslationPreference(): {
   const [source, setSourceState] = useState<TranslationSource>(
     DEFAULT_SETTINGS.translationSource,
   );
+  const [preferVietnameseCaptions, setPreferVietnameseCaptionsState] =
+    useState(DEFAULT_SETTINGS.preferVietnameseCaptions);
   /** A user click wins over the slower mount-time index read. */
   const enabledPickedRef = useRef(false);
   const sourcePickedRef = useRef(false);
+  const preferPickedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,8 +45,13 @@ export function useTranslationPreference(): {
         if (!sourcePickedRef.current) {
           setSourceState(index.settings.translationSource);
         }
+        if (!preferPickedRef.current) {
+          setPreferVietnameseCaptionsState(
+            index.settings.preferVietnameseCaptions,
+          );
+        }
       } catch {
-        // Storage unavailable: keep the defaults (off, auto).
+        // Storage unavailable: keep the defaults (off, auto, native VI on).
       }
     })();
 
@@ -76,5 +86,27 @@ export function useTranslationPreference(): {
     })();
   }, []);
 
-  return { enabled, source, setEnabled, setSource };
+  const setPreferVietnameseCaptions = useCallback((next: boolean) => {
+    preferPickedRef.current = true;
+    setPreferVietnameseCaptionsState(next);
+
+    void (async () => {
+      try {
+        await getRiffStorage().updateSettings({
+          preferVietnameseCaptions: next,
+        });
+      } catch {
+        // The in-memory toggle still works for this panel session.
+      }
+    })();
+  }, []);
+
+  return {
+    enabled,
+    source,
+    preferVietnameseCaptions,
+    setEnabled,
+    setSource,
+    setPreferVietnameseCaptions,
+  };
 }

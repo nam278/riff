@@ -26,8 +26,10 @@ import {
   normalizeRuntimeCaptionTracks,
   parseTranscriptBody,
   selectEnglishTrack,
+  selectVietnameseTrack,
   type CaptionTrack,
   type PlayabilityStatus,
+  type TrackSelection,
 } from './youtube';
 
 export const TRANSCRIPT_FETCH_TIMEOUT_MS = 10_000;
@@ -45,6 +47,8 @@ export type BackgroundTranscriptDeps = {
   timeoutMs?: number;
   /** Ask YouTube for translated captions; English stays the default. */
   translateTo?: 'vi';
+  /** Prefer an existing Vietnamese caption track before `tlang=vi`. */
+  preferNativeVi?: boolean;
 };
 
 type ResolvedDeps = {
@@ -52,6 +56,7 @@ type ResolvedDeps = {
   now: () => number;
   timeoutMs: number;
   translateTo?: 'vi';
+  preferNativeVi: boolean;
 };
 
 type FetchText =
@@ -102,21 +107,62 @@ export async function fetchAndroidTranscript(
     return { ok: false, reason: availability };
   }
 
-  const selection = selectEnglishTrack(tracks);
-  if (!selection) {
+  const english = selectEnglishTrack(tracks);
+  if (!english) {
     return { ok: false, reason: 'no-captions' };
   }
-  if (deps.translateTo && !isTrackTranslatable(selection.track)) {
+  const nativeVi =
+    deps.translateTo === 'vi' && deps.preferNativeVi
+      ? selectVietnameseTrack(tracks)
+      : null;
+  if (
+    !nativeVi &&
+    deps.translateTo &&
+    !isTrackTranslatable(english.track)
+  ) {
     return { ok: false, reason: 'not-translatable' };
   }
 
+  const candidates: AndroidTranscriptCandidate[] = [];
+  if (nativeVi) {
+    candidates.push({ selection: nativeVi });
+  }
+  if (!deps.translateTo || isTrackTranslatable(english.track)) {
+    candidates.push({
+      selection: english,
+      translateTo: deps.translateTo,
+    });
+  }
+
+  let lastFailure: TranscriptResult = { ok: false, reason: 'fetch-failed' };
+  for (const candidate of candidates) {
+    const result = await fetchCaptionResult(videoId, details, candidate, deps);
+    if (result.ok) {
+      return result;
+    }
+    lastFailure = result;
+  }
+  return lastFailure;
+}
+
+type AndroidTranscriptCandidate = {
+  selection: TrackSelection;
+  translateTo?: 'vi';
+};
+
+async function fetchCaptionResult(
+  videoId: string,
+  details: VideoDetails,
+  candidate: AndroidTranscriptCandidate,
+  deps: ResolvedDeps,
+): Promise<TranscriptResult> {
   // `buildCaptionFetchUrl` forces fmt=srv3 and adds c=WEB. The Android baseUrl
   // already contains fmt=srv3, so URLSearchParams.set replaces it instead of
   // appending a second (ignored) parameter.
   const captionUrl = buildCaptionFetchUrl(
-    selection.track.baseUrl,
+    candidate.selection.track.baseUrl,
     'srv3',
-    deps.translateTo,
+    candidate.translateTo,
   );
   if (!captionUrl) {
     return { ok: false, reason: 'fetch-failed' };
@@ -152,8 +198,8 @@ export async function fetchAndroidTranscript(
     channel: details.channel,
     durationMs: details.durationMs,
     thumbnailUrl: details.thumbnailUrl,
-    track: selection.kind,
-    lang: deps.translateTo ?? selection.track.languageCode,
+    track: candidate.selection.kind,
+    lang: candidate.translateTo ?? candidate.selection.track.languageCode,
     format: parsed.format,
     segments: parsed.segments,
     parserVersion: PARSER_VERSION,
@@ -168,6 +214,7 @@ function resolveDeps(overrides: BackgroundTranscriptDeps): ResolvedDeps {
     now: overrides.now ?? (() => Date.now()),
     timeoutMs: overrides.timeoutMs ?? TRANSCRIPT_FETCH_TIMEOUT_MS,
     translateTo: overrides.translateTo,
+    preferNativeVi: overrides.preferNativeVi ?? false,
   };
 }
 
