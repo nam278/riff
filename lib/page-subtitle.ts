@@ -181,11 +181,16 @@ export const PAGE_SUBTITLE_RETRY_BASE_MS = 1_000;
 /** Ceiling for the strip transcript backoff. */
 export const PAGE_SUBTITLE_RETRY_MAX_MS = 30_000;
 
-export function pageSubtitleRetryDelayMs(attempt: number): number {
+function backoffDelayMs(attempt: number, baseMs: number, maxMs: number): number {
   const safe = Number.isFinite(attempt) ? Math.floor(attempt) : 1;
   const exponent = Math.min(Math.max(safe, 1), 16) - 1;
-  return Math.min(
-    PAGE_SUBTITLE_RETRY_BASE_MS * 2 ** exponent,
+  return Math.min(baseMs * 2 ** exponent, maxMs);
+}
+
+export function pageSubtitleRetryDelayMs(attempt: number): number {
+  return backoffDelayMs(
+    attempt,
+    PAGE_SUBTITLE_RETRY_BASE_MS,
     PAGE_SUBTITLE_RETRY_MAX_MS,
   );
 }
@@ -196,10 +201,9 @@ export const PAGE_SUBTITLE_TRANSLATION_RETRY_BASE_MS = 5_000;
 export const PAGE_SUBTITLE_TRANSLATION_RETRY_MAX_MS = 60_000;
 
 export function pageSubtitleTranslationRetryDelayMs(attempt: number): number {
-  const safe = Number.isFinite(attempt) ? Math.floor(attempt) : 1;
-  const exponent = Math.min(Math.max(safe, 1), 16) - 1;
-  return Math.min(
-    PAGE_SUBTITLE_TRANSLATION_RETRY_BASE_MS * 2 ** exponent,
+  return backoffDelayMs(
+    attempt,
+    PAGE_SUBTITLE_TRANSLATION_RETRY_BASE_MS,
     PAGE_SUBTITLE_TRANSLATION_RETRY_MAX_MS,
   );
 }
