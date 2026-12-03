@@ -123,6 +123,95 @@ describe('AI translation persistent cache', () => {
     );
   });
 
+  it('picks up a translation written by another context after the first load', async () => {
+    storage.getAiTranslations.mockResolvedValueOnce(null);
+    await ensureAiTranslationCacheLoaded('video-1');
+    expect(storage.getAiTranslations).toHaveBeenCalledTimes(1);
+
+    storage.getAiTranslations.mockResolvedValueOnce(
+      cacheWith({
+        [REQUEST_KEY]: {
+          translation: 'xin chào',
+          at: 1_700_000_000_000,
+        },
+      }),
+    );
+
+    await expect(
+      translateWithAiCache(translateInput({ text: 'hello' })),
+    ).resolves.toBe('xin chào');
+
+    expect(request.requestAiTranslation).not.toHaveBeenCalled();
+    expect(storage.getAiTranslations).toHaveBeenCalledTimes(2);
+    expect(readAiTranslationCache(REQUEST_KEY)).toBe('xin chào');
+  });
+
+  it('lets a newer refresh win over an older in-flight read', async () => {
+    let resolveFirst!: (value: AiTranslationCache | null) => void;
+    let resolveSecond!: (value: AiTranslationCache | null) => void;
+
+    storage.getAiTranslations
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSecond = resolve;
+        }),
+      );
+
+    const first = ensureAiTranslationCacheLoaded('video-1', { refresh: true });
+    const second = ensureAiTranslationCacheLoaded('video-1', { refresh: true });
+
+    resolveSecond(
+      cacheWith({ 'key-new': { translation: 'mới', at: 2_000 } }),
+    );
+    await second;
+    expect(readAiTranslationCache('key-new')).toBe('mới');
+
+    resolveFirst(
+      cacheWith({ 'key-old': { translation: 'cũ', at: 1_000 } }),
+    );
+    await first;
+
+    expect(readAiTranslationCache('key-old')).toBeUndefined();
+    expect(readAiTranslationCache('key-new')).toBe('mới');
+  });
+
+  it('retries a failed refresh on the next miss', async () => {
+    const worldKey = aiTranslationCacheKey({
+      providerId: provider.id,
+      modelId: model.id,
+      effort: 'low',
+      text: 'world',
+    });
+
+    storage.getAiTranslations.mockRejectedValueOnce(new Error('read failed'));
+    request.requestAiTranslation.mockResolvedValueOnce({
+      cacheKey: REQUEST_KEY,
+      translation: 'tạm',
+    });
+
+    await expect(
+      translateWithAiCache(translateInput({ text: 'hello' })),
+    ).resolves.toBe('tạm');
+    expect(storage.getAiTranslations).toHaveBeenCalledTimes(1);
+
+    storage.getAiTranslations.mockResolvedValueOnce(
+      cacheWith({
+        [worldKey]: { translation: 'thế giới', at: 1_700_000_000_000 },
+      }),
+    );
+
+    await expect(
+      translateWithAiCache(translateInput({ text: 'world' })),
+    ).resolves.toBe('thế giới');
+    expect(request.requestAiTranslation).toHaveBeenCalledTimes(1);
+    expect(storage.getAiTranslations).toHaveBeenCalledTimes(2);
+  });
+
   it('writes behind a debounce and flushes on demand', async () => {
     const generation = getAiTranslationCacheGeneration();
     expect(
@@ -238,19 +327,31 @@ describe('AI translation persistent cache', () => {
   });
 
   it('drops a response that resolves after a cache clear', async () => {
-    await ensureAiTranslationCacheLoaded('video-1');
+    let resolveLoad!: (value: AiTranslationCache | null) => void;
+    storage.getAiTranslations.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveLoad = resolve;
+      }),
+    );
+
     let resolveRequest!: (value: {
       cacheKey: string;
       translation: string | null;
     }) => void;
-    request.requestAiTranslation.mockReturnValue(
-      new Promise((resolve) => {
+    let requestStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      requestStarted = resolve;
+    });
+    request.requestAiTranslation.mockImplementationOnce(() => {
+      requestStarted();
+      return new Promise((resolve) => {
         resolveRequest = resolve;
-      }),
-    );
+      });
+    });
 
     const pending = translateWithAiCache(translateInput());
-    await Promise.resolve();
+    resolveLoad(null);
+    await started;
     expect(request.requestAiTranslation).toHaveBeenCalledTimes(1);
 
     await clearPersistentAiTranslationCache();

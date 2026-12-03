@@ -19,7 +19,10 @@ import {
   type ResolvedTranslationSource,
 } from '@/lib/translation';
 
-import { translateWithAiCache } from '../ai-translation-cache';
+import {
+  flushAiTranslationWrites,
+  translateWithAiCache,
+} from '../ai-translation-cache';
 import {
   OFF,
   clampProgress,
@@ -224,6 +227,10 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
             });
             return;
           }
+          // The page subtitle reads this same per-video document from the
+          // background. Flush the active riff now instead of waiting for the
+          // 1s row debounce, so the subtitle can hit the shared cache.
+          void flushAiTranslationWrites();
           translatedKeyRef.current = currentKey;
           setView({
             status: 'ready',

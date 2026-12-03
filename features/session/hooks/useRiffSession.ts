@@ -29,6 +29,8 @@ export type RiffSession = {
   ) => Promise<boolean>;
   stopRiff: () => Promise<void>;
   stopLoopIfNeeded: () => Promise<void>;
+  /** Select and persist a sentence without playing it (guided card). */
+  focusRiff: (segmentId: string) => Promise<void>;
   selectRiff: (segmentId: string) => Promise<void>;
   /** Xem: select a sentence, persist it, then seek + play from its start. */
   seekToSegment: (segmentId: string) => Promise<void>;

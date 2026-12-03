@@ -273,6 +273,23 @@ describe('runAbaSequence', () => {
     expect(errors).toEqual(['Bản gốc chưa phát xong — thử lại.']);
   });
 
+  it('reports a failed take with the guided card labels', async () => {
+    const errors: string[] = [];
+    const result = await runAbaSequence({
+      playOriginal: async () => true,
+      playTake: async () => false,
+      wait: async () => {},
+      onStage: () => {},
+      onError: (message) => errors.push(message),
+      cancelled: () => false,
+    });
+
+    expect(result).toBe(false);
+    expect(errors).toEqual([
+      'Không phát được bản của bạn — bấm Nghe lần lượt để thử lại.',
+    ]);
+  });
+
   it('does not play a take when the pair was cancelled during the gap', async () => {
     let cancelled = false;
     const events: string[] = [];
@@ -375,5 +392,24 @@ describe('recorderReduce', () => {
     expect(recorderErrorMessage('mic-not-found')).toContain('Không tìm thấy');
     expect(recorderErrorMessage('pause-timeout')).toContain('dừng');
     expect(recorderErrorMessage('start-failed')).toContain('khởi động');
+  });
+
+  it('uses the guided card labels instead of the removed drill controls', () => {
+    const copy = (
+      [
+        'mic-denied',
+        'mic-not-found',
+        'mic-failed',
+        'pause-timeout',
+        'start-failed',
+        'no-video',
+      ] as const
+    )
+      .map(recorderErrorMessage)
+      .join(' ');
+
+    expect(copy).not.toMatch(/Ghi âm|Phát riff|Nghe cặp/);
+    expect(copy).toContain('Nói lại');
+    expect(copy).toContain('Nghe mẫu');
   });
 });

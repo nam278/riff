@@ -26,8 +26,8 @@ const recordingTake1 = (): DrillState =>
 const reviewingTake1 = (): DrillState =>
   apply(recordingTake1(), { type: 'TAKE_READY' });
 
-const reviewedTake1 = (): DrillState =>
-  apply(reviewingTake1(), { type: 'REVIEW_DONE' });
+const heardTake1 = (): DrillState =>
+  apply(reviewingTake1(), { type: 'TAKE_HEARD' });
 
 describe('drillReduce', () => {
   it('runs the repeat-after happy path from select to next', () => {
@@ -61,7 +61,7 @@ describe('drillReduce', () => {
     state = apply(state, { type: 'RATE', rating: 'good' });
     expect(state).toBe(beforeReview);
 
-    state = apply(state, { type: 'REVIEW_DONE' });
+    state = apply(state, { type: 'TAKE_HEARD' });
     expect(state.reviewed).toBe(true);
 
     state = apply(state, { type: 'RATE', rating: 'good' });
@@ -107,7 +107,7 @@ describe('drillReduce', () => {
   });
 
   it('records an optional take 2 after the A/B/A review', () => {
-    let state = reviewedTake1();
+    let state = heardTake1();
 
     state = apply(state, { type: 'TAKE_2' });
     expect(state.phase).toBe('take2');
@@ -128,7 +128,7 @@ describe('drillReduce', () => {
     expect(state.take).toBe(2);
     expect(state.reviewed).toBe(false);
 
-    state = apply(state, { type: 'REVIEW_DONE' });
+    state = apply(state, { type: 'TAKE_HEARD' });
     expect(state.reviewed).toBe(true);
 
     state = apply(state, { type: 'RATE', rating: 'again' });
@@ -161,7 +161,7 @@ describe('drillReduce', () => {
     const loop = inLoop();
     expect(apply(loop, { type: 'MIC_DENIED' })).toBe(loop);
 
-    const rated = apply(reviewedTake1(), { type: 'RATE', rating: 'good' });
+    const rated = apply(heardTake1(), { type: 'RATE', rating: 'good' });
     expect(apply(rated, { type: 'MIC_DENIED' })).toBe(rated);
 
     const next = apply(rated, { type: 'NEXT' });
@@ -175,7 +175,7 @@ describe('drillReduce', () => {
     expect(apply(reviewing, { type: 'MIC_GRANTED' }).phase).toBe('reviewing');
 
     const take2 = apply(
-      reviewedTake1(),
+      heardTake1(),
       { type: 'TAKE_2' },
       { type: 'MIC_DENIED' },
     );
@@ -215,8 +215,8 @@ describe('drillReduce', () => {
     expect(apply(reviewing, { type: 'RATE', rating: 'good' })).toBe(reviewing);
     expect(apply(reviewing, { type: 'NEXT' })).toBe(reviewing);
 
-    const reviewed = reviewedTake1();
-    expect(apply(reviewed, { type: 'REVIEW_DONE' })).toBe(reviewed);
+    const reviewed = heardTake1();
+    expect(apply(reviewed, { type: 'TAKE_HEARD' })).toBe(reviewed);
 
     const rated = apply(reviewed, { type: 'RATE', rating: 'good' });
     expect(apply(rated, { type: 'RATE', rating: 'again' })).toBe(rated);
@@ -224,17 +224,59 @@ describe('drillReduce', () => {
   });
 
   it('does not allow a second take after take 2 was used', () => {
-    let state = reviewedTake1();
+    let state = heardTake1();
     state = apply(
       state,
       { type: 'TAKE_2' },
       { type: 'RECORD_START' },
       { type: 'TAKE_READY' },
-      { type: 'REVIEW_DONE' },
+      { type: 'TAKE_HEARD' },
     );
 
     expect(state.phase).toBe('reviewing');
     expect(state.take).toBe(2);
     expect(apply(state, { type: 'TAKE_2' })).toBe(state);
+  });
+
+  it('unlocks the rating only after the active take is heard', () => {
+    const reviewing = reviewingTake1();
+    expect(apply(reviewing, { type: 'RATE', rating: 'good' })).toBe(reviewing);
+
+    const heard = apply(reviewing, { type: 'TAKE_HEARD' });
+    expect(heard.reviewed).toBe(true);
+    expect(apply(heard, { type: 'RATE', rating: 'good' }).phase).toBe('rated');
+  });
+
+  it('resets the heard flag when the active take changes', () => {
+    const switched = apply(heardTake1(), { type: 'TAKE_SELECTED' });
+
+    expect(switched.reviewed).toBe(false);
+    expect(apply(switched, { type: 'RATE', rating: 'good' })).toBe(switched);
+
+    const reheard = apply(switched, { type: 'TAKE_HEARD' });
+    expect(apply(reheard, { type: 'RATE', rating: 'again' }).phase).toBe('rated');
+  });
+
+  it('clears a stale heard flag when a take becomes ready', () => {
+    const stale: DrillState = {
+      ...reviewingTake1(),
+      phase: 'recording',
+      recordingStarted: true,
+      reviewed: true,
+    };
+
+    const ready = apply(stale, { type: 'TAKE_READY' });
+    expect(ready.phase).toBe('reviewing');
+    expect(ready.reviewed).toBe(false);
+  });
+
+  it('ignores take-heard and take-selected outside the review phase', () => {
+    const listening = selected();
+    expect(apply(listening, { type: 'TAKE_HEARD' })).toBe(listening);
+    expect(apply(listening, { type: 'TAKE_SELECTED' })).toBe(listening);
+
+    const rated = apply(heardTake1(), { type: 'RATE', rating: 'good' });
+    expect(apply(rated, { type: 'TAKE_HEARD' })).toBe(rated);
+    expect(apply(rated, { type: 'TAKE_SELECTED' })).toBe(rated);
   });
 });

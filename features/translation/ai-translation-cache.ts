@@ -3,8 +3,10 @@
  * by the active riff and the visible rows (ticket #36).
  *
  * The storage layer owns validation, TTL and LRU caps. This module keeps the
- * panel fast: one read per video seeds the existing session cache, and new
- * translations are written behind a short debounce. A `pagehide` /
+ * panel fast: each context seeds its session cache once per video, then
+ * refreshes the persistent document on a session miss so the panel and the
+ * background can see each other's entries. Writes are debounced for visible
+ * rows; the active riff flushes immediately, and a `pagehide` /
  * `visibilitychange` flush is registered by the companion hook.
  */
 
@@ -30,8 +32,10 @@ type PendingWrite = {
 let pending: PendingWrite | null = null;
 /** Writes are serialized so a clear cannot race an in-flight debounce flush. */
 let flushing: Promise<void> = Promise.resolve();
-/** One load per video; every config's entries are seeded into the session. */
+/** One load per context; a session miss forces a refresh of the video's document. */
 const loads = new Map<string, Promise<void>>();
+/** Makes a forced refresh win over an older in-flight load. */
+const loadSequences = new Map<string, number>();
 /** Invalidates in-flight loads/writes after a clear or video deletion. */
 let cacheGeneration = 0;
 
@@ -48,6 +52,7 @@ function invalidateCacheMemory(): void {
   }
   pending = null;
   loads.clear();
+  loadSequences.clear();
   resetAiTranslationSessionCache();
 }
 
@@ -61,23 +66,39 @@ export function invalidateAiTranslationCacheMemory(): void {
 }
 
 /**
- * Read a video's persistent cache once and merge it into the session cache.
- * A failed read is retried by the next translation request and never blocks
- * the request itself.
+ * Read a video's persistent cache and merge it into the session cache. A
+ * context loads once; `refresh` supersedes the existing read so a miss can
+ * pick up an entry another context persisted. A discarded refresh cannot seed
+ * after a newer one, and a failed read is retried by the next miss.
  */
-export function ensureAiTranslationCacheLoaded(videoId: string): Promise<void> {
+export function ensureAiTranslationCacheLoaded(
+  videoId: string,
+  options: { refresh?: boolean } = {},
+): Promise<void> {
+  if (options.refresh) {
+    // The side panel and this background context each own a session cache.
+    // A forced refresh on a miss lets one context see entries the other just
+    // persisted without paying for a storage read on every session hit.
+    loads.delete(videoId);
+  }
+
   const existing = loads.get(videoId);
   if (existing !== undefined) {
     return existing;
   }
 
   const generation = cacheGeneration;
+  const sequence = (loadSequences.get(videoId) ?? 0) + 1;
+  loadSequences.set(videoId, sequence);
   let succeeded = false;
   const load = (async () => {
     try {
       const cache = await getRiffStorage().getAiTranslations(videoId);
-      if (generation !== cacheGeneration) {
-        // The user cleared the cache while this read was in flight.
+      if (
+        generation !== cacheGeneration ||
+        loadSequences.get(videoId) !== sequence
+      ) {
+        // The user cleared the cache, or a newer refresh superseded this read.
         return;
       }
       if (cache !== null) {
@@ -166,17 +187,24 @@ export async function translateWithAiCache(input: {
   shouldRecord?: () => boolean;
 }): Promise<string | null> {
   const generation = cacheGeneration;
-  await ensureAiTranslationCacheLoaded(input.videoId);
-
   const cacheKey = aiTranslationCacheKey({
     providerId: input.provider.id,
     modelId: input.model.id,
     effort: input.effort,
     text: input.text,
   });
+
+  // Session hits are free. On a miss, re-read the video's persistent document:
+  // the panel and the background are separate contexts, so the other side may
+  // have persisted this exact cache key after our first load.
   const cached = readAiTranslationCache(cacheKey);
   if (cached !== undefined) {
     return cached;
+  }
+  await ensureAiTranslationCacheLoaded(input.videoId, { refresh: true });
+  const refreshed = readAiTranslationCache(cacheKey);
+  if (refreshed !== undefined) {
+    return refreshed;
   }
 
   const outcome = await requestAiTranslation({

@@ -26,7 +26,6 @@ export function usePanelController() {
     mode,
     modeCapabilities,
     modePreference,
-    range,
     session,
     setManualOpen,
     translation,
@@ -114,14 +113,12 @@ export function usePanelController() {
   );
 
   const disabledReason = view.isAd
-    ? 'Đang quảng cáo — loop tạm dừng.'
+    ? 'Đang quảng cáo — tạm dừng luyện.'
     : view.isLive || view.status === 'live-unsupported'
       ? 'Video live chưa hỗ trợ.'
       : view.videoId === null
         ? 'Mở một video YouTube để bắt đầu.'
-        : range === null
-          ? 'Chọn một riff hoặc đặt A/B bên dưới.'
-          : null;
+        : null;
 
   const headerLoading =
     !view.video && (view.status === 'loading' || view.transcriptLoading);

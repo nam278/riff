@@ -40,7 +40,7 @@ Select every category that applies in the dashboard. Riff's handling:
 | Location | No | — |
 | Web history | No | Riff stores the current/saved YouTube video and progress, not general browsing history. |
 | User activity | **Yes** | Practice progress, riff status, loop marks and saved videos, stored locally in Chrome storage. Not transmitted. |
-| Website content | **Yes** | YouTube captions/transcript, the current sentence and text the learner selects for lookup. Processed locally; sent only to the service the learner chose for that feature. |
+| Website content | **Yes** | YouTube captions/transcript, the current sentence, up to 3 upcoming sentences prefetched for page-subtitle AI translation, and text the learner selects for lookup. Processed locally; sent only to the service the learner chose for that feature. |
 
 ### Data use certifications
 

@@ -15,5 +15,6 @@ export * from './manual-range';
 export * from './playback';
 export * from './polling';
 export * from './progress';
+export * from './takes';
 export * from './transcript';
 export * from './types';

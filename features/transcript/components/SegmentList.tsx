@@ -316,7 +316,7 @@ export const SegmentList = memo(function SegmentList({
                         checked,
                         revealed,
                       )
-                    : `Riff ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(
+                    : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(
                         segment.endMs / 1000,
                       )}: ${segment.text}${translation ? ` — ${translation}` : ''}`
                 }
@@ -439,7 +439,7 @@ export const SegmentList = memo(function SegmentList({
 
                 {concealed ? null : (
                   <Button
-                    aria-label={`Phát riff ${index + 1}`}
+                    aria-label={`Phát câu ${index + 1}`}
                     className="mt-0.5 size-7 shrink-0 rounded-full border-2 border-foreground bg-card p-0 text-foreground select-none"
                     onClick={(event) => playRow(event, segment.id)}
                     size="icon-sm"

@@ -1,4 +1,4 @@
-import { DrillControls } from '@/features/drill/components/DrillControls';
+import { GuidedDrillCard } from '@/features/drill/components/GuidedDrillCard';
 
 import type { PanelController } from '../use-panel-controller';
 
@@ -9,22 +9,29 @@ type PanelFooterProps = {
 export function PanelFooter({ panel }: PanelFooterProps) {
   const {
     aba,
+    activeSegment,
+    activeTake,
     canRecord,
     controlsDisabled,
     disabledReason,
     drill,
+    handleNext,
     handleOpenManual,
     handlePlay,
+    handlePlayTake,
     handleRate,
     handleRecord,
+    handleRetry,
+    handleSelectTake,
+    handleTake2,
     manualDisabled,
     modeCapabilities,
+    nextRiffId,
     range,
-    rangeLabel,
     ratingDisabled,
-    recordHint,
     recorder,
     session,
+    translation,
     view,
   } = panel;
 
@@ -45,48 +52,79 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     );
   }
 
+  const activeIndex =
+    view.segments?.findIndex(
+      (segment) => segment.id === view.activeSegmentId,
+    ) ?? -1;
+  const segmentRange = range?.source === 'segment' ? range : null;
+
   return (
-    <DrillControls
-      canCompare={
-        recorder.takes.length > 0 &&
-        range !== null &&
-        !controlsDisabled &&
-        !recorder.active
-      }
+    <GuidedDrillCard
+      activeIndex={activeIndex}
+      activeTakeId={activeTake?.id ?? null}
       canRecord={canRecord}
-      compareRunning={aba.running}
-      disabled={controlsDisabled}
+      controlsDisabled={controlsDisabled}
+      cue={segmentRange ? panel.cue : null}
       disabledReason={disabledReason}
       drillPhase={drill.state.phase}
-      manualActive={view.rangeSource === 'manual'}
-      manualDisabled={manualDisabled || recorder.active}
-      micBlocked={recorder.micBlocked}
-      onCompare={() => {
-        if (recorder.active || aba.running) {
-          return;
-        }
-        void aba.play();
-      }}
+      loopPhase={view.loopPhase}
+      manualDisabled={manualDisabled}
+      nextAvailable={nextRiffId !== null}
+      onNext={handleNext}
       onOpenManual={handleOpenManual}
       onOpenMicSettings={recorder.openSettings}
       onPlay={handlePlay}
+      onPlaySequence={() => {
+        if (!controlsDisabled) {
+          void aba.playSequence();
+        }
+      }}
+      onPlayTake={handlePlayTake}
       onRate={handleRate}
       onRateChange={session.setRate}
       onRateCommit={session.commitRate}
       onRecord={handleRecord}
+      onRetry={handleRetry}
+      onSelectTake={handleSelectTake}
       onStop={() => {
         aba.cancel();
         void session.stopRiff();
       }}
       onStopRecord={recorder.stop}
-      phase={view.loopPhase}
-      range={range}
-      rangeLabel={rangeLabel}
+      onTake2={handleTake2}
+      playback={{
+        stage: aba.stage,
+        running: aba.running,
+        error: aba.error,
+      }}
+      range={
+        range
+          ? {
+              startMs: range.startMs,
+              endMs: range.endMs,
+              source: range.source,
+            }
+          : null
+      }
       rate={view.rate}
+      rating={drill.state.rating}
       ratingDisabled={ratingDisabled}
-      ratingValue={drill.state.rating}
-      recordHint={recordHint}
-      recorderStage={recorder.stage}
+      recorder={{
+        stage: recorder.stage,
+        elapsedMs: recorder.elapsedMs,
+        autoStopMs: recorder.autoStopMs,
+        error: recorder.error,
+        micBlocked: recorder.micBlocked,
+        audioWarning: recorder.audioWarning,
+      }}
+      reviewed={drill.state.reviewed}
+      sentenceText={segmentRange ? (activeSegment?.text ?? null) : null}
+      sentenceTranslation={
+        segmentRange ? (translation.translation ?? null) : null
+      }
+      takeNumber={drill.state.take}
+      takes={recorder.takes}
+      total={view.segments?.length ?? 0}
     />
   );
 }

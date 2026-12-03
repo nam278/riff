@@ -246,7 +246,7 @@ function MicPermissionPage() {
           <AlertDescription className="space-y-2 text-sm">
             <p>
               Mở Cài đặt trang, chọn Cho phép ở mục Micro, rồi quay lại panel và
-              bấm Ghi âm lại. Riff sẽ không hỏi lại liên tục.
+              bấm Nói lại. Riff sẽ không hỏi lại liên tục.
             </p>
             <Button
               className="h-9 w-full text-[11px] font-black tracking-[0.08em] uppercase"

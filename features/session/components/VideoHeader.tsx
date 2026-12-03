@@ -93,7 +93,7 @@ export function VideoHeader({
       <div className="mt-2 flex items-center gap-2">
         <Captions aria-hidden="true" className="size-3.5 shrink-0" />
         <Progress
-          aria-label={`Đã luyện ${practiced} trên ${riffCount} riff`}
+          aria-label={`Đã luyện ${practiced} trên ${riffCount} câu`}
           className={cn(
             'min-w-0 flex-1 gap-0',
             '[&_[data-slot=progress-track]]:h-2.5 [&_[data-slot=progress-track]]:rounded-full',

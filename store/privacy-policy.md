@@ -47,7 +47,8 @@ for the features you use:
   **Settings → Tra từ**. Lookup results are cached in the panel session only.
 - **AI translation (optional).** When you choose the AI source and configure an
   OpenCode Go key, the active riff or current sentence is sent to OpenCode Go
-  (`opencode.ai`) with your key. The key is stored locally and sent only to OpenCode
+  (`opencode.ai`) with your key. On the page subtitle, up to 3 upcoming
+  sentences are translated ahead of time to reduce latency. The key is stored locally and sent only to OpenCode
   Go; it is not sent to Riff. AI translations are cached locally per video.
 - **`/btw` chat (optional).** When enabled and configured, your question, the
   context you choose (current sentence or full transcript, truncated), and an
