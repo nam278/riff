@@ -85,3 +85,24 @@ export function manualAiModel(
     outputPrice: null,
   };
 }
+
+/**
+ * Resolve the stored model id against the live catalog, keeping a manual model
+ * usable when the catalog is unavailable.
+ */
+export function resolveAiModel(
+  provider: AiProvider,
+  models: readonly AiModel[],
+  modelId: string,
+): AiModel | null {
+  return (
+    models.find((candidate) => candidate.id === modelId) ??
+    manualAiModel(provider, modelId) ??
+    manualAiModel(provider, DEFAULT_AI_MODEL_ID)
+  );
+}
+
+/** Use the stored effort only when the resolved model advertises it. */
+export function resolveAiEffort(model: AiModel, effort: string): string {
+  return model.efforts.includes(effort) ? effort : '';
+}

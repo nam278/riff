@@ -1,13 +1,13 @@
 ---
 title: Riff Drill Flow
 status: current
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 document_type: flow
 ---
 
 # Riff Drill Flow
 
-Luồng drill end-to-end của v1.6: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
+Luồng drill end-to-end của v1.6: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) hiện câu đang phát dưới player, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
 
 ```mermaid
 sequenceDiagram
@@ -167,6 +167,17 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 - Click thường hoặc nút **Phát** trên row vẫn phát/chọn câu; drag chọn chữ không phát. Khi click đúp bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở.
 - Card đóng khi click ra ngoài, scroll, Escape, đổi video/mode/navigation; auto-scroll tạm dừng khi card mở. Phát âm dùng TTS trên máy, không gọi audio CDN.
 - API lỗi → card có lỗi + Thử lại; dictionary lỗi vẫn giữ nghĩa VI, translation lỗi vẫn giữ definition.
+
+### 1.9. Thanh phụ đề trên trang
+
+Khi `Settings.pageSubtitle` bật, content script `page-subtitle.content.tsx` tự chạy trên watch page — không cần panel mở. Nó xin settings slice từ background (`GET_PAGE_SUBTITLE_SETTINGS`, broadcast `PAGE_SUBTITLE_SETTINGS_CHANGED`), tự fetch caption qua `PAGE_SUBTITLE_TRANSCRIPT`, theo dõi `#movie_player video`, và dựng row full-width trong Shadow DOM ở đầu `#below` — ngay dưới player, trên tiêu đề — với EN và (nếu bản dịch sẵn sàng) VI.
+
+- Xem/Luyện: câu dưới player clock. Nghe chép: không có bar vì mode ẩn đáp án. Manual A/B/không transcript: không có câu nên bar ẩn.
+- Dịch: YouTube map cue `tlang=vi`; on-device dùng `Translator` API trong trang; AI gửi `PAGE_SUBTITLE_TRANSLATE_AI` tới background (key/cache ở background, chỉ câu đang hiện); `Tự động` không chọn AI. Đổi câu nhanh được debounce 250ms.
+- Style theo theme sáng/tối của YouTube (`--yt-spec-*` + `<html dark>`), font Roboto/YouTube Sans, full-width; fullscreen ẩn vì host nằm ngoài player.
+- Bôi đen/click đúp dòng EN mở card tra từ ngay trong bar; page-wide lookup bỏ qua gesture trong bar. Không click-to-seek, không điều khiển player.
+- Tắt **Phụ đề trên trang** trong **Cài đặt → Học** hoặc chuyển sang Nghe chép → broadcast làm content script remove bar; đóng panel không ảnh hưởng. Ad → bar ẩn, giữ script sống.
+- Đổi video SPA → content script clear + fetch lại; `matches: *://*.youtube.com/*` + gate `/watch` để bắt được navigation không reload.
 
 ## 2. Đường lui và trạng thái lỗi
 

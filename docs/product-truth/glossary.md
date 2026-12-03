@@ -1,7 +1,7 @@
 ---
 title: Riff Glossary
 status: current
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 document_type: glossary
 ---
 
@@ -57,6 +57,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **system prompt /btw** | Prompt hệ thống tuỳ chỉnh cho `/btw`, lưu `Settings.aiBtwSystemPrompt`; mặc định là prompt tiếng Việt của Riff, để trống = mặc định, reset được trong Cài đặt → AI. Gửi làm system message đầu mỗi request và đóng băng theo cuộc chat; không áp dụng cho bản dịch. |
 | **cache bản dịch AI** | Cache theo video ở `ai-translation:<videoId>`, chỉ chứa bản dịch tiếng Việt. TTL 30 ngày, tối đa 2.000 entry/video và 50 video (LRU); xoá được trong **Cài đặt → AI**. |
 | **tự cuộn** | Ở chế độ Xem, danh sách tự cuộn mượt để giữ câu đang phát ở giữa viewport khi câu đổi. Bật/tắt trong **Cài đặt → Học**, lưu `Settings.autoScroll`, mặc định bật. |
+| **thanh phụ đề trên trang** | Row đọc-only full-width dưới player YouTube, hiện câu đang phát (EN, kèm VI nếu bật dịch). Content script tự fetch caption qua background, theo player clock và dịch đủ nguồn (YouTube/on-device/AI qua background), màu/font theo theme YouTube; vẫn chạy khi panel đóng. Bôi đen/click đúp để tra từ ngay trong thanh. Ẩn ở Nghe chép/ads/không câu/fullscreen; tắt bằng `Settings.pageSubtitle`. Không click-to-seek hay điều khiển player. |
 | **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header; chia tab Giao diện, Học, AI, Dịch, Tra từ. Không phải trang options riêng. |
 | **kiểu giao diện** | Skin thị giác độc lập sáng/tối: **Comic** (mặc định, viền mực/shadow cứng/font Bangers) hoặc **Gọn** (neutral, border mảnh, shadow mềm). Lưu `Settings.themeStyle`. |
 | **tra từ** | Bôi đen từ/cụm tiếng Anh trong transcript, trên bất kỳ trang web, hoặc gõ tay vào ô tra ở panel (click đúp nếu bật) để mở card nghĩa. Dùng API ngoài, cache session; không lưu vào vocab. |

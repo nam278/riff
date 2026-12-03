@@ -38,6 +38,16 @@ type UseTextLookupOptions = {
    */
   shadowRoot?: ShadowRoot | null;
   /**
+   * Restrict root lookups to this Shadow DOM root (the page subtitle strip).
+   * Selections elsewhere in the document are ignored.
+   */
+  selectionRoot?: ShadowRoot | null;
+  /**
+   * Ignore gestures that start inside this selector. The page-wide overlay
+   * uses it to stay out of the page subtitle's own lookup stack.
+   */
+  ignoreSelector?: string;
+  /**
    * Page lookups inject a background relay because content-script fetches are
    * subject to the host page's CSP. The panel keeps the direct fetch.
    */
@@ -123,6 +133,8 @@ export function useTextLookup({
   videoId,
   scope = 'panel',
   shadowRoot = null,
+  selectionRoot = null,
+  ignoreSelector,
   lookup = lookupDirect,
 }: UseTextLookupOptions): {
   cards: LookupCard[];
@@ -149,6 +161,8 @@ export function useTextLookup({
   const pointerCardRef = useRef<string | null>(null);
   const shadowRootRef = useRef(shadowRoot);
   shadowRootRef.current = shadowRoot;
+  const selectionRootRef = useRef(selectionRoot);
+  selectionRootRef.current = selectionRoot;
 
   const fetchCard = useCallback(
     (id: string, text: string, generation: number) => {
@@ -308,6 +322,19 @@ export function useTextLookup({
       if (event.button !== 0) {
         return;
       }
+      if (
+        ignoreSelector !== undefined &&
+        event
+          .composedPath()
+          .some(
+            (node) =>
+              node instanceof Element && node.matches(ignoreSelector),
+          )
+      ) {
+        // The page subtitle runs its own lookup stack; the page-wide overlay
+        // must not open a duplicate card for the same gesture.
+        return;
+      }
 
       const pressedCardId = pointerCardRef.current;
       const releasedCardId = cardIdForEvent(event);
@@ -316,15 +343,30 @@ export function useTextLookup({
         return;
       }
 
-      // Selections inside the page overlay's shadow root are collapsed in the
-      // document selection; read them from the root instead. If that API is
-      // unavailable, never fall back to a stale document selection from
-      // another part of the page.
-      const shadowSelection =
-        releasedCardId !== null
-          ? readShadowSelection(shadowRootRef.current)
-          : null;
-      const selection = shadowSelection ?? window.getSelection();
+      const lookupSelectionRoot = selectionRootRef.current;
+      const inSelectionRoot =
+        lookupSelectionRoot !== null &&
+        event.composedPath().includes(lookupSelectionRoot.host);
+      if (
+        lookupSelectionRoot !== null &&
+        releasedCardId === null &&
+        !inSelectionRoot
+      ) {
+        // A document selection outside the strip is not this overlay's input.
+        return;
+      }
+
+      // Selections inside the overlay's shadow root are collapsed in the
+      // document selection; read them from the root instead. The page subtitle
+      // always reads its own root; the page overlay reads it for card gestures.
+      const shadowSelection = readShadowSelection(
+        lookupSelectionRoot ??
+          (releasedCardId !== null ? shadowRootRef.current : null),
+      );
+      const selection =
+        lookupSelectionRoot !== null
+          ? shadowSelection
+          : (shadowSelection ?? window.getSelection());
       if (selection === null || selection.isCollapsed) {
         return;
       }
@@ -382,6 +424,17 @@ export function useTextLookup({
           focusElement?.closest(NON_TEXT_INPUT) !== null
         ) {
           return;
+        }
+        if (lookupSelectionRoot !== null) {
+          // The strip only exposes the English sentence; selecting the VI line
+          // or the card chrome must not start a dictionary lookup.
+          if (
+            anchorElement.closest(TRIGGER_TEXT) === null ||
+            focusElement === null ||
+            focusElement.closest(TRIGGER_TEXT) === null
+          ) {
+            return;
+          }
         }
         if (scope === 'panel') {
           if (
@@ -450,6 +503,7 @@ export function useTextLookup({
     closeAll,
     doubleClickTrigger,
     enabled,
+    ignoreSelector,
     scope,
     selectionTrigger,
     submitChild,

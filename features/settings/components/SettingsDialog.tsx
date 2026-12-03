@@ -52,6 +52,8 @@ type SettingsDialogProps = {
   onThemeStyleChange: (style: ThemeStyle) => void;
   autoScroll: boolean;
   onAutoScrollChange: (enabled: boolean) => void;
+  pageSubtitle: boolean;
+  onPageSubtitleChange: (enabled: boolean) => void;
   translation: TranslationSettings;
   lookup: LookupPreference;
   btw: {
@@ -112,6 +114,8 @@ export function SettingsDialog({
   onThemeStyleChange,
   autoScroll,
   onAutoScrollChange,
+  pageSubtitle,
+  onPageSubtitleChange,
   translation,
   lookup,
   btw,
@@ -249,6 +253,12 @@ export function SettingsDialog({
                 hint="Ở Xem, danh sách tự cuộn theo câu đang phát."
                 label="Tự cuộn transcript"
                 onChange={onAutoScrollChange}
+              />
+              <PreferenceToggle
+                checked={pageSubtitle}
+                hint="Hiện câu đang phát (EN + VI nếu bật dịch) ngay dưới video trên trang YouTube. Chạy cả khi panel đóng; chọn từ để tra như bình thường."
+                label="Phụ đề trên trang"
+                onChange={onPageSubtitleChange}
               />
             </div>
           </TabsContent>

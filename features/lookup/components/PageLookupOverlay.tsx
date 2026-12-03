@@ -27,9 +27,18 @@ const DARK_QUERY = '(prefers-color-scheme: dark)';
 export function PageLookupOverlay({
   settings,
   shadowRoot,
+  selectionRoot = null,
+  enabled,
+  ignoreSelector,
 }: {
   settings: PageLookupSettings;
   shadowRoot?: ShadowRoot | null;
+  /** Restrict root lookups to this Shadow DOM root (page subtitle strip). */
+  selectionRoot?: ShadowRoot | null;
+  /** Override the default lookupPage/lookupEnabled gate. */
+  enabled?: boolean;
+  /** Ignore gestures from another Riff surface (page-wide overlay only). */
+  ignoreSelector?: string;
 }) {
   const [prefersDark, setPrefersDark] = useState(
     () => window.matchMedia(DARK_QUERY).matches,
@@ -65,13 +74,15 @@ export function PageLookupOverlay({
   );
 
   const lookup = useTextLookup({
-    enabled: isPageLookupEnabled(settings),
+    enabled: enabled ?? isPageLookupEnabled(settings),
     selection: settings.lookupSelection,
     doubleClick: settings.lookupDoubleClick,
     autoOpen: settings.lookupAutoOpen,
     videoId: null,
     scope: 'page',
     shadowRoot,
+    selectionRoot,
+    ignoreSelector,
     lookup: lookupViaBackground,
   });
 

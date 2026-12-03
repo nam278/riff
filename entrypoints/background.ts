@@ -17,6 +17,7 @@ import { fetchAndroidTranscript } from '../lib/background-transcript';
 import {
   isContentEvent,
   isMicPermissionMessage,
+  readTranscriptResult,
   routeMessage,
   type RouterPorts,
 } from '../lib/background-router';
@@ -34,9 +35,21 @@ import {
   type PageLookupSettings,
 } from '../lib/lookup-settings';
 import type { Msg, RouteError } from '../lib/messages';
-import { getRiffStorage } from '../lib/storage';
+import {
+  isPageSubtitleAiRequest,
+  isPageSubtitleSettingsRequest,
+  isPageSubtitleTranscriptRequest,
+  pickPageSubtitleSettings,
+  samePageSubtitleSettings,
+  type PageSubtitleSettings,
+  type PageSubtitleSettingsMessage,
+} from '../lib/page-subtitle';
+import { getRiffStorage, isAiTranslationKey } from '../lib/storage';
+import { invalidateAiTranslationCacheMemory } from '../features/translation/ai-translation-cache';
+import { translatePageSubtitleWithAi } from './background/ai-translation';
 
 let lastLookupSettings: PageLookupSettings | null = null;
+let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
 let settingsBroadcastChain: Promise<void> = Promise.resolve();
 
 export default defineBackground(() => {
@@ -50,19 +63,39 @@ export default defineBackground(() => {
 
   chrome.runtime.onMessage.addListener(handleMessage);
 
-  // Page lookup content scripts cannot read the trusted storage area. Relay
-  // the slice they need whenever the index changes, and skip broadcasts that
-  // do not touch lookup/theme settings (video saves also rewrite the index).
+  // Page lookup and the standalone page-subtitle strip cannot read the trusted
+  // storage area. Relay the slices they need whenever the index changes, and
+  // skip broadcasts that do not touch those settings (video saves also rewrite
+  // the index).
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== 'local' || !changes.index) {
+    if (areaName !== 'local') {
+      return;
+    }
+    // The panel owns the clear/delete actions; drop this worker's session
+    // cache so an in-flight response cannot re-seed a cleared document.
+    const removedAiCache = Object.entries(changes).some(
+      ([key, change]) =>
+        isAiTranslationKey(key) && change.newValue === undefined,
+    );
+    if (removedAiCache) {
+      invalidateAiTranslationCacheMemory();
+    }
+    if (!changes.index) {
       return;
     }
     settingsBroadcastChain = settingsBroadcastChain.then(
-      broadcastLookupSettings,
-      broadcastLookupSettings,
+      broadcastSettings,
+      broadcastSettings,
     );
   });
 });
+
+async function broadcastSettings(): Promise<void> {
+  await Promise.all([
+    broadcastLookupSettings(),
+    broadcastPageSubtitleSettings(),
+  ]);
+}
 
 const ports: RouterPorts = {
   getTab: (tabId) => chrome.tabs.get(tabId),
@@ -106,6 +139,55 @@ function handleMessage(
     return true;
   }
 
+  // The standalone page-subtitle strip owns its own transcript/translation
+  // loop. It asks for the same settings slice and routes caption fetches
+  // through the background so the sender tab and Android fallback are kept.
+  if (isPageSubtitleSettingsRequest(message)) {
+    void readPageSubtitleSettings().then(
+      (settings) => sendResponse({ ok: true, settings }),
+      () => sendResponse({ ok: false, error: 'unavailable' }),
+    );
+    return true;
+  }
+
+  if (isPageSubtitleTranscriptRequest(message)) {
+    const tabId = sender.tab?.id;
+    if (tabId === undefined) {
+      sendResponse({ ok: false, error: 'no-tab' });
+      return undefined;
+    }
+    const request: Msg = {
+      type: 'FETCH_TRANSCRIPT',
+      tabId,
+      videoId: message.videoId,
+      ...(message.translateTo === 'vi'
+        ? { translateTo: 'vi' as const }
+        : {}),
+    };
+    void routeMessage(request, ports).then(
+      (response) => {
+        const result = readTranscriptResult(response);
+        if (result !== null) {
+          sendResponse({ ok: true, result });
+        } else {
+          sendResponse({ ok: false, error: 'transcript-unavailable' });
+        }
+      },
+      () => sendResponse({ ok: false, error: 'route-failed' }),
+    );
+    return true;
+  }
+
+  // AI translation lives here because the content script cannot read the key
+  // and YouTube's CSP can block the provider request.
+  if (isPageSubtitleAiRequest(message)) {
+    void translatePageSubtitleWithAi(message.videoId, message.text).then(
+      (translation) => sendResponse({ ok: true, translation }),
+      () => sendResponse({ ok: false, error: 'ai-failed' }),
+    );
+    return true;
+  }
+
   // Extension pages (mic-permission) broadcast results the side panel listens
   // for directly; there is nothing for the router to route or reject.
   if (isMicPermissionMessage(message)) {
@@ -144,9 +226,51 @@ function sendToTab(tabId: number, message: Msg): Promise<unknown> {
 
 async function readLookupSettings(): Promise<PageLookupSettings> {
   const index = await getRiffStorage().getIndex();
-  const settings = pickPageLookupSettings(index.settings);
-  lastLookupSettings = settings;
-  return settings;
+  return pickPageLookupSettings(index.settings);
+}
+
+async function readPageSubtitleSettings(): Promise<PageSubtitleSettings> {
+  const index = await getRiffStorage().getIndex();
+  return pickPageSubtitleSettings(index.settings);
+}
+
+async function broadcastPageSubtitleSettings(): Promise<void> {
+  try {
+    const settings = pickPageSubtitleSettings(
+      (await getRiffStorage().getIndex()).settings,
+    );
+    if (
+      lastPageSubtitleSettings !== null &&
+      samePageSubtitleSettings(lastPageSubtitleSettings, settings)
+    ) {
+      return;
+    }
+    lastPageSubtitleSettings = settings;
+
+    const message: PageSubtitleSettingsMessage = {
+      type: 'PAGE_SUBTITLE_SETTINGS_CHANGED',
+      settings,
+    };
+    const tabs = await chrome.tabs.query({});
+    await Promise.all(
+      tabs.map(async (tab) => {
+        if (typeof tab.id !== 'number' || !isYouTubeUrl(tab.url)) {
+          return;
+        }
+        try {
+          await chrome.tabs.sendMessage(tab.id, message);
+        } catch {
+          // The tab has no page-subtitle content script or is already gone.
+        }
+      }),
+    );
+  } catch {
+    // A transient storage/tab error must not break the next index change.
+  }
+}
+
+function isYouTubeUrl(url: string | undefined): boolean {
+  return typeof url === 'string' && /^https?:\/\/(?:[^/]+\.)?youtube\.com\//.test(url);
 }
 
 async function broadcastLookupSettings(): Promise<void> {

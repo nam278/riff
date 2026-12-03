@@ -52,6 +52,15 @@ function invalidateCacheMemory(): void {
 }
 
 /**
+ * Reset the in-memory cache after another context cleared or deleted cache
+ * documents. The storage layer stays the source of truth; this only drops
+ * stale session data and invalidates in-flight writes.
+ */
+export function invalidateAiTranslationCacheMemory(): void {
+  invalidateCacheMemory();
+}
+
+/**
  * Read a video's persistent cache once and merge it into the session cache.
  * A failed read is retried by the next translation request and never blocks
  * the request itself.
@@ -225,7 +234,13 @@ export function flushAiTranslationWrites(): Promise<void> {
 
   const videoId = batch.videoId;
   const entries = Object.fromEntries(batch.entries);
+  const generation = cacheGeneration;
   flushing = flushing.then(async () => {
+    // A clear/delete can land after the batch left `pending` but before this
+    // write runs; never recreate a cache document that was just removed.
+    if (generation !== cacheGeneration) {
+      return;
+    }
     try {
       await getRiffStorage().putAiTranslations(videoId, entries);
     } catch {
@@ -240,7 +255,7 @@ export function flushAiTranslationWrites(): Promise<void> {
  * panel does not keep serving a cleared cache. Pending writes are discarded.
  */
 export async function clearPersistentAiTranslationCache(): Promise<void> {
-  invalidateCacheMemory();
+  invalidateAiTranslationCacheMemory();
 
   // Let an already-running write finish before deleting, otherwise it could
   // recreate the document just after the clear.

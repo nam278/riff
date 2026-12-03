@@ -1,7 +1,7 @@
 ---
 title: Riff Roadmap
 status: current
-last_updated: 2026-12-02
+last_updated: 2026-12-03
 document_type: roadmap
 ---
 
@@ -109,7 +109,22 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Follow-up #52: toggle **Bỏ qua từ thừa đầu/cuối** mặc định bật, chỉ bỏ qua từ thừa hai đầu, từ thừa giữa câu vẫn strict.
 - Không lưu lịch sử/kết quả, không chấm phát âm, không AI grading, không auto-advance/streak.
 
-## 11. Nền tảng sau v1.10
+## 11. V1.11 — Thanh phụ đề trên trang (bản đầu, được v1.12 thay thế)
+
+- Content script riêng `page-subtitle.content.tsx` dựng row đọc-only trong Shadow DOM ở đầu `#below`, ngay dưới player và trên tiêu đề; bám theme YouTube, không bind class layout.
+- Side panel mở port `riff-page-subtitle` tới tab và đẩy `displayActiveSegment` + bản dịch; EN luôn, VI khi bản dịch sẵn sàng; Xem dùng câu đang phát, Luyện dùng câu đang chọn.
+- Ẩn ở Nghe chép/ads/không caption; tắt bằng **Cài đặt → Học** (`Settings.pageSubtitle`, mặc định bật); đóng panel → port disconnect → bar remove; đổi video SPA không sót câu cũ.
+- Không click-to-seek, không lookup, không overlay điều khiển, không fullscreen bar; không lưu câu/bản dịch vào storage.
+
+## 12. V1.12 — Thanh phụ đề độc lập
+
+- Content script `page-subtitle.content.tsx` tự chạy theo `Settings.pageSubtitle`, không cần panel mở: tự fetch caption qua background (`PAGE_SUBTITLE_TRANSCRIPT`), theo dõi `#movie_player video` mỗi 250ms, đổi/đóng video SPA không sót câu cũ.
+- Dịch đủ nguồn: YouTube (`tlang=vi`), on-device (`Translator` API trong trang), AI qua background (`PAGE_SUBTITLE_TRANSLATE_AI`, key/cache ở background, chỉ câu đang hiện); `Tự động` vẫn không chọn AI. Debounce 250ms khi seek nhanh.
+- Style theo theme YouTube: đọc `<html dark>` + `--yt-spec-*`, font Roboto/YouTube Sans, full-width row trong `#below`, EN 18px/VI 14px, không dùng theme/skin panel cho bar (card tra từ vẫn dùng token extension).
+- Tra từ ngay trong thanh: bôi đen/click đúp dòng EN mở `PageLookupOverlay` trong Shadow DOM; page-wide lookup bỏ qua gesture trong bar (`data-riff-page-subtitle`).
+- SPA an toàn nhờ `matches: *://*.youtube.com/*` + gate `/watch`; vẫn ẩn ở Nghe chép/ads/không caption/fullscreen, không click-to-seek, không lưu câu/bản dịch.
+
+## 13. Nền tảng sau v1.12
 
 - **AI lookup:** tra từ/cụm theo ngữ cảnh bằng provider BYOK; vẫn giữ dictionary cho phiên âm/definition, AI thay phần nghĩa VI khi bật.
 - **Nói đuổi (shadow đồng thời):** run 20–60s, cần tai nghe, không thu hoặc thu có cảnh báo.
@@ -123,7 +138,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **Virtual list** (`@tanstack/react-virtual`) nếu transcript > 200–300 dòng.
 - **Offscreen recording** nếu cần sống sót khi đóng panel.
 
-## 12. Sau nền tảng
+## 13. Sau nền tảng
 
 - Drill ngữ điệu: so contour cao độ với bản gốc.
 - Drill cụm từ: tách collocation từ riff.

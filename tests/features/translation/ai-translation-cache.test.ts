@@ -35,8 +35,10 @@ import {
 import {
   clearPersistentAiTranslationCache,
   ensureAiTranslationCacheLoaded,
+  flushAiTranslationWrites,
   forgetAiTranslationVideo,
   getAiTranslationCacheGeneration,
+  invalidateAiTranslationCacheMemory,
   recordAiTranslation,
   translateWithAiCache,
 } from '@/features/translation/ai-translation-cache';
@@ -173,6 +175,32 @@ describe('AI translation persistent cache', () => {
 
     expect(readAiTranslationCache('key')).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1000);
+    expect(storage.putAiTranslations).not.toHaveBeenCalled();
+  });
+
+  it('invalidates session and in-flight writes after another context clears', async () => {
+    const generation = getAiTranslationCacheGeneration();
+    recordAiTranslation('video-1', 'key', 'xin chào', generation);
+
+    invalidateAiTranslationCacheMemory();
+
+    expect(getAiTranslationCacheGeneration()).toBe(generation + 1);
+    expect(readAiTranslationCache('key')).toBeUndefined();
+    expect(recordAiTranslation('video-1', 'key', 'mới', generation)).toBe(
+      false,
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(storage.putAiTranslations).not.toHaveBeenCalled();
+  });
+
+  it('drops a queued flush when the cache is invalidated before it runs', async () => {
+    const generation = getAiTranslationCacheGeneration();
+    recordAiTranslation('video-1', 'key', 'xin chào', generation);
+
+    const flush = flushAiTranslationWrites();
+    invalidateAiTranslationCacheMemory();
+    await flush;
+
     expect(storage.putAiTranslations).not.toHaveBeenCalled();
   });
 
