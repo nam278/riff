@@ -100,6 +100,8 @@ export default defineContentScript({
     let prefetchTimer: number | null = null;
     let prefetchGeneration = 0;
     let prefetchQueue: Segment[] = [];
+    /** Changes when a new queue is installed; an old failure must not clear it. */
+    let prefetchQueueToken = 0;
     let prefetchRunning = false;
     let adShowing = false;
 
@@ -800,6 +802,7 @@ export default defineContentScript({
     const cancelAiPrefetch = (): void => {
       prefetchGeneration += 1;
       prefetchQueue = [];
+      prefetchQueueToken += 1;
       if (prefetchTimer !== null) {
         window.clearTimeout(prefetchTimer);
         prefetchTimer = null;
@@ -840,6 +843,7 @@ export default defineContentScript({
             return;
           }
 
+          const queueToken = prefetchQueueToken;
           const segment = prefetchQueue.shift();
           if (segment === undefined) {
             break;
@@ -859,8 +863,11 @@ export default defineContentScript({
           }
           if (result === null) {
             // A missing key or rate limit would fail the whole queue; stop and
-            // let the next active sentence retry instead of hammering it.
-            prefetchQueue = [];
+            // let the next active sentence retry instead of hammering it. If a
+            // sentence change already filled a newer queue, keep that one.
+            if (queueToken === prefetchQueueToken) {
+              prefetchQueue = [];
+            }
             return;
           }
           translationCache.set(key, result);
@@ -903,6 +910,7 @@ export default defineContentScript({
         ) {
           return;
         }
+        prefetchQueueToken += 1;
         prefetchQueue = upcomingPageSubtitleSegments(
           segments,
           segment.id,
