@@ -316,7 +316,7 @@ export const SegmentList = memo(function SegmentList({
                         checked,
                         revealed,
                       )
-                    : `Riff ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(
+                    : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(
                         segment.endMs / 1000,
                       )}: ${segment.text}${translation ? ` — ${translation}` : ''}`
                 }

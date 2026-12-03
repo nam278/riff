@@ -241,9 +241,15 @@ describe('guided status line', () => {
         step: 'choose-riff',
         phase: 'idle',
       }),
-    ).toBe(
-      'Chưa có câu để luyện — chọn một câu hoặc đặt A/B trong Tuỳ chọn.',
-    );
+    ).toBe('Chưa có câu để luyện — bấm Đặt A/B để chọn đoạn.');
+    expect(
+      guidedStatusLine({
+        ...baseStatus,
+        step: 'choose-riff',
+        phase: 'idle',
+        manualDisabled: true,
+      }),
+    ).toBe('Đang tải phụ đề — chờ một chút rồi bấm Đặt A/B.');
     expect(
       guidedStatusLine({
         ...baseStatus,

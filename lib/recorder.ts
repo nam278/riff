@@ -352,7 +352,9 @@ export async function runAbaSequence(
   steps.onStage('take');
   if (!(await steps.playTake())) {
     if (!steps.cancelled()) {
-      steps.onError('Không phát được bản ghi — bấm Nghe cặp lại.');
+      steps.onError(
+        'Không phát được bản của bạn — bấm Nghe lần lượt để thử lại.',
+      );
     }
     return false;
   }
@@ -496,15 +498,15 @@ export function isRecorderCapturing(stage: RecorderStage): boolean {
 export function recorderErrorMessage(error: RecorderError): string {
   switch (error) {
     case 'mic-denied':
-      return 'Micro đang bị chặn. Mở cài đặt để cấp quyền rồi bấm Ghi âm lại.';
+      return 'Micro đang bị chặn. Mở cài đặt để cấp quyền rồi bấm Nói lại.';
     case 'mic-not-found':
-      return 'Không tìm thấy micro. Kiểm tra thiết bị rồi bấm Ghi âm hoặc Phát riff để thử lại.';
+      return 'Không tìm thấy micro. Kiểm tra thiết bị rồi bấm Nói lại hoặc Nghe mẫu để thử lại.';
     case 'mic-failed':
-      return 'Không mở được micro. Bấm Ghi âm hoặc Phát riff để thử lại.';
+      return 'Không mở được micro. Bấm Nói lại hoặc Nghe mẫu để thử lại.';
     case 'pause-timeout':
-      return 'Không dừng được video trước khi thu — bấm Ghi âm để thử lại.';
+      return 'Không dừng được video trước khi thu — bấm Nói lại để thử lại.';
     case 'start-failed':
-      return 'Không khởi động được bản ghi — bấm Ghi âm để thử lại.';
+      return 'Không khởi động được bản ghi — bấm Nói lại để thử lại.';
     case 'no-video':
       return 'Không tìm thấy video để thu.';
   }

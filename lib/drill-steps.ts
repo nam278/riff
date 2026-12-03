@@ -122,6 +122,8 @@ export type GuidedStatusInput = {
   playbackError: string | null;
   /** Video-level block (ads/live/no tab); never a missing range. */
   disabledReason: string | null;
+  /** Manual A/B is unavailable while the video/transcript is still loading. */
+  manualDisabled?: boolean;
 };
 
 /**
@@ -168,7 +170,9 @@ export function guidedStatusLine(input: GuidedStatusInput): string {
 
   switch (input.step) {
     case 'choose-riff':
-      return 'Chưa có câu để luyện — chọn một câu hoặc đặt A/B trong Tuỳ chọn.';
+      return input.manualDisabled === true
+        ? 'Đang tải phụ đề — chờ một chút rồi bấm Đặt A/B.'
+        : 'Chưa có câu để luyện — bấm Đặt A/B để chọn đoạn.';
     case 'listen':
       return input.phase === 'listening'
         ? 'Bấm Nghe mẫu để nghe câu này một lượt.'

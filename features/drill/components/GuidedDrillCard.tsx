@@ -216,6 +216,7 @@ export function GuidedDrillCard({
     playbackStage: playback.running ? playback.stage : 'idle',
     playbackError: playback.error,
     disabledReason: controlsDisabled ? disabledReason : null,
+    manualDisabled,
   });
   const contextLabel = guidedContextLabel({
     hasRange,
@@ -348,7 +349,7 @@ export function GuidedDrillCard({
           <Button
             aria-label="Nghe lần lượt mẫu, bản của bạn, rồi mẫu"
             className={cn(actionClass, 'col-span-2')}
-            disabled={!activeTake || busy}
+            disabled={!activeTake || busy || controlsDisabled}
             onClick={onPlaySequence}
             type="button"
             variant="outline"

@@ -306,7 +306,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         // A timeout is not a denial: keep the tab open so the learner can
         // still press Allow after reading, then retry from the panel.
         dispatch({ type: 'CANCEL' });
-        toast.info('Chưa có quyền micro — bấm Ghi âm để thử lại.');
+        toast.info('Chưa có quyền micro — bấm Nói lại để thử lại.');
         return;
       }
 

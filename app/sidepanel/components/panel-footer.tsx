@@ -75,7 +75,9 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       onOpenMicSettings={recorder.openSettings}
       onPlay={handlePlay}
       onPlaySequence={() => {
-        void aba.playSequence();
+        if (!controlsDisabled) {
+          void aba.playSequence();
+        }
       }}
       onPlayTake={handlePlayTake}
       onRate={handleRate}

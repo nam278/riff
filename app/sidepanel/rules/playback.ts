@@ -58,7 +58,7 @@ export function commandErrorMessage(error: string): string {
     case 'ad':
       return 'Đang quảng cáo — thử lại sau vài giây.';
     case 'invalid-riff':
-      return 'Đoạn riff không hợp lệ — chọn lại.';
+      return 'Đoạn đã chọn không hợp lệ — chọn lại.';
     case 'invalid-rate':
       return 'Tốc độ không hợp lệ.';
     case 'invalid-seek':

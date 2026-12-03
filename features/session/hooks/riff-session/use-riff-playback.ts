@@ -82,7 +82,7 @@ export function useRiffPlayback() {
 
     const range = selectLoopRange(state);
     if (!range) {
-      toast.error('Chọn một riff hoặc đặt đủ A/B trước.');
+      toast.error('Chọn một câu hoặc đặt đủ A/B trước.');
       return;
     }
 
