@@ -3,15 +3,15 @@
  * and the transport actions that start, rate, retry or move a riff.
  */
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import { useAbaPlayback } from '@/features/drill/hooks/useAbaPlayback';
 import { useDrill } from '@/features/drill/hooks/useDrill';
+import { useDrillPlayback } from '@/features/drill/hooks/useDrillPlayback';
 import { useRecorder } from '@/features/drill/hooks/useRecorder';
-import { recorderErrorMessage } from '@/lib/recorder';
+import { recorderErrorMessage, type Take } from '@/lib/recorder';
 
-import { canStartRecording, canStartTake2 } from './rules';
+import { canStartRecording, canStartTake2, pickActiveTake, pruneTakeSelection } from './rules';
 import type { PanelState } from './use-panel-state';
 
 export function usePanelDrill(state: PanelState) {
@@ -38,11 +38,34 @@ export function usePanelDrill(state: PanelState) {
     onRecordingAborted: drill.rearm,
     stopVideo: session.stopRiff,
   });
-  const aba = useAbaPlayback({
+
+  // The newest take is active by default. An explicit chip selection survives
+  // until that take is cleared; a newly recorded take becomes active again.
+  const [selectedTakeId, setSelectedTakeId] = useState<number | null>(null);
+  const activeTake = pickActiveTake(recorder.takes, selectedTakeId);
+  const activeTakeRef = useRef<Take | null>(activeTake);
+  const lastTakeCountRef = useRef(recorder.takes.length);
+  useEffect(() => {
+    activeTakeRef.current = activeTake;
+  }, [activeTake]);
+  useEffect(() => {
+    const grew = recorder.takes.length > lastTakeCountRef.current;
+    lastTakeCountRef.current = recorder.takes.length;
+    setSelectedTakeId((current) =>
+      grew ? null : pruneTakeSelection(current, recorder.takes),
+    );
+  }, [recorder.takes]);
+
+  const aba = useDrillPlayback({
     range: range ? { startMs: range.startMs, endMs: range.endMs } : null,
     rate: view.rate,
-    take: recorder.activeTake,
-    onDone: drill.reviewDone,
+    take: activeTake,
+    onTakeHeard: (takeId) => {
+      if (activeTakeRef.current?.id === takeId) {
+        drill.takeHeard();
+      }
+    },
+    onDone: drill.takeHeard,
     stopLoop: session.stopLoopIfNeeded,
     playRangeOnce: session.playRangeOnce,
   });
@@ -53,6 +76,8 @@ export function usePanelDrill(state: PanelState) {
       return;
     }
     lastVideoIdRef.current = view.videoId;
+    activeTakeRef.current = null;
+    setSelectedTakeId(null);
     drill.videoChanged();
     aba.cancel();
     recorder.reset();
@@ -82,13 +107,13 @@ export function usePanelDrill(state: PanelState) {
             : recorder.stage === 'recording'
               ? 'Đang thu — bấm Dừng khi nói xong.'
               : aba.running
-                ? 'Đang phát cặp A/B/A — đợi xong rồi ghi.'
+                ? 'Đang phát bản ghi — đợi xong rồi thu.'
                 : drill.state.phase === 'recording' && !drill.state.recordingStarted
                   ? 'Riff đã dừng — bấm Ghi âm để nói.'
                   : drill.state.phase === 'take2'
                     ? 'Lượt ghi thứ 2 — bấm Ghi âm.'
                     : drill.state.phase === 'reviewing' && !drill.state.reviewed
-                      ? 'Nghe cặp A/B/A rồi chọn Đạt hoặc Chưa.'
+                      ? 'Nghe bản ghi rồi chọn Đạt hoặc Chưa.'
                       : drill.state.phase === 'reviewing' && drill.state.reviewed
                         ? 'Chọn Đạt nếu ổn, Chưa nếu muốn luyện lại.'
                         : drill.state.phase === 'rated'
@@ -105,6 +130,12 @@ export function usePanelDrill(state: PanelState) {
     aba.running ||
     !(drill.state.phase === 'reviewing' && drill.state.reviewed);
 
+  const clearTakes = useCallback(() => {
+    activeTakeRef.current = null;
+    setSelectedTakeId(null);
+    recorder.clearTakes();
+  }, [recorder.clearTakes]);
+
   const handleSelectRiff = useCallback(
     (segmentId: string) => {
       if (recorder.active) {
@@ -112,7 +143,7 @@ export function usePanelDrill(state: PanelState) {
         return;
       }
       aba.cancel();
-      recorder.clearTakes();
+      clearTakes();
       if (drill.state.phase === 'recording' || drill.state.phase === 'take2') {
         // SELECT_RIFF deliberately refuses while the recorder is armed; moving
         // to another riff means leaving that armed attempt.
@@ -123,11 +154,11 @@ export function usePanelDrill(state: PanelState) {
     },
     [
       aba.cancel,
+      clearTakes,
       drill.cancel,
       drill.startRiff,
       drill.state.phase,
       recorder.active,
-      recorder.clearTakes,
       session.selectRiff,
     ],
   );
@@ -143,7 +174,7 @@ export function usePanelDrill(state: PanelState) {
       drill.state.phase === 'error';
     if (startingFresh && range) {
       aba.cancel();
-      recorder.clearTakes();
+      clearTakes();
       drill.startRiff(range.id);
     }
     void session.playRiff();
@@ -167,6 +198,38 @@ export function usePanelDrill(state: PanelState) {
     aba.cancel();
     void recorder.start();
   };
+
+  const handleSelectTake = useCallback(
+    (takeId: number) => {
+      if (recorder.active || activeTakeRef.current?.id === takeId) {
+        return;
+      }
+      const take = recorder.takes.find((item) => item.id === takeId);
+      if (!take) {
+        return;
+      }
+      aba.cancel();
+      activeTakeRef.current = take;
+      setSelectedTakeId(takeId);
+      drill.takeSelected();
+    },
+    [aba.cancel, drill.takeSelected, recorder.active, recorder.takes],
+  );
+
+  const handlePlayTake = useCallback(
+    (take: Take) => {
+      if (recorder.active) {
+        return;
+      }
+      if (activeTakeRef.current?.id !== take.id) {
+        activeTakeRef.current = take;
+        setSelectedTakeId(take.id);
+        drill.takeSelected();
+      }
+      void aba.playTake(take);
+    },
+    [aba.playTake, drill.takeSelected, recorder.active],
+  );
 
   const handleTake2 = () => {
     if (
@@ -205,12 +268,10 @@ export function usePanelDrill(state: PanelState) {
       return;
     }
     aba.cancel();
-    recorder.clearTakes();
+    clearTakes();
     drill.startRiff(range.id);
     if (view.rangeSource === 'segment' && view.activeSegmentId) {
-      void session.selectRiff(view.activeSegmentId);
-    } else {
-      void session.playRiff();
+      void session.focusRiff(view.activeSegmentId);
     }
   };
 
@@ -219,10 +280,10 @@ export function usePanelDrill(state: PanelState) {
       return;
     }
     aba.cancel();
-    recorder.clearTakes();
+    clearTakes();
     drill.next(nextRiffId);
     drill.startRiff(nextRiffId);
-    void session.selectRiff(nextRiffId);
+    void session.focusRiff(nextRiffId);
   };
 
   const resetForRangeChange = (): boolean => {
@@ -231,7 +292,7 @@ export function usePanelDrill(state: PanelState) {
       return false;
     }
     aba.cancel();
-    recorder.clearTakes();
+    clearTakes();
     drill.cancel();
     return true;
   };
@@ -256,7 +317,7 @@ export function usePanelDrill(state: PanelState) {
       return;
     }
     aba.cancel();
-    recorder.clearTakes();
+    clearTakes();
     if (range) {
       drill.startRiff(range.id);
     }
@@ -277,11 +338,14 @@ export function usePanelDrill(state: PanelState) {
     drill,
     recorder,
     aba,
+    activeTake,
     canRecord,
     recordHint,
     ratingDisabled,
     handleSelectRiff,
+    handleSelectTake,
     handlePlay,
+    handlePlayTake,
     handleRecord,
     handleTake2,
     handleRate,

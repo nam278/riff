@@ -147,7 +147,12 @@ export function useRiffPlayback() {
     await stopRiff();
   }, [stopRiff]);
 
-  const selectRiff = useCallback(
+  /**
+   * Select and persist a sentence without playing it. The guided card uses
+   * this after "Câu tiếp" and "Luyện lại" so the next step is "Nghe mẫu",
+   * never an automatic riff the learner did not ask for.
+   */
+  const focusRiff = useCallback(
     async (segmentId: string) => {
       const state = useRiffStore.getState();
       if (!state.segments?.some((segment) => segment.id === segmentId)) {
@@ -159,9 +164,21 @@ export function useRiffPlayback() {
       }
       useRiffStore.getState().selectRiff(segmentId);
       await persistProgressNow();
+    },
+    [stopRiff],
+  );
+
+  const selectRiff = useCallback(
+    async (segmentId: string) => {
+      const state = useRiffStore.getState();
+      if (!state.segments?.some((segment) => segment.id === segmentId)) {
+        return;
+      }
+
+      await focusRiff(segmentId);
       await playRiff();
     },
-    [playRiff, stopRiff],
+    [focusRiff, playRiff],
   );
 
   const seekToSegment = useCallback(
@@ -267,6 +284,7 @@ export function useRiffPlayback() {
       playRangeOnce,
       stopRiff,
       stopLoopIfNeeded,
+      focusRiff,
       selectRiff,
       seekToSegment,
       rateRiff,
@@ -279,6 +297,7 @@ export function useRiffPlayback() {
       playRangeOnce,
       stopRiff,
       stopLoopIfNeeded,
+      focusRiff,
       selectRiff,
       seekToSegment,
       rateRiff,

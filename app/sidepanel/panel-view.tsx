@@ -53,7 +53,7 @@ export function PanelView({ panel }: PanelViewProps) {
       onNext={panel.handleNext}
       onOpenMicSettings={recorder.openSettings}
       onPlayAba={() => {
-        void aba.play();
+        void aba.playSequence();
       }}
       onRetry={panel.handleRetry}
       onStopRecord={recorder.stop}

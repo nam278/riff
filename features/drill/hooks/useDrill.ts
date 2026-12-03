@@ -21,7 +21,8 @@ export type DrillController = {
   state: DrillState;
   dispatch: (event: DrillEvent) => void;
   startRiff: (riffId: string) => void;
-  reviewDone: () => void;
+  takeHeard: () => void;
+  takeSelected: () => void;
   take2: () => void;
   /** Recover a failed take without leaving the armed/reviewing phase. */
   rearm: () => void;
@@ -51,8 +52,12 @@ export function useDrill(
     dispatch({ type: 'LISTENING_DONE' });
   }, []);
 
-  const reviewDone = useCallback(() => {
-    dispatch({ type: 'REVIEW_DONE' });
+  const takeHeard = useCallback(() => {
+    dispatch({ type: 'TAKE_HEARD' });
+  }, []);
+
+  const takeSelected = useCallback(() => {
+    dispatch({ type: 'TAKE_SELECTED' });
   }, []);
 
   const take2 = useCallback(() => {
@@ -95,7 +100,8 @@ export function useDrill(
       state,
       dispatch,
       startRiff,
-      reviewDone,
+      takeHeard,
+      takeSelected,
       take2,
       rearm,
       rate,
@@ -107,7 +113,8 @@ export function useDrill(
     [
       state,
       startRiff,
-      reviewDone,
+      takeHeard,
+      takeSelected,
       take2,
       rearm,
       rate,

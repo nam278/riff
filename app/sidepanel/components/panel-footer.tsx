@@ -65,7 +65,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         if (recorder.active || aba.running) {
           return;
         }
-        void aba.play();
+        void aba.playSequence();
       }}
       onOpenManual={handleOpenManual}
       onOpenMicSettings={recorder.openSettings}

@@ -7,13 +7,14 @@
  * The reducer only owns navigation. Recording, playback and persistence stay
  * in the side panel; it dispatches events and renders `phase`.
  *
- * Take 1 is diagnostic. `REVIEW_DONE` records that the learner has heard the
- * A/B/A pair; only then does `RATE` (Đạt = good, Chưa = again) apply. Take 2
- * is optional and follows the same record -> review gate. Cancel and video
- * changes reset everything; a denied mic lands in `error` and `MIC_GRANTED`
- * resumes the phase that requested it. Only phases that can ask for the mic
- * (recording, reviewing, take 2) react to `MIC_DENIED`; a stale denial from
- * any other phase is ignored.
+ * Take 1 is diagnostic. `TAKE_HEARD` records that the learner has heard the
+ * active take; only then does `RATE` (Đạt = good, Luyện lại = again) apply.
+ * Take 2 is optional and follows the same record -> hear gate. `TAKE_SELECTED`
+ * resets the gate when the learner switches between take 1 and take 2. Cancel
+ * and video changes reset everything; a denied mic lands in `error` and
+ * `MIC_GRANTED` resumes the phase that requested it. Only phases that can ask
+ * for the mic (recording, reviewing, take 2) react to `MIC_DENIED`; a stale
+ * denial from any other phase is ignored.
  */
 
 export type DrillPhase =
@@ -44,7 +45,7 @@ export type DrillState = {
   take: DrillTakeNumber | null;
   /** True between RECORD_START and TAKE_READY. */
   recordingStarted: boolean;
-  /** True once the learner has reviewed the current take (A/B/A done). */
+  /** True once the learner has heard the active take at least once. */
   reviewed: boolean;
   rating: DrillRating | null;
   error: DrillError | null;
@@ -58,7 +59,8 @@ export type DrillEvent =
   | { type: 'LOOP_DONE' }
   | { type: 'RECORD_START' }
   | { type: 'TAKE_READY' }
-  | { type: 'REVIEW_DONE' }
+  | { type: 'TAKE_HEARD' }
+  | { type: 'TAKE_SELECTED' }
   | { type: 'TAKE_2' }
   | { type: 'RATE'; rating: DrillRating }
   | { type: 'NEXT'; nextRiffId?: string }
@@ -151,9 +153,14 @@ export function drillReduce(state: DrillState, event: DrillEvent): DrillState {
           }
         : state;
 
-    case 'REVIEW_DONE':
+    case 'TAKE_HEARD':
       return state.phase === 'reviewing' && !state.reviewed
         ? { ...state, reviewed: true }
+        : state;
+
+    case 'TAKE_SELECTED':
+      return state.phase === 'reviewing' && state.reviewed
+        ? { ...state, reviewed: false }
         : state;
 
     case 'TAKE_2':

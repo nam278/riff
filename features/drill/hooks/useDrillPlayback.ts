@@ -1,11 +1,17 @@
 /**
- * "Nghe cặp" A/B/A playback (design spec §8.3).
+ * Drill playback owner (design spec §8.3, v1.18 guided card).
  *
- * Order: original riff -> 400ms -> saved take -> 400ms -> original riff.
- * The original is played through the existing `PLAY_RIFF` path with
- * `repeats: 1, gapMs: 0`; completion is awaited through the store's monotonic
- * `loopDoneCount`, never guessed with a timer. The take uses a local <audio>
- * element, so nothing auto-plays before the learner presses the button.
+ * Three commands share one audio source:
+ *   - `playSequence` — original riff -> 400ms -> active take -> 400ms ->
+ *     original riff. Completion is awaited through the store's monotonic
+ *     `loopDoneCount`, never guessed with a timer.
+ *   - `playTake` — the active take alone, so the learner can hear their own
+ *     voice without replaying the original.
+ *   - `cancel` — stop the take audio and invalidate any in-flight sequence.
+ *
+ * The take uses a local <audio> element, so nothing auto-plays before the
+ * learner presses a button. `onTakeHeard` fires when the take finishes in
+ * either command; the panel uses it to unlock the rating for the active take.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,21 +23,23 @@ import {
 } from '../../../lib/recorder';
 import { useRiffStore } from '@/app/sidepanel/store';
 
-type UseAbaPlaybackOptions = {
+type UseDrillPlaybackOptions = {
   range: { startMs: number; endMs: number } | null;
   rate: number;
   take: Take | null;
+  onTakeHeard: (takeId: number) => void;
   onDone: () => void;
   /** Stop any regular loop and wait for its completion to land. */
   stopLoop: () => Promise<void>;
   playRangeOnce: (startMs: number, endMs: number) => Promise<boolean>;
 };
 
-export type AbaController = {
+export type DrillPlaybackController = {
   stage: AbaStage;
   running: boolean;
   error: string | null;
-  play: () => Promise<void>;
+  playSequence: () => Promise<void>;
+  playTake: (take: Take) => Promise<void>;
   cancel: () => void;
 };
 
@@ -70,9 +78,9 @@ function waitForLoopDone(afterCount: number, timeoutMs: number): Promise<boolean
   });
 }
 
-export function useAbaPlayback(
-  options: UseAbaPlaybackOptions,
-): AbaController {
+export function useDrillPlayback(
+  options: UseDrillPlaybackOptions,
+): DrillPlaybackController {
   const [stage, setStage] = useState<AbaStage>('idle');
   const [error, setError] = useState<string | null>(null);
   const optionsRef = useRef(options);
@@ -103,7 +111,7 @@ export function useAbaPlayback(
       }
       // Capture the baseline only after the command is acknowledged: a done
       // event queued by the previous loop is already counted here, and the
-      // ABA original has not finished yet.
+      // A/B/A original has not finished yet.
       const before = useRiffStore.getState().loopDoneCount;
       const rate = Number.isFinite(optionsRef.current.rate)
         ? Math.max(0.5, optionsRef.current.rate)
@@ -117,7 +125,7 @@ export function useAbaPlayback(
     [],
   );
 
-  const playTake = useCallback(
+  const playTakeAudio = useCallback(
     (runId: number, take: Take): Promise<boolean> => {
       return new Promise<boolean>((resolve) => {
         const audio = new Audio();
@@ -154,18 +162,30 @@ export function useAbaPlayback(
     [],
   );
 
-  const play = useCallback(async () => {
+  /** Play one take and unlock the rating for it when it ends. */
+  const playTakeHeard = useCallback(
+    async (runId: number, take: Take): Promise<boolean> => {
+      const ok = await playTakeAudio(runId, take);
+      if (ok && runId === runIdRef.current) {
+        optionsRef.current.onTakeHeard(take.id);
+      }
+      return ok;
+    },
+    [playTakeAudio],
+  );
+
+  const playSequence = useCallback(async () => {
     const range = optionsRef.current.range;
     const take = optionsRef.current.take;
-    if (!range || !take || stage !== 'idle' || runningRef.current) {
+    if (!range || !take || runningRef.current) {
       return;
     }
 
     runningRef.current = true;
     const runId = (runIdRef.current += 1);
     setError(null);
-    // Mark the pair as running before the first await: the stage used to stay
-    // `idle` while `stopLoop` round-tripped, leaving rating and take 2 enabled.
+    // Mark the pair as running before the first await: a regular loop may
+    // still be stopping, and rating/take 2 must stay disabled during it.
     setStage('original');
     try {
       // A regular loop may still be running; stop it and let its completion
@@ -177,7 +197,7 @@ export function useAbaPlayback(
 
       const played = await runAbaSequence({
         playOriginal: () => playOriginal(runId, range.startMs, range.endMs),
-        playTake: () => playTake(runId, take),
+        playTake: () => playTakeHeard(runId, take),
         wait,
         onStage: setStage,
         onError: setError,
@@ -193,16 +213,49 @@ export function useAbaPlayback(
         setStage('idle');
       }
     }
-  }, [playOriginal, playTake, stage]);
+  }, [playOriginal, playTakeHeard]);
+
+  const playTake = useCallback(
+    async (take: Take) => {
+      // A pair or another take owns the speaker; stop it before this take.
+      if (runningRef.current) {
+        cancel();
+      }
+
+      runningRef.current = true;
+      const runId = (runIdRef.current += 1);
+      setError(null);
+      setStage('take');
+      try {
+        // The sample may still be playing through the video element.
+        await optionsRef.current.stopLoop();
+        if (runId !== runIdRef.current) {
+          return;
+        }
+
+        const ok = await playTakeHeard(runId, take);
+        if (!ok && runId === runIdRef.current) {
+          setError('Không phát được bản ghi — thử lại.');
+        }
+      } finally {
+        if (runId === runIdRef.current) {
+          runningRef.current = false;
+          setStage('idle');
+        }
+      }
+    },
+    [cancel, playTakeHeard],
+  );
 
   return useMemo(
     () => ({
       stage,
       running: stage !== 'idle',
       error,
-      play,
+      playSequence,
+      playTake,
       cancel,
     }),
-    [stage, error, play, cancel],
+    [stage, error, playSequence, playTake, cancel],
   );
 }
