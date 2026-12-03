@@ -414,6 +414,15 @@ describe('message guards', () => {
         type: 'PAGE_SUBTITLE_TRANSLATE_AI',
         videoId: 'dQw4w9WgXcQ',
         text: 'Hello there.',
+        context: '',
+      }),
+    ).toBe(true);
+    expect(
+      isPageSubtitleAiRequest({
+        type: 'PAGE_SUBTITLE_TRANSLATE_AI',
+        videoId: 'dQw4w9WgXcQ',
+        text: 'Hello there.',
+        context: 'Hi.',
       }),
     ).toBe(true);
     expect(
@@ -421,6 +430,14 @@ describe('message guards', () => {
         type: 'PAGE_SUBTITLE_TRANSLATE_AI',
         videoId: 'dQw4w9WgXcQ',
         text: '  ',
+        context: '',
+      }),
+    ).toBe(false);
+    expect(
+      isPageSubtitleAiRequest({
+        type: 'PAGE_SUBTITLE_TRANSLATE_AI',
+        videoId: 'dQw4w9WgXcQ',
+        text: 'Hello there.',
       }),
     ).toBe(false);
 

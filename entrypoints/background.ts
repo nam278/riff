@@ -184,7 +184,11 @@ function handleMessage(
   // AI translation lives here because the content script cannot read the key
   // and YouTube's CSP can block the provider request.
   if (isPageSubtitleAiRequest(message)) {
-    void translatePageSubtitleWithAi(message.videoId, message.text).then(
+    void translatePageSubtitleWithAi(
+      message.videoId,
+      message.text,
+      message.context,
+    ).then(
       (translation) => sendResponse({ ok: true, translation }),
       () => sendResponse({ ok: false, error: 'ai-failed' }),
     );

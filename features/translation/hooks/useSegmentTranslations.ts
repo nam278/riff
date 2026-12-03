@@ -20,6 +20,7 @@ import {
 import type { Segment } from '@/lib/messages';
 import {
   orderSegmentTranslationQueue,
+  previousSegmentText,
   readOnDeviceTranslation,
   segmentTranslationsFromCues,
   sharedTranslatorClient,
@@ -76,6 +77,8 @@ const AI_FATAL: ReadonlySet<AiFailureKind> = new Set([
 type QueueItem = {
   id: string;
   text: string;
+  /** Previous English sentence, used only for AI context. */
+  context: string;
 };
 
 export function useSegmentTranslations(
@@ -247,6 +250,7 @@ export function useSegmentTranslations(
                 apiKey: config.apiKey,
                 sessionId: aiRef.current.sessionId,
                 text: item.text,
+                context: item.context,
                 signal: controller.signal,
                 shouldRecord: () => !stale(),
               });
@@ -415,7 +419,12 @@ export function useSegmentTranslations(
       visibleIds,
       translated: new Set(translated.keys()),
       enqueued: enqueuedRef.current,
-    }).filter((item) => !failedRef.current.has(item.id));
+    })
+      .map((item) => ({
+        ...item,
+        context: previousSegmentText(segments, item.id),
+      }))
+      .filter((item) => !failedRef.current.has(item.id));
 
     for (const item of queue) {
       const cached =

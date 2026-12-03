@@ -328,6 +328,8 @@ export type PageSubtitleAiRequest = {
   type: 'PAGE_SUBTITLE_TRANSLATE_AI';
   videoId: string;
   text: string;
+  /** Immediately preceding English sentence; empty at the start. */
+  context: string;
 };
 
 export type PageSubtitleAiResponse =
@@ -343,7 +345,8 @@ export function isPageSubtitleAiRequest(
     typeof value.videoId === 'string' &&
     value.videoId.length > 0 &&
     typeof value.text === 'string' &&
-    value.text.trim().length > 0
+    value.text.trim().length > 0 &&
+    typeof value.context === 'string'
   );
 }
 

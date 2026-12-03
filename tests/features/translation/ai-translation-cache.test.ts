@@ -72,10 +72,12 @@ const REQUEST_KEY = aiTranslationCacheKey({
   modelId: model.id,
   effort: 'low',
   text: 'hello',
+  context: '',
 });
 
 function translateInput(overrides: {
   text?: string;
+  context?: string;
   shouldRecord?: () => boolean;
 } = {}) {
   return {
@@ -86,6 +88,7 @@ function translateInput(overrides: {
     apiKey: 'secret',
     sessionId: 'session',
     text: overrides.text ?? 'hello',
+    context: overrides.context ?? '',
     shouldRecord: overrides.shouldRecord,
   };
 }
@@ -186,6 +189,7 @@ describe('AI translation persistent cache', () => {
       modelId: model.id,
       effort: 'low',
       text: 'world',
+      context: '',
     });
 
     storage.getAiTranslations.mockRejectedValueOnce(new Error('read failed'));
@@ -310,6 +314,37 @@ describe('AI translation persistent cache', () => {
     ).resolves.toBe('xin chào');
     expect(request.requestAiTranslation).toHaveBeenCalledTimes(1);
     expect(storage.getAiTranslations).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps contexts apart and reuses only the matching one', async () => {
+    request.requestAiTranslation.mockImplementation(
+      async (input: { text: string; context: string }) => ({
+        cacheKey: aiTranslationCacheKey({
+          providerId: provider.id,
+          modelId: model.id,
+          effort: 'low',
+          text: input.text,
+          context: input.context,
+        }),
+        translation: `${input.context} -> vi`,
+      }),
+    );
+
+    await expect(
+      translateWithAiCache(translateInput({ text: 'hello', context: 'first' })),
+    ).resolves.toBe('first -> vi');
+    await expect(
+      translateWithAiCache(translateInput({ text: 'hello', context: 'second' })),
+    ).resolves.toBe('second -> vi');
+    expect(request.requestAiTranslation).toHaveBeenCalledTimes(2);
+    expect(request.requestAiTranslation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ text: 'hello', context: 'second' }),
+    );
+
+    await expect(
+      translateWithAiCache(translateInput({ text: 'hello', context: 'first' })),
+    ).resolves.toBe('first -> vi');
+    expect(request.requestAiTranslation).toHaveBeenCalledTimes(2);
   });
 
   it('returns a translation without persisting when it became stale', async () => {

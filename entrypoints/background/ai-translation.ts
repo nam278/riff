@@ -65,6 +65,7 @@ async function readCatalog(provider: AiProvider): Promise<AiModel[]> {
 export async function translatePageSubtitleWithAi(
   videoId: string,
   text: string,
+  context: string,
 ): Promise<string | null> {
   const storage = getRiffStorage();
   const index = await storage.getIndex();
@@ -92,6 +93,7 @@ export async function translatePageSubtitleWithAi(
     apiKey,
     sessionId,
     text,
+    context,
   });
 
   // The service worker can be killed between requests; persist right away

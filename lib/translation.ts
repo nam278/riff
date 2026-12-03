@@ -189,6 +189,26 @@ export function segmentTranslationsFromCues(
 }
 
 /**
+ * The English sentence immediately before `segmentId`, or an empty string at
+ * the start of the transcript. Panel and page-subtitle AI requests share this
+ * rule so a prefetched line keeps the same cache identity when it becomes
+ * active.
+ */
+export function previousSegmentText(
+  segments: readonly Pick<Segment, 'id' | 'text'>[],
+  segmentId: string | null,
+): string {
+  if (segmentId === null) {
+    return '';
+  }
+  const index = segments.findIndex((segment) => segment.id === segmentId);
+  if (index <= 0) {
+    return '';
+  }
+  return segments[index - 1]?.text.trim() ?? '';
+}
+
+/**
  * Pick the visible rows that still need an on-device translation, in document
  * order. The active riff is the card's job, so it stays out of this queue.
  */

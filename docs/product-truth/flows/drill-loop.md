@@ -99,7 +99,7 @@ Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-devic
 - **Tự động:** Chrome Translator nếu `availability()` là `available`; ngược lại YouTube (track VI có sẵn nếu bật ưu tiên, ngược lại `tlang=vi`). Không tự chọn AI, không tự tải gói.
 - **On-device:** dịch text của riff trong side panel; gói cần tải chỉ tải khi người học chọn/bấm nút, có tiến độ; không gửi text/audio ra ngoài.
 - **YouTube:** nếu **Ưu tiên phụ đề VI có sẵn** bật và video có track VI (manual trước, ASR sau), fetch track VI đó; không có hoặc tải lỗi mới fetch track EN đã chọn với `tlang=vi`, ghép cue chồng lấn (fallback cue gần nhất trong 500ms); không ghi đè transcript/cache/drill tiếng Anh.
-- **AI:** gọi AI adapter dùng chung tới provider BYOK đã cấu hình trong **Cài đặt → AI**. Chỉ text của từng riff được gửi, không gửi title/transcript xung quanh. Active riff request trước, các hàng đang thấy xếp hàng tuần tự; cache theo `provider|model|effort|fnv1a(text)`. Lỗi có copy riêng + **Thử lại**, không tự fallback.
+- **AI:** gọi AI adapter dùng chung tới provider BYOK đã cấu hình trong **Cài đặt → AI**. Chỉ text của từng riff cùng câu EN ngay trước làm ngữ cảnh được gửi, không gửi title/transcript xung quanh. Active riff request trước, các hàng đang thấy xếp hàng tuần tự; cache theo `provider|model|effort|fnv1a(context + separator + text)`. Lỗi có copy riêng + **Thử lại**, không tự fallback.
 - Đổi riff/video → câu active và hàng đợi đổi theo; cache session giữ kết quả đã dịch. Bản dịch AI có thêm cache bền theo video (`ai-translation:<videoId>`, TTL 30 ngày, 50 video/2.000 entry) nên mở lại panel không gọi API.
 - Lỗi nguồn → hint + Thử lại trên thanh dịch, không tự đổi nguồn. `Tự động` không bao giờ chọn AI.
 

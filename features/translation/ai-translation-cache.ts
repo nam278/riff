@@ -182,6 +182,8 @@ export async function translateWithAiCache(input: {
   apiKey: string;
   sessionId: string;
   text: string;
+  /** Immediately preceding English sentence, used for context only. */
+  context: string;
   signal?: AbortSignal;
   /** Skip persisting a result that became stale while the request was in flight. */
   shouldRecord?: () => boolean;
@@ -192,6 +194,7 @@ export async function translateWithAiCache(input: {
     modelId: input.model.id,
     effort: input.effort,
     text: input.text,
+    context: input.context,
   });
 
   // Session hits are free. On a miss, re-read the video's persistent document:
@@ -214,6 +217,7 @@ export async function translateWithAiCache(input: {
     apiKey: input.apiKey,
     sessionId: input.sessionId,
     text: input.text,
+    context: input.context,
     signal: input.signal,
   });
   if (

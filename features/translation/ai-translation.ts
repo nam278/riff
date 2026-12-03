@@ -19,13 +19,29 @@ export const AI_TRANSLATION_SYSTEM_PROMPT = [
   'Bạn là người dịch Anh–Việt cho người học tiếng Anh.',
   'Dịch câu người dùng gửi sang tiếng Việt tự nhiên, giữ nguyên ý và sắc thái.',
   'Giữ nguyên tên riêng, số liệu và thuật ngữ; không tự Việt hoá chúng.',
+  'Nếu có câu trước, chỉ dùng nó làm ngữ cảnh; chỉ dịch câu được yêu cầu.',
   'Chỉ trả về bản dịch tiếng Việt. Không giải thích, không thêm nhãn, không lặp lại câu tiếng Anh, không dùng markdown.',
 ].join(' ');
 
-export function buildAiTranslationMessages(text: string): AiMessage[] {
+export function buildAiTranslationMessages(
+  text: string,
+  context = '',
+): AiMessage[] {
+  const target = text.trim();
+  const previous = context.trim();
+  const content =
+    previous.length > 0
+      ? [
+          'Câu trước (chỉ ngữ cảnh, không dịch):',
+          previous,
+          '',
+          'Câu cần dịch:',
+          target,
+        ].join('\n')
+      : target;
   return [
     { role: 'system', content: AI_TRANSLATION_SYSTEM_PROMPT },
-    { role: 'user', content: text.trim() },
+    { role: 'user', content },
   ];
 }
 
@@ -50,6 +66,9 @@ function normalizeCacheText(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+/** Caption text never contains NUL, so context and target cannot run together. */
+const CACHE_CONTEXT_SEPARATOR = '\u0000';
+
 /** FNV-1a 32-bit, hex padded; enough to keep cache keys small. */
 export function fnv1a(text: string): string {
   let hash = 0x811c9dc5;
@@ -61,20 +80,26 @@ export function fnv1a(text: string): string {
 }
 
 /**
- * Cache identity: provider, model, effort and the normalised English text.
- * Changing any part avoids mixing translations from different configs.
+ * Cache identity: provider, model, effort and the normalised context + text.
+ * Changing any part avoids mixing translations from different configs; two
+ * occurrences of the same sentence under different context stay distinct.
  */
 export function aiTranslationCacheKey(input: {
   providerId: string;
   modelId: string;
   effort: string;
   text: string;
+  context: string;
 }): string {
   return [
     input.providerId,
     input.modelId,
     input.effort,
-    fnv1a(normalizeCacheText(input.text)),
+    fnv1a(
+      normalizeCacheText(input.context) +
+        CACHE_CONTEXT_SEPARATOR +
+        normalizeCacheText(input.text),
+    ),
   ].join('|');
 }
 
@@ -85,6 +110,8 @@ export type AiTranslationRequest = {
   apiKey: string;
   sessionId: string;
   text: string;
+  /** Immediately preceding English sentence, used for context only. */
+  context: string;
   signal?: AbortSignal;
 };
 
@@ -101,12 +128,13 @@ export async function requestAiTranslation(
     modelId: input.model.id,
     effort: input.effort,
     text: input.text,
+    context: input.context,
   });
   const completion = await complete(input.provider, {
     apiKey: input.apiKey,
     model: input.model,
     effort: input.effort,
-    messages: buildAiTranslationMessages(input.text),
+    messages: buildAiTranslationMessages(input.text, input.context),
     sessionId: input.sessionId,
     signal: input.signal,
   });

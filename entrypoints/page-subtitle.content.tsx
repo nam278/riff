@@ -43,6 +43,7 @@ import {
 } from '@/lib/page-subtitle';
 import { DEFAULT_SETTINGS } from '@/lib/storage';
 import {
+  previousSegmentText,
   resolveTranslationSource,
   sharedTranslatorClient,
   translationForRange,
@@ -697,15 +698,18 @@ export default defineContentScript({
     };
 
     /**
-     * One AI request per text, shared by the active sentence and its prefetch
-     * chain. The background owns the key and persistent cache; this map only
-     * stops a prefetch and a just-activated sentence from requesting twice.
+     * One AI request per context + text, shared by the active sentence and its
+     * prefetch chain. The background owns the key and persistent cache; this
+     * map only stops a prefetch and a just-activated sentence from requesting
+     * twice under the same context.
      */
     const translateWithAi = async (
       segment: Segment,
       videoId: string,
     ): Promise<string | null> => {
-      const pending = aiPending.get(segment.text);
+      const context = previousSegmentText(segments ?? [], segment.id);
+      const pendingKey = `${context}\u0000${segment.text}`;
+      const pending = aiPending.get(pendingKey);
       if (pending !== undefined) {
         return pending;
       }
@@ -715,6 +719,7 @@ export default defineContentScript({
             type: 'PAGE_SUBTITLE_TRANSLATE_AI',
             videoId,
             text: segment.text,
+            context,
           });
           if (isPageSubtitleAiResponse(response) && response.ok) {
             return response.translation;
@@ -724,11 +729,11 @@ export default defineContentScript({
           return null;
         }
       })();
-      aiPending.set(segment.text, request);
+      aiPending.set(pendingKey, request);
       try {
         return await request;
       } finally {
-        aiPending.delete(segment.text);
+        aiPending.delete(pendingKey);
       }
     };
 

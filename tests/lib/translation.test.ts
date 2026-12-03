@@ -10,6 +10,7 @@ import {
   createTranslatorClient,
   onDeviceStatusCopy,
   orderSegmentTranslationQueue,
+  previousSegmentText,
   readOnDeviceTranslation,
   readTranslatorPort,
   resolveTranslationSource,
@@ -247,6 +248,27 @@ describe('segment translation helpers', () => {
         enqueued: new Set(),
       }),
     ).toEqual([]);
+  });
+});
+
+describe('previousSegmentText', () => {
+  const segments = [
+    { id: 'a', text: '  First sentence.  ' },
+    { id: 'b', text: 'Second sentence.' },
+    { id: 'c', text: '   ' },
+    { id: 'd', text: 'Fourth sentence.' },
+  ];
+
+  it('returns the immediately preceding sentence, trimmed', () => {
+    expect(previousSegmentText(segments, 'b')).toBe('First sentence.');
+    expect(previousSegmentText(segments, 'd')).toBe('');
+  });
+
+  it('returns empty context at the start or for an unknown/missing id', () => {
+    expect(previousSegmentText(segments, 'a')).toBe('');
+    expect(previousSegmentText(segments, 'missing')).toBe('');
+    expect(previousSegmentText(segments, null)).toBe('');
+    expect(previousSegmentText([], 'a')).toBe('');
   });
 });
 

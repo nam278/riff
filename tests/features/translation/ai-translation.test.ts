@@ -25,9 +25,28 @@ describe('AI translation prompt', () => {
     expect(messages[0]?.content).toContain('Giữ nguyên tên riêng');
     expect(messages[0]?.content).toContain('số liệu');
     expect(messages[0]?.content).toContain('thuật ngữ');
+    expect(messages[0]?.content).toContain('chỉ dùng nó làm ngữ cảnh');
     expect(messages[1]).toEqual({
       role: 'user',
       content: 'the quick brown fox',
+    });
+  });
+
+  it('sends the previous sentence as context without translating it', () => {
+    const messages = buildAiTranslationMessages(
+      '  It was raining.  ',
+      '  We stayed inside.  ',
+    );
+
+    expect(messages[1]).toEqual({
+      role: 'user',
+      content: [
+        'Câu trước (chỉ ngữ cảnh, không dịch):',
+        'We stayed inside.',
+        '',
+        'Câu cần dịch:',
+        'It was raining.',
+      ].join('\n'),
     });
   });
 
@@ -68,10 +87,11 @@ describe('AI translation cache key', () => {
       modelId: 'deepseek-v4.1-flash',
       effort: 'low',
       text: '  the   quick brown fox ',
+      context: '',
     });
 
     expect(key).toBe(
-      `opencode-go|deepseek-v4.1-flash|low|${fnv1a('the quick brown fox')}`,
+      `opencode-go|deepseek-v4.1-flash|low|${fnv1a('\u0000the quick brown fox')}`,
     );
     expect(
       aiTranslationCacheKey({
@@ -79,6 +99,7 @@ describe('AI translation cache key', () => {
         modelId: 'deepseek-v4-pro',
         effort: 'low',
         text: 'the quick brown fox',
+        context: '',
       }),
     ).not.toBe(key);
     expect(
@@ -87,6 +108,7 @@ describe('AI translation cache key', () => {
         modelId: 'deepseek-v4.1-flash',
         effort: 'high',
         text: 'the quick brown fox',
+        context: '',
       }),
     ).not.toBe(key);
     expect(
@@ -95,8 +117,38 @@ describe('AI translation cache key', () => {
         modelId: 'deepseek-v4.1-flash',
         effort: 'low',
         text: 'the quick brown fox',
+        context: '',
       }),
     ).toBe(key);
+  });
+
+  it('includes the context so the same text can translate differently', () => {
+    const base = {
+      providerId: 'opencode-go',
+      modelId: 'deepseek-v4.1-flash',
+      effort: 'low',
+      text: 'It was raining.',
+    };
+
+    const noContext = aiTranslationCacheKey({ ...base, context: '' });
+    const afterSun = aiTranslationCacheKey({
+      ...base,
+      context: 'The sun came out.',
+    });
+    const afterIndoor = aiTranslationCacheKey({
+      ...base,
+      context: 'We stayed inside.',
+    });
+
+    expect(afterSun).not.toBe(noContext);
+    expect(afterIndoor).not.toBe(noContext);
+    expect(afterSun).not.toBe(afterIndoor);
+    expect(
+      aiTranslationCacheKey({
+        ...base,
+        context: '  The   sun came out. ',
+      }),
+    ).toBe(afterSun);
   });
 
   it('shares results through the panel session cache', () => {

@@ -29,6 +29,8 @@ export type UseRiffTranslationInput = {
   enabled: boolean;
   source: TranslationSource;
   text: string | null;
+  /** Previous English sentence; empty in Nghe chép so hidden text never leaves. */
+  context: string;
   range: { startMs: number; endMs: number } | null;
   videoId: string | null;
   tabId: number | null;
