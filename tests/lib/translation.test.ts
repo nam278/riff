@@ -307,6 +307,15 @@ describe('nextAiContextTargets', () => {
     expect(nextAiContextTargets(segments, 'a', -1)).toEqual([]);
     expect(nextAiContextTargets(segments, 'c')[0]?.context).toBe('');
   });
+
+  it('skips visible, translated and enqueued rows without losing context', () => {
+    expect(
+      nextAiContextTargets(segments, 'a', 3, new Set(['b', 'd'])),
+    ).toEqual([
+      { id: 'e', text: 'Fifth.', context: 'Fourth.' },
+      { id: 'f', text: 'Sixth.', context: 'Fifth.' },
+    ]);
+  });
 });
 
 describe('translationStatusCopy', () => {

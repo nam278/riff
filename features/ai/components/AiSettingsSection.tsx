@@ -485,8 +485,9 @@ export function AiSettingsSection({
         Key và system prompt tuỳ chỉnh chỉ lưu trong chrome.storage.local trên
         máy này, không đồng bộ và không được mã hoá — ai mở được profile Chrome
         có thể đọc chúng. Chỉ khi bật nguồn dịch AI, câu đang chọn, câu trước đó
-        làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trên thanh phụ
-        đề (một request batch) mới được gửi tới {ai.providerLabel}; prompt
+        làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trong panel
+        hoặc trên thanh phụ đề (một request batch) mới được gửi tới{' '}
+        {ai.providerLabel}; prompt
         `/btw` tuỳ chỉnh được gửi
         cùng mỗi request
         `/btw`.

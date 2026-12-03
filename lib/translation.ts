@@ -224,6 +224,7 @@ export function nextAiContextTargets(
   segments: readonly Pick<Segment, 'id' | 'text'>[],
   activeId: string | null,
   count = 3,
+  skipIds: ReadonlySet<string> = new Set(),
 ): AiTranslationContextTarget[] {
   if (activeId === null) {
     return [];
@@ -250,6 +251,12 @@ export function nextAiContextTargets(
     }
     const text = segment.text.trim();
     if (text.length === 0) {
+      continue;
+    }
+    if (skipIds.has(segment.id)) {
+      // Still advance context: the next target's previous sentence is this
+      // one even when another queue already owns its translation.
+      context = text;
       continue;
     }
     targets.push({ id: segment.id, text: segment.text, context });

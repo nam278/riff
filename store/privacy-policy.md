@@ -48,8 +48,9 @@ for the features you use:
 - **AI translation (optional).** When you choose the AI source and configure an
   OpenCode Go key, the active riff or current sentence is sent to OpenCode Go
   (`opencode.ai`) with your key, together with the immediately preceding
-  sentence as context. On the page subtitle, up to 3 upcoming sentences are
-  translated ahead of time in one batch request to reduce latency. The key is stored locally and sent
+  sentence as context. In the panel and on the page subtitle, up to 3 upcoming
+  sentences are translated ahead of time in one batch request to reduce latency.
+  The key is stored locally and sent
   only to OpenCode Go; it is not sent to Riff. AI translations are cached locally
   per video.
 - **`/btw` chat (optional).** When enabled and configured, your question, the

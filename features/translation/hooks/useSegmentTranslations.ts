@@ -19,6 +19,7 @@ import {
 } from '@/lib/ai';
 import type { Segment } from '@/lib/messages';
 import {
+  nextAiContextTargets,
   orderSegmentTranslationQueue,
   previousSegmentText,
   readOnDeviceTranslation,
@@ -32,7 +33,10 @@ import {
   type TranslatorClient,
 } from '@/lib/translation';
 
-import { translateWithAiCache } from '../ai-translation-cache';
+import {
+  translateBatchWithAiCache,
+  translateWithAiCache,
+} from '../ai-translation-cache';
 
 type UseSegmentTranslationsInput = {
   enabled: boolean;
@@ -74,6 +78,9 @@ const AI_FATAL: ReadonlySet<AiFailureKind> = new Set([
   'failed',
 ]);
 
+/** Warm the next three AI rows after the active riff, like the page strip. */
+const AI_PREFETCH_AHEAD = 3;
+
 type QueueItem = {
   id: string;
   text: string;
@@ -114,6 +121,9 @@ export function useSegmentTranslations(
     new Map(),
   );
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  /** Read by the prefetch planner without making it re-run on every row. */
+  const translatedRef = useRef(translated);
+  translatedRef.current = translated;
 
   const generationRef = useRef(0);
   const queueRef = useRef<QueueItem[]>([]);
@@ -122,6 +132,16 @@ export function useSegmentTranslations(
   const fatalRef = useRef(false);
   const drainingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  /** AI rows warmed by the batch prefetch (in flight or done). */
+  const prefetchedRef = useRef(new Set<string>());
+  const prefetchAbortRef = useRef<AbortController | null>(null);
+  /** `${generation}:${activeId}` so one batch runs per active riff. */
+  const prefetchAttemptRef = useRef<string | null>(null);
+  /** Scoped prefetch cancellation for the queue's fatal path. */
+  const stopPrefetch = useCallback(() => {
+    prefetchAbortRef.current?.abort();
+    prefetchAbortRef.current = null;
+  }, []);
   const aiRevision = source === 'ai' ? ai.revision : 0;
 
   // A new video/toggle/source/AI config invalidates rows still waiting. The
@@ -134,9 +154,24 @@ export function useSegmentTranslations(
     fatalRef.current = false;
     abortRef.current?.abort();
     abortRef.current = null;
+    stopPrefetch();
+    prefetchedRef.current.clear();
+    prefetchAttemptRef.current = null;
     setTranslated(new Map());
     setPending(new Set());
-  }, [aiRevision, enabled, source, videoId]);
+  }, [aiRevision, enabled, source, videoId, stopPrefetch]);
+
+  // Unmount must not leave a prefetch batch running for a closed panel. The
+  // attempt marker resets too so StrictMode's remount starts a fresh batch.
+  useEffect(
+    () => () => {
+      prefetchAbortRef.current?.abort();
+      prefetchAbortRef.current = null;
+      prefetchAttemptRef.current = null;
+      prefetchedRef.current.clear();
+    },
+    [],
+  );
 
   // A successful active retry means the provider is reachable again; let the
   // rows retry instead of staying English until the next config change.
@@ -279,6 +314,7 @@ export function useSegmentTranslations(
                 fatalRef.current = true;
                 queueRef.current = [];
                 enqueuedRef.current.clear();
+                stopPrefetch();
                 break;
               }
             } finally {
@@ -375,7 +411,7 @@ export function useSegmentTranslations(
         }
       }
     })();
-  }, []);
+  }, [stopPrefetch]);
 
   useEffect(() => {
     if (!enabled || !videoId || segments.length === 0) {
@@ -418,7 +454,9 @@ export function useSegmentTranslations(
       activeId,
       visibleIds,
       translated: new Set(translated.keys()),
-      enqueued: enqueuedRef.current,
+      // Prefetched rows are either in this batch or already handled; do not
+      // request them again just because scrolling made them visible.
+      enqueued: new Set([...enqueuedRef.current, ...prefetchedRef.current]),
     })
       .map((item) => ({
         ...item,
@@ -458,6 +496,164 @@ export function useSegmentTranslations(
     resolvedSource,
     segments,
     translated,
+    videoId,
+    visibleIds,
+  ]);
+
+  // After the active riff settles, warm the next three AI rows in one batch,
+  // even when they are below the viewport. Visible rows belong to the queue
+  // above; a failed batch falls back per sentence and still stops on a fatal
+  // provider failure.
+  useEffect(() => {
+    if (!enabled || !videoId || !activeId) {
+      return;
+    }
+    if (resolvedSource !== 'ai' || activeStatus === 'checking') {
+      return;
+    }
+    const activeFatal =
+      activeFailure !== null &&
+      isAiFailureKind(activeFailure) &&
+      AI_FATAL.has(activeFailure);
+    if (fatalRef.current || activeFatal) {
+      stopPrefetch();
+      return;
+    }
+
+    const attemptKey = `${generationRef.current}:${activeId}`;
+    if (prefetchAttemptRef.current === attemptKey) {
+      return;
+    }
+    prefetchAttemptRef.current = attemptKey;
+
+    const generation = generationRef.current;
+    const skipIds = new Set<string>([
+      activeId,
+      ...visibleIds,
+      ...translatedRef.current.keys(),
+      ...enqueuedRef.current,
+      ...prefetchedRef.current,
+    ]);
+    const targets = nextAiContextTargets(
+      segments,
+      activeId,
+      AI_PREFETCH_AHEAD,
+      skipIds,
+    );
+    if (targets.length === 0) {
+      return;
+    }
+
+    const controller = new AbortController();
+    prefetchAbortRef.current?.abort();
+    prefetchAbortRef.current = controller;
+    for (const target of targets) {
+      prefetchedRef.current.add(target.id);
+    }
+    // A newer prefetch owns the ref; never clear markers it just added.
+    const ownsPrefetch = () => prefetchAbortRef.current === controller;
+    const releaseTargets = () => {
+      if (!ownsPrefetch()) {
+        return;
+      }
+      for (const target of targets) {
+        prefetchedRef.current.delete(target.id);
+      }
+    };
+    // An aborted batch is not an attempt; returning to this riff may retry.
+    const releaseAttempt = () => {
+      if (prefetchAttemptRef.current === attemptKey) {
+        prefetchAttemptRef.current = null;
+      }
+    };
+    const stale = () =>
+      controller.signal.aborted ||
+      generation !== generationRef.current ||
+      resolvedSourceRef.current !== 'ai' ||
+      videoIdRef.current !== videoId;
+
+    void (async () => {
+      try {
+        const config = await aiRef.current.getRequestConfig();
+        if (stale() || config === null) {
+          releaseTargets();
+          releaseAttempt();
+          return;
+        }
+        const translations = await translateBatchWithAiCache({
+          videoId,
+          provider: config.provider,
+          model: config.model,
+          effort: config.effort,
+          apiKey: config.apiKey,
+          sessionId: aiRef.current.sessionId,
+          targets,
+          signal: controller.signal,
+          fallbackToSingles: true,
+        });
+        if (stale()) {
+          releaseTargets();
+          releaseAttempt();
+          return;
+        }
+
+        const warmed = new Map<string, string>();
+        targets.forEach((target, index) => {
+          const translation = translations[index];
+          if (translation === null || translation === undefined) {
+            // Let the visible-row queue retry this line when it scrolls in.
+            prefetchedRef.current.delete(target.id);
+            return;
+          }
+          warmed.set(target.id, translation);
+        });
+        if (warmed.size === 0) {
+          return;
+        }
+        setTranslated((previous) => {
+          let next: Map<string, string> | null = null;
+          for (const [id, translation] of warmed) {
+            if (previous.get(id) === translation) {
+              continue;
+            }
+            next ??= new Map(previous);
+            next.set(id, translation);
+          }
+          return next ?? previous;
+        });
+      } catch (error) {
+        releaseTargets();
+        if (
+          stale() ||
+          isAiAbortError(error) ||
+          generation !== generationRef.current
+        ) {
+          releaseAttempt();
+          return;
+        }
+        if (isAiFailureKind(error) && AI_FATAL.has(aiFailureKind(error))) {
+          // The retry path clears fatalRef; the next ready active riff warms
+          // its rows again.
+          fatalRef.current = true;
+          queueRef.current = [];
+          enqueuedRef.current.clear();
+          releaseAttempt();
+          stopPrefetch();
+        }
+      } finally {
+        if (prefetchAbortRef.current === controller) {
+          prefetchAbortRef.current = null;
+        }
+      }
+    })();
+  }, [
+    activeFailure,
+    activeId,
+    activeStatus,
+    enabled,
+    resolvedSource,
+    segments,
+    stopPrefetch,
     videoId,
     visibleIds,
   ]);
