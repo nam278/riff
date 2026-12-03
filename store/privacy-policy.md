@@ -1,0 +1,113 @@
+# Riff Privacy Policy
+
+**Last updated:** 3 December 2026
+
+Riff is a Chrome extension for practising English with YouTube videos. There is no
+Riff account and no Riff server. This policy explains what data Riff handles, where
+it goes, and the choices you have.
+
+## In short
+
+- Learning data stays on your device.
+- Riff sends text off your device only for the features you choose: word lookup,
+  AI translation, and `/btw` chat.
+- No analytics, no advertising, and no sale of data.
+- Riff does not read or change page content except to show its own UI and to read
+  the text you select for lookup.
+
+## Data stored on your device
+
+Riff uses `chrome.storage.local` (and `localStorage` for the theme mirror) to store:
+
+- settings such as practice mode, translation source, lookup toggles, subtitle
+  placement and style, and theme;
+- saved videos, progress, riff status, and loop marks;
+- cached transcripts (up to 7 days) and the current video/transcript state used by
+  the open side panel;
+- your own OpenCode Go API key, if you add one, in the extension's trusted local
+  storage;
+- AI translation cache (up to 30 days, capped at 50 videos and 2,000 entries per
+  video).
+
+Dictation sessions stay in the side panel's memory and are not written to storage.
+You can delete saved videos/progress in the extension, clear the AI cache in
+Settings, remove the API key, or uninstall the extension to remove its local data.
+
+## Data sent off your device
+
+Riff does not send data to a Riff server. It sends data only to the services needed
+for the features you use:
+
+- **YouTube.** Riff runs on `youtube.com`, reads the current video's caption track,
+  player state, and metadata to build riffs and show the subtitle strip. These
+  requests use your YouTube session; YouTube's privacy policy applies.
+- **Word lookup.** When you select text and use lookup, the selected word or phrase
+  is sent to `dictionaryapi.dev` (definitions) and MyMemory (translation). The
+  page-wide lookup is optional; it is enabled by default and can be turned off in
+  **Settings → Tra từ**. Lookup results are cached in the panel session only.
+- **AI translation (optional).** When you choose the AI source and configure an
+  OpenCode Go key, the active riff or current sentence is sent to OpenCode Go
+  (`opencode.ai`) with your key. The key is stored locally and sent only to OpenCode
+  Go; it is not sent to Riff. AI translations are cached locally per video.
+- **`/btw` chat (optional).** When enabled and configured, your question, the
+  context you choose (current sentence or full transcript, truncated), and an
+  optional custom system prompt are sent to OpenCode Go. Chat history stays in the
+  side panel's memory and is not stored.
+- **On-device translation and speech.** Translation through Chrome's Translator API
+  and pronunciation through the browser's speech synthesis stay on your device,
+  subject to Chrome's implementation. YouTube translation reuses YouTube's caption
+  track.
+
+Riff does not use analytics, telemetry, or advertising. Riff does not sell data, use
+it for creditworthiness or lending, or allow humans to read it except as needed for
+security, legal compliance, or with your consent.
+
+## Permissions
+
+- **`storage`** — save settings, saved videos, progress, and local caches.
+- **`sidePanel`** — show Riff's main UI in Chrome's side panel.
+- **`youtube.com`** — read captions and player state and show the subtitle strip.
+- **`dictionaryapi.dev` and `api.mymemory.translated.net`** — look up text you
+  select.
+- **`opencode.ai`** — AI translation and `/btw` with your own key.
+- **Content script on all sites** — optional page-wide lookup. It reacts only to
+  your text selection when the feature is enabled and does not read or modify page
+  content otherwise. Turn it off in **Settings → Tra từ**.
+- **No remote code.** All JavaScript is bundled in the extension package. AI
+  responses are data, not code.
+
+## Third parties
+
+YouTube (Google), `dictionaryapi.dev`, MyMemory, and OpenCode Go have their own
+privacy policies. Riff does not control them. If you use AI features, your text and
+key are processed by OpenCode Go under your account.
+
+## Children
+
+Riff is not directed to children under 13 (or the minimum age in your country). Do
+not use it to process children's data.
+
+## Changes
+
+We may update this policy when the extension changes. The "last updated" date will
+change; continued use after an update means you accept the revised policy.
+
+## Contact
+
+Questions: <https://github.com/nam278/riff/issues>
+
+## Chrome Web Store Limited Use
+
+Riff's use of data is limited to the single purpose of helping you practise English
+with YouTube. Riff does not sell data, use it for advertising, or transfer it except
+to the service providers described above to provide the feature you requested. Riff
+complies with the Chrome Web Store User Data Policy, including the Limited Use
+requirements.
+
+## Tóm tắt tiếng Việt
+
+Riff không có tài khoản hay server Riff. Dữ liệu học tập (settings, video đã lưu,
+progress, cache, API key) nằm trên máy. Riff chỉ gửi text ra ngoài khi bạn chủ động
+dùng: tra từ (`dictionaryapi.dev`/MyMemory), dịch AI hoặc `/btw` (OpenCode Go bằng
+key của bạn). Không analytics, không quảng cáo, không bán dữ liệu. Tra từ toàn trang
+bật mặc định và có thể tắt trong **Cài đặt → Tra từ**.

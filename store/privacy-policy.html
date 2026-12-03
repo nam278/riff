@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Riff Privacy Policy</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #141414;
+        --muted: #5d574d;
+        --paper: #f7f1e3;
+        --card: #fffaf0;
+        --red: #c4302b;
+        --yellow: #f6d44a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 17px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+      }
+      main {
+        width: min(760px, calc(100% - 40px));
+        margin: 48px auto 80px;
+        background: var(--card);
+        border: 3px solid var(--ink);
+        border-radius: 20px;
+        padding: clamp(24px, 6vw, 56px);
+        box-shadow: 10px 10px 0 var(--ink);
+      }
+      .brand {
+        display: inline-block;
+        background: var(--red);
+        color: #fff;
+        border: 3px solid var(--ink);
+        border-radius: 12px;
+        padding: 4px 12px 2px;
+        font-size: 30px;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 1px;
+        transform: rotate(-2deg);
+      }
+      h1 { font-size: clamp(30px, 6vw, 44px); line-height: 1.1; margin: 24px 0 4px; }
+      h2 { font-size: 24px; line-height: 1.25; margin: 36px 0 10px; }
+      h3 { font-size: 18px; margin: 22px 0 6px; }
+      p, li { color: #2b2b2b; }
+      .updated { color: var(--muted); font-weight: 700; margin-top: 0; }
+      a { color: var(--red); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+      code {
+        background: var(--yellow);
+        border: 1px solid #d9bd43;
+        border-radius: 5px;
+        padding: 1px 5px;
+        font-size: 0.9em;
+      }
+      .short {
+        border-left: 6px solid var(--red);
+        background: #fff;
+        padding: 14px 18px;
+        margin: 24px 0;
+      }
+      .short ul { margin: 0; padding-left: 20px; }
+      footer {
+        margin-top: 44px;
+        padding-top: 18px;
+        border-top: 2px solid #e6dcc8;
+        color: var(--muted);
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">RIFF!</div>
+      <h1>Privacy Policy</h1>
+      <p class="updated">Last updated: 3 December 2026</p>
+
+      <p>
+        Riff is a Chrome extension for practising English with YouTube videos.
+        There is no Riff account and no Riff server. This policy explains what
+        data Riff handles, where it goes, and the choices you have.
+      </p>
+
+      <div class="short">
+        <ul>
+          <li>Learning data stays on your device.</li>
+          <li>
+            Riff sends text off your device only for the features you choose:
+            word lookup, AI translation, and <code>/btw</code> chat.
+          </li>
+          <li>No analytics, no advertising, and no sale of data.</li>
+          <li>
+            Riff does not read or change page content except to show its own UI
+            and to read the text you select for lookup.
+          </li>
+        </ul>
+      </div>
+
+      <h2>Data stored on your device</h2>
+      <p>
+        Riff uses <code>chrome.storage.local</code> (and <code>localStorage</code>
+        for the theme mirror) to store:
+      </p>
+      <ul>
+        <li>
+          settings such as practice mode, translation source, lookup toggles,
+          subtitle placement and style, and theme;
+        </li>
+        <li>saved videos, progress, riff status, and loop marks;</li>
+        <li>
+          cached transcripts (up to 7 days) and the current video/transcript
+          state used by the open side panel;
+        </li>
+        <li>
+          your own OpenCode Go API key, if you add one, in the extension's
+          trusted local storage;
+        </li>
+        <li>
+          AI translation cache (up to 30 days, capped at 50 videos and 2,000
+          entries per video).
+        </li>
+      </ul>
+      <p>
+        Dictation sessions stay in the side panel's memory and are not written to
+        storage. You can delete saved videos/progress in the extension, clear the
+        AI cache in Settings, remove the API key, or uninstall the extension to
+        remove its local data.
+      </p>
+
+      <h2>Data sent off your device</h2>
+      <p>
+        Riff does not send data to a Riff server. It sends data only to the
+        services needed for the features you use:
+      </p>
+      <ul>
+        <li>
+          <strong>YouTube.</strong> Riff runs on <code>youtube.com</code>, reads
+          the current video's caption track, player state, and metadata to build
+          riffs and show the subtitle strip. These requests use your YouTube
+          session; YouTube's privacy policy applies.
+        </li>
+        <li>
+          <strong>Word lookup.</strong> When you select text and use lookup, the
+          selected word or phrase is sent to <code>dictionaryapi.dev</code>
+          (definitions) and MyMemory (translation). The page-wide lookup is
+          optional; it is enabled by default and can be turned off in
+          <strong>Settings → Tra từ</strong>. Lookup results are cached in the
+          panel session only.
+        </li>
+        <li>
+          <strong>AI translation (optional).</strong> When you choose the AI
+          source and configure an OpenCode Go key, the active riff or current
+          sentence is sent to OpenCode Go (<code>opencode.ai</code>) with your
+          key. The key is stored locally and sent only to OpenCode Go; it is not
+          sent to Riff. AI translations are cached locally per video.
+        </li>
+        <li>
+          <strong><code>/btw</code> chat (optional).</strong> When enabled and
+          configured, your question, the context you choose (current sentence or
+          full transcript, truncated), and an optional custom system prompt are
+          sent to OpenCode Go. Chat history stays in the side panel's memory and
+          is not stored.
+        </li>
+        <li>
+          <strong>On-device translation and speech.</strong> Translation through
+          Chrome's Translator API and pronunciation through the browser's speech
+          synthesis stay on your device, subject to Chrome's implementation.
+          YouTube translation reuses YouTube's caption track.
+        </li>
+      </ul>
+      <p>
+        Riff does not use analytics, telemetry, or advertising. Riff does not sell
+        data, use it for creditworthiness or lending, or allow humans to read it
+        except as needed for security, legal compliance, or with your consent.
+      </p>
+
+      <h2>Permissions</h2>
+      <ul>
+        <li>
+          <strong><code>storage</code></strong> — save settings, saved videos,
+          progress, and local caches.
+        </li>
+        <li>
+          <strong><code>sidePanel</code></strong> — show Riff's main UI in
+          Chrome's side panel.
+        </li>
+        <li>
+          <strong><code>youtube.com</code></strong> — read captions and player
+          state and show the subtitle strip.
+        </li>
+        <li>
+          <strong><code>dictionaryapi.dev</code> and
+          <code>api.mymemory.translated.net</code></strong> — look up text you
+          select.
+        </li>
+        <li>
+          <strong><code>opencode.ai</code></strong> — AI translation and
+          <code>/btw</code> with your own key.
+        </li>
+        <li>
+          <strong>Content script on all sites</strong> — optional page-wide
+          lookup. It reacts only to your text selection when the feature is
+          enabled and does not read or modify page content otherwise. Turn it off
+          in <strong>Settings → Tra từ</strong>.
+        </li>
+        <li>
+          <strong>No remote code.</strong> All JavaScript is bundled in the
+          extension package. AI responses are data, not code.
+        </li>
+      </ul>
+
+      <h2>Third parties</h2>
+      <p>
+        YouTube (Google), <code>dictionaryapi.dev</code>, MyMemory, and OpenCode
+        Go have their own privacy policies. Riff does not control them. If you
+        use AI features, your text and key are processed by OpenCode Go under
+        your account.
+      </p>
+
+      <h2>Children</h2>
+      <p>
+        Riff is not directed to children under 13 (or the minimum age in your
+        country). Do not use it to process children's data.
+      </p>
+
+      <h2>Changes</h2>
+      <p>
+        We may update this policy when the extension changes. The "last updated"
+        date will change; continued use after an update means you accept the
+        revised policy.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        Questions:
+        <a href="https://github.com/nam278/riff/issues"
+          >github.com/nam278/riff/issues</a
+        >
+      </p>
+
+      <h2>Chrome Web Store Limited Use</h2>
+      <p>
+        Riff's use of data is limited to the single purpose of helping you
+        practise English with YouTube. Riff does not sell data, use it for
+        advertising, or transfer it except to the service providers described
+        above to provide the feature you requested. Riff complies with the Chrome
+        Web Store User Data Policy, including the Limited Use requirements.
+      </p>
+
+      <h2>Tóm tắt tiếng Việt</h2>
+      <p>
+        Riff không có tài khoản hay server Riff. Dữ liệu học tập (settings, video
+        đã lưu, progress, cache, API key) nằm trên máy. Riff chỉ gửi text ra ngoài
+        khi bạn chủ động dùng: tra từ (<code>dictionaryapi.dev</code>/MyMemory),
+        dịch AI hoặc <code>/btw</code> (OpenCode Go bằng key của bạn). Không
+        analytics, không quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc
+        định và có thể tắt trong <strong>Cài đặt → Tra từ</strong>.
+      </p>
+
+      <footer>
+        Riff is open source (MIT):
+        <a href="https://github.com/nam278/riff">github.com/nam278/riff</a>
+      </footer>
+    </main>
+  </body>
+</html>
