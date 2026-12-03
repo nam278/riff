@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { PreferenceToggle } from '@/components/PreferenceToggle';
 import { Toggle } from '@/components/ui/toggle';
@@ -112,9 +112,21 @@ export function SettingsDialog({
     );
   };
 
+  // At the narrowest side-panel width the six-tab strip scrolls sideways.
+  // Keep the active tab in view even when the panel is resized while open.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    document
+      .getElementById('settings-tabs')
+      ?.querySelector<HTMLElement>('[data-active]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [open, tab]);
+
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="max-h-[85dvh] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden">
+      <DialogContent className="grid max-h-[85dvh] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden">
         <DialogHeader>
           <DialogTitle className="comic-title text-2xl">Cài đặt</DialogTitle>
           <DialogDescription className="text-sm">
@@ -123,7 +135,7 @@ export function SettingsDialog({
         </DialogHeader>
 
         <Tabs
-          className="flex min-h-0 flex-col gap-2"
+          className="flex min-h-0 min-w-0 flex-col gap-2"
           onValueChange={(value) => {
             if (typeof value === 'string') {
               selectTab(value);
@@ -131,39 +143,42 @@ export function SettingsDialog({
           }}
           value={tab}
         >
-          <TabsList className="comic-shadow-sm h-8 w-full rounded-lg border-2 border-foreground bg-muted/60 p-0.5">
+          <TabsList
+            className="comic-shadow-sm flex min-h-8 w-full min-w-0 justify-start overflow-x-auto overscroll-x-contain rounded-lg border-2 border-foreground bg-muted/60 p-0.5 [scrollbar-width:thin]"
+            id="settings-tabs"
+          >
             <TabsTrigger
-              className="h-6 flex-1 rounded-md px-1 text-[11px] font-black"
+              className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
               value="appearance"
             >
               Giao diện
             </TabsTrigger>
             <TabsTrigger
-              className="h-6 flex-1 rounded-md px-1 text-[11px] font-black"
+              className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
               value="study"
             >
               Học
             </TabsTrigger>
             <TabsTrigger
-              className="h-6 flex-1 rounded-md px-1 text-[11px] font-black"
+              className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
               value="subtitle"
             >
               Phụ đề
             </TabsTrigger>
             <TabsTrigger
-              className="h-6 flex-1 rounded-md px-1 text-[11px] font-black"
+              className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
               value="ai"
             >
               AI
             </TabsTrigger>
             <TabsTrigger
-              className="h-6 flex-1 rounded-md px-1 text-[11px] font-black"
+              className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
               value="translation"
             >
               Dịch
             </TabsTrigger>
             <TabsTrigger
-              className="h-6 flex-1 rounded-md px-1 text-[11px] font-black"
+              className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
               value="lookup"
             >
               Tra từ

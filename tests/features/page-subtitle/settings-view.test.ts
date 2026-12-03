@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  PAGE_SUBTITLE_AUTO_BACKGROUND_HINT,
+  PAGE_SUBTITLE_BANGERS_HINT,
+  PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT,
   PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS,
   PAGE_SUBTITLE_FONT_OPTIONS,
   PAGE_SUBTITLE_LINE_LABELS,
+  PAGE_SUBTITLE_OPACITY_STEP,
   PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   PAGE_SUBTITLE_PREVIEW_BASE_PX,
   PAGE_SUBTITLE_ROW_BORDER_FALLBACK,
@@ -13,14 +17,21 @@ import {
   lineColorMode,
   lineShadowMode,
   normalizePageSubtitleHexDraft,
+  pageSubtitleFontHint,
   pageSubtitlePreviewBorderColor,
   pageSubtitlePreviewFontSize,
+  patchBackground,
   patchLineStyle,
+  resetLineStyle,
+  resetPageSubtitleStyle,
+  setBackgroundMode,
   setLineColorMode,
   setLineShadowMode,
 } from '@/features/page-subtitle/page-subtitle-settings-view';
 import {
   PAGE_SUBTITLE_FONT_FAMILIES,
+  PAGE_SUBTITLE_OPACITY_MAX,
+  PAGE_SUBTITLE_OPACITY_MIN,
   PAGE_SUBTITLE_SHADOW_MAX,
   PAGE_SUBTITLE_SHADOW_MIN,
   PAGE_SUBTITLE_SIZE_MAX,
@@ -28,6 +39,7 @@ import {
   PAGE_SUBTITLE_WEIGHT_MAX,
   PAGE_SUBTITLE_WEIGHT_MIN,
   createDefaultPageSubtitleStyle,
+  resolvePageSubtitleStyle,
   type PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
 
@@ -275,5 +287,186 @@ describe('normalizePageSubtitleHexDraft', () => {
     expect(normalizePageSubtitleHexDraft('#12345')).toBeNull();
     expect(normalizePageSubtitleHexDraft('#1234567')).toBeNull();
     expect(normalizePageSubtitleHexDraft('#gggggg')).toBeNull();
+  });
+});
+
+describe('background controls', () => {
+  it('uses the shared opacity bounds with a 5% step', () => {
+    expect(PAGE_SUBTITLE_OPACITY_STEP).toBe(5);
+    expect(PAGE_SUBTITLE_OPACITY_MIN).toBe(0);
+    expect(PAGE_SUBTITLE_OPACITY_MAX).toBe(100);
+  });
+
+  it('switches auto/custom without touching either line', () => {
+    const base = style();
+    const custom = setBackgroundMode(base, 'custom');
+
+    expect(custom.background).toEqual({
+      mode: 'custom',
+      color: '#000000',
+      opacity: 60,
+    });
+    expect(custom.background).not.toBe(base.background);
+    expect(custom.en).toBe(base.en);
+    expect(custom.vi).toBe(base.vi);
+    expect(setBackgroundMode(base, 'auto')).toBe(base);
+  });
+
+  it('keeps colour and opacity while auto, then restores them on custom', () => {
+    const base = style();
+    const patched = patchBackground(base, {
+      color: '#A1B2C3',
+      opacity: 35,
+    });
+
+    expect(patched.background.mode).toBe('auto');
+    expect(patched.background).toEqual({
+      mode: 'auto',
+      color: '#A1B2C3',
+      opacity: 35,
+    });
+    expect(patched.en).toBe(base.en);
+
+    const custom = setBackgroundMode(patched, 'custom');
+    expect(custom.background).toEqual({
+      mode: 'custom',
+      color: '#A1B2C3',
+      opacity: 35,
+    });
+
+    const backToAuto = setBackgroundMode(custom, 'auto');
+    expect(backToAuto.background).toEqual({
+      mode: 'auto',
+      color: '#A1B2C3',
+      opacity: 35,
+    });
+  });
+
+  it('clamps opacity and ignores invalid colours before storage', () => {
+    expect(patchBackground(style(), { opacity: 140 }).background.opacity).toBe(
+      PAGE_SUBTITLE_OPACITY_MAX,
+    );
+    expect(patchBackground(style(), { opacity: -5 }).background.opacity).toBe(
+      PAGE_SUBTITLE_OPACITY_MIN,
+    );
+    expect(patchBackground(style(), { opacity: 42.6 }).background.opacity).toBe(
+      43,
+    );
+    expect(
+      patchBackground(style(), { opacity: Number.NaN }).background.opacity,
+    ).toBe(60);
+    expect(patchBackground(style(), { color: 'red' }).background.color).toBe(
+      '#000000',
+    );
+    expect(patchBackground(style(), { color: '#12345' }).background.color).toBe(
+      '#000000',
+    );
+    expect(
+      patchBackground(style(), { color: '#112233' }).background.color,
+    ).toBe('#112233');
+  });
+
+  it('gives custom backgrounds white auto text and a transparent preview border', () => {
+    const custom = patchBackground(setBackgroundMode(style(), 'custom'), {
+      color: '#112233',
+      opacity: 50,
+    });
+
+    for (const surface of ['in-video', 'below'] as const) {
+      for (const theme of ['light', 'dark'] as const) {
+        const resolved = resolvePageSubtitleStyle(custom, surface, theme);
+        expect(resolved.en.color).toBe('#ffffff');
+        expect(resolved.vi.color).toBe('#ffffff');
+        expect(
+          pageSubtitlePreviewBorderColor(
+            resolved.background.borderColor,
+            theme,
+          ),
+        ).toBe('transparent');
+      }
+    }
+  });
+
+  it('shows an auto hint for auto and a custom hint for custom', () => {
+    expect(PAGE_SUBTITLE_AUTO_BACKGROUND_HINT).toContain('trong suốt');
+    expect(PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT).toContain('cả hai');
+    expect(PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT).toContain('màu chữ');
+    expect(PAGE_SUBTITLE_AUTO_BACKGROUND_HINT).not.toBe(
+      PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT,
+    );
+  });
+});
+
+describe('reset helpers', () => {
+  it('resets only the requested line with fresh defaults', () => {
+    const customized = patchLineStyle(
+      patchBackground(style(), { mode: 'custom', color: '#112233' }),
+      'en',
+      {
+        fontFamily: 'mono',
+        fontWeight: 900,
+        italic: true,
+        color: '#ffcc00',
+        sizePercent: 140,
+        shadow: 80,
+      },
+    );
+
+    const reset = resetLineStyle(customized, 'en');
+    expect(reset.en).toEqual(createDefaultPageSubtitleStyle().en);
+    expect(reset.en).not.toBe(createDefaultPageSubtitleStyle().en);
+    expect(reset.vi).toBe(customized.vi);
+    expect(reset.background).toBe(customized.background);
+    expect(reset.background.mode).toBe('custom');
+
+    const next = patchLineStyle(reset, 'en', { fontWeight: 700 });
+    expect(next.en.fontWeight).toBe(700);
+    expect(createDefaultPageSubtitleStyle().en.fontWeight).toBe(500);
+  });
+
+  it('resets the VI line without touching EN or the background', () => {
+    const customized = patchLineStyle(style(), 'vi', {
+      fontFamily: 'serif',
+      fontWeight: 300,
+      sizePercent: 75,
+    });
+
+    const reset = resetLineStyle(customized, 'vi');
+    expect(reset.vi).toEqual(createDefaultPageSubtitleStyle().vi);
+    expect(reset.en).toBe(customized.en);
+    expect(reset.background).toBe(customized.background);
+  });
+
+  it('resets both lines and the background to fresh objects', () => {
+    const customized = patchBackground(
+      patchLineStyle(style(), 'en', { color: '#ffcc00', shadow: 100 }),
+      { mode: 'custom', color: '#123456', opacity: 20 },
+    );
+    expect(customized).not.toEqual(createDefaultPageSubtitleStyle());
+
+    const reset = resetPageSubtitleStyle();
+    expect(reset).toEqual(createDefaultPageSubtitleStyle());
+    expect(reset).not.toBe(customized);
+    expect(reset.en).not.toBe(customized.en);
+    expect(reset.vi).not.toBe(customized.vi);
+    expect(reset.background).not.toBe(customized.background);
+    expect(reset.en).not.toBe(createDefaultPageSubtitleStyle().en);
+    expect(Object.keys(reset)).toEqual(['en', 'vi', 'background']);
+  });
+});
+
+describe('font hints', () => {
+  it('shows the Bangers hint only when Bangers is selected', () => {
+    expect(pageSubtitleFontHint('bangers')).toBe(PAGE_SUBTITLE_BANGERS_HINT);
+    for (const font of PAGE_SUBTITLE_FONT_FAMILIES) {
+      if (font !== 'bangers') {
+        expect(pageSubtitleFontHint(font)).toBeNull();
+      }
+    }
+  });
+
+  it('explains the 400 weight and browser synthesis', () => {
+    expect(PAGE_SUBTITLE_BANGERS_HINT).toContain('400');
+    expect(PAGE_SUBTITLE_BANGERS_HINT.toLowerCase()).toContain('trình duyệt');
   });
 });

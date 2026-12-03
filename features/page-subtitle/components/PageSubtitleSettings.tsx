@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { PreferenceToggle } from '@/components/PreferenceToggle';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -13,6 +14,8 @@ import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
+  PAGE_SUBTITLE_OPACITY_MAX,
+  PAGE_SUBTITLE_OPACITY_MIN,
   PAGE_SUBTITLE_SHADOW_MAX,
   PAGE_SUBTITLE_SHADOW_MIN,
   PAGE_SUBTITLE_SIZE_MAX,
@@ -27,16 +30,24 @@ import {
 } from '@/lib/page-subtitle-style';
 
 import {
+  PAGE_SUBTITLE_AUTO_BACKGROUND_HINT,
+  PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT,
   PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS,
   PAGE_SUBTITLE_FONT_OPTIONS,
   PAGE_SUBTITLE_LINE_LABELS,
+  PAGE_SUBTITLE_OPACITY_STEP,
   PAGE_SUBTITLE_SHADOW_STEP,
   PAGE_SUBTITLE_SIZE_STEP,
   PAGE_SUBTITLE_WEIGHT_STEP,
   lineColorMode,
   lineShadowMode,
   normalizePageSubtitleHexDraft,
+  pageSubtitleFontHint,
+  patchBackground,
   patchLineStyle,
+  resetLineStyle,
+  resetPageSubtitleStyle,
+  setBackgroundMode,
   setLineColorMode,
   setLineShadowMode,
   type PageSubtitleCustomMode,
@@ -164,6 +175,7 @@ function PageSubtitleLineCard({
   const value = style[line];
   const colorMode = lineColorMode(value);
   const shadowMode = lineShadowMode(value);
+  const fontHint = pageSubtitleFontHint(value.fontFamily);
   const resolvedColor = resolvePageSubtitleStyle(style, surface, theme)[line]
     .color;
   const committedColor = value.color === 'auto' ? resolvedColor : value.color;
@@ -192,7 +204,19 @@ function PageSubtitleLineCard({
       aria-label={`Kiểu chữ ${label}`}
       className="flex flex-col gap-2.5 rounded-lg border-2 border-foreground bg-card p-2.5"
     >
-      <p className="text-sm font-black">{label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-black">{label}</p>
+        <Button
+          aria-label={`Khôi phục mặc định ${label}`}
+          className="h-6 px-1.5 text-[10px]"
+          onClick={() => onStyleChange(resetLineStyle(style, line))}
+          size="xs"
+          type="button"
+          variant="outline"
+        >
+          Khôi phục mặc định
+        </Button>
+      </div>
 
       <div className="flex flex-col gap-1">
         <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
@@ -225,6 +249,11 @@ function PageSubtitleLineCard({
             ))}
           </SelectContent>
         </Select>
+        {fontHint === null ? null : (
+          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+            {fontHint}
+          </p>
+        )}
       </div>
 
       <SliderField
@@ -339,6 +368,77 @@ function PageSubtitleLineCard({
 }
 
 /**
+ * Shared background for both surfaces. Auto keeps the v1.16 look; custom
+ * stores a colour/opacity pair that survives a trip through auto. The
+ * resolver turns it into rgba and hides the row border.
+ */
+function PageSubtitleBackgroundCard({
+  style,
+  onStyleChange,
+}: {
+  style: PageSubtitleStyle;
+  onStyleChange: (style: PageSubtitleStyle) => void;
+}) {
+  const background = style.background;
+  const custom = background.mode === 'custom';
+
+  return (
+    <section
+      aria-label="Nền phụ đề"
+      className="flex flex-col gap-2.5 rounded-lg border-2 border-foreground bg-card p-2.5"
+    >
+      <p className="text-sm font-black">Nền</p>
+
+      <ModeGroup
+        ariaLabel="Nền: tự động hoặc tuỳ chỉnh"
+        onChange={(mode) => onStyleChange(setBackgroundMode(style, mode))}
+        value={background.mode}
+      />
+
+      {custom ? (
+        <>
+          <div className="flex items-center gap-1.5">
+            <input
+              aria-label="Chọn màu nền"
+              className="h-7 w-9 shrink-0 cursor-pointer rounded-md border-2 border-foreground bg-card p-0.5"
+              onChange={(event) =>
+                onStyleChange(
+                  patchBackground(style, { color: event.target.value }),
+                )
+              }
+              type="color"
+              value={background.color}
+            />
+            <span className="font-mono text-xs font-bold">
+              {background.color.toUpperCase()}
+            </span>
+          </div>
+
+          <SliderField
+            ariaLabel="Độ mờ nền"
+            display={`${background.opacity}%`}
+            label="Độ mờ"
+            max={PAGE_SUBTITLE_OPACITY_MAX}
+            min={PAGE_SUBTITLE_OPACITY_MIN}
+            onChange={(opacity) =>
+              onStyleChange(patchBackground(style, { opacity }))
+            }
+            step={PAGE_SUBTITLE_OPACITY_STEP}
+            value={background.opacity}
+          />
+        </>
+      ) : null}
+
+      <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+        {custom
+          ? PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT
+          : PAGE_SUBTITLE_AUTO_BACKGROUND_HINT}
+      </p>
+    </section>
+  );
+}
+
+/**
  * Settings → Phụ đề. Presentational: the panel owns the debounced style
  * preference, this tab only renders the preview and patches full styles.
  */
@@ -351,7 +451,11 @@ export function PageSubtitleSettings({
   onPageSubtitleInVideoChange,
   onStyleChange,
 }: PageSubtitleSettingsProps) {
-  const [surface, setSurface] = useState<PageSubtitleSurface>('in-video');
+  // Start on the placement the learner actually uses; the surface switch is
+  // still free to override it for a side-by-side comparison.
+  const [surface, setSurface] = useState<PageSubtitleSurface>(() =>
+    pageSubtitleInVideo ? 'in-video' : 'below',
+  );
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -425,6 +529,26 @@ export function PageSubtitleSettings({
         surface={surface}
         theme={theme}
       />
+
+      <PageSubtitleBackgroundCard
+        onStyleChange={onStyleChange}
+        style={style}
+      />
+
+      <div className="flex flex-col gap-1">
+        <Button
+          className="self-end"
+          onClick={() => onStyleChange(resetPageSubtitleStyle())}
+          size="xs"
+          type="button"
+          variant="outline"
+        >
+          Khôi phục tất cả
+        </Button>
+        <p className="text-right text-[10px] leading-snug font-bold text-muted-foreground">
+          Đưa EN, VI và nền về mặc định; không đổi bật/tắt hay vị trí phụ đề.
+        </p>
+      </div>
     </div>
   );
 }
