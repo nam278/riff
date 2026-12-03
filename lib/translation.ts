@@ -216,6 +216,12 @@ export type AiTranslationContextTarget = {
 };
 
 /**
+ * How many upcoming sentences v1.19 warms in one AI batch. Shared by the
+ * panel planner and the page-subtitle request guard.
+ */
+export const AI_TRANSLATION_BATCH_MAX = 3;
+
+/**
  * The next `count` non-empty sentences after the active one, each carrying the
  * sentence before it. This is the single prefetch planner for the page
  * subtitle and the side panel; it ignores unknown or empty active ids.
@@ -223,7 +229,7 @@ export type AiTranslationContextTarget = {
 export function nextAiContextTargets(
   segments: readonly Pick<Segment, 'id' | 'text'>[],
   activeId: string | null,
-  count = 3,
+  count = AI_TRANSLATION_BATCH_MAX,
   skipIds: ReadonlySet<string> = new Set(),
 ): AiTranslationContextTarget[] {
   if (activeId === null) {

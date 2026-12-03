@@ -151,7 +151,7 @@ riff/
 │   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
 │   ├── settings/{components,hooks}# SettingsDialog · useThemePreference
 │   ├── transcript/{components,hooks} # SegmentList · useAutoScrollPreference
-│   └── translation/{ai-translation.ts,ai-translation-cache.ts,hooks/} # active/visible request lifecycle, prompt/cache key, per-video persistence
+│   └── translation/{ai-translation.ts,ai-translation-cache.ts,hooks/} # active/visible/prefetch request lifecycle, prompt/cache key, per-video persistence
 ├── components/
 │   ├── ui/                        # shadcn copy-ins (Base UI, base-nova)
 │   ├── EmptyState.tsx

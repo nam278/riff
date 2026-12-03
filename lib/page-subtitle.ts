@@ -27,10 +27,10 @@ import {
 import type { Settings, ThemeMode, ThemeStyle } from './storage';
 import { isTransientTranscriptFailure } from './transcript-retry';
 import {
+  AI_TRANSLATION_BATCH_MAX,
   isTranslationSource,
   type TranslationSource,
 } from './translation';
-
 /**
  * v1.16: moving a shadow host closes its showing popover without a `toggle`
  * event. The page-subtitle host dispatches this after a real reparent so the
@@ -329,7 +329,7 @@ export function isPageSubtitleAiResponse(
 }
 
 /** Batch prefetch is bounded to the same three rows v1.18 warmed. */
-export const PAGE_SUBTITLE_AI_BATCH_MAX = 3;
+export const PAGE_SUBTITLE_AI_BATCH_MAX = AI_TRANSLATION_BATCH_MAX;
 
 export type PageSubtitleAiBatchTarget = {
   text: string;
