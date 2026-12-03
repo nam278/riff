@@ -130,8 +130,10 @@ export type Settings = {
   practiceMode: PracticeMode;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
   autoScroll: boolean;
-  /** v1.11 read-only subtitle strip under the YouTube player. */
+  /** v1.11 read-only subtitle strip on the YouTube watch page. */
   pageSubtitle: boolean;
+  /** v1.16 overlay inside the player instead of the row under it. */
+  pageSubtitleInVideo: boolean;
   /** v1.4 external word/phrase lookup. */
   lookupEnabled: boolean;
   /** Lookup triggers; both can be on at once. */
@@ -170,6 +172,7 @@ export const DEFAULT_SETTINGS: Settings = {
   practiceMode: 'watch',
   autoScroll: true,
   pageSubtitle: true,
+  pageSubtitleInVideo: true,
   lookupEnabled: true,
   lookupSelection: true,
   lookupDoubleClick: true,
@@ -392,6 +395,8 @@ const settingsSchema = z
     autoScroll: z.boolean().default(true),
     // Optional so indexes written before v1.11 default the page bar on.
     pageSubtitle: z.boolean().default(true),
+    // Optional so indexes written before v1.16 default to the in-player overlay.
+    pageSubtitleInVideo: z.boolean().default(true),
     // Optional so indexes written before v1.4 default lookup on with drag select.
     lookupEnabled: z.boolean().default(true),
     lookupSelection: z.boolean().default(true),

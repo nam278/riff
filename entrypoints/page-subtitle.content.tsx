@@ -10,6 +10,10 @@
  * here, AI runs in the background because the content script cannot read the
  * key and YouTube's CSP can block the provider. Lookup reuses the same card
  * stack as the page-wide overlay, restricted to the strip's Shadow DOM.
+ *
+ * v1.16 defaults the strip to a read-only overlay inside `#movie_player`
+ * (YouTube caption position, visible in fullscreen). Turning the setting off
+ * keeps the original full-width row under the player in `#below`.
  */
 
 import { createRoot, type Root } from 'react-dom/client';
@@ -96,7 +100,6 @@ export default defineContentScript({
     let root: Root | null = null;
     let shadowRoot: ShadowRoot | null = null;
     let active = false;
-    let autoMounted = false;
     let keepAliveId: number | null = null;
     let startRetryId: number | null = null;
     let translationTimer: number | null = null;
@@ -157,10 +160,29 @@ export default defineContentScript({
         uiPromise = createShadowRootUi<Root>(ctx, {
           name: 'riff-page-subtitle',
           position: 'inline',
-          anchor: '#below',
-          append: 'first',
+          // Manual mount (not autoMount): the host can live in the player or
+          // under it, and keepAttached follows moves/re-renders without
+          // recreating the React root.
+          anchor: () => {
+            const inVideo = settings?.inVideo === true;
+            return (
+              document.querySelector(inVideo ? '#movie_player' : '#below') ??
+              undefined
+            );
+          },
+          append: (anchor, host) => {
+            if (anchor.id === 'movie_player') {
+              anchor.append(host);
+            } else {
+              anchor.prepend(host);
+            }
+          },
           onMount(container, shadow, shadowHost) {
             shadowHost.setAttribute('data-riff-page-subtitle', '');
+            shadowHost.setAttribute(
+              'data-riff-page-subtitle-placement',
+              settings?.inVideo === true ? 'in-video' : 'below',
+            );
             const mountedRoot = createRoot(container);
             if (epoch === uiEpoch) {
               shadowRoot = shadow;
@@ -195,14 +217,50 @@ export default defineContentScript({
       }
     };
 
+    /**
+     * v1.16: one live host, two homes. In-video mode lives inside the player
+     * so fullscreen and the player clock stay together; below mode keeps the
+     * original first-child row. Re-appending after a SPA re-render is enough
+     * because the shadow root/React root survives the move.
+     */
+    const syncHostPlacement = (): void => {
+      if (ui === null || !ui.mounted) {
+        return;
+      }
+      const inVideo = settings?.inVideo === true;
+      const placement = inVideo ? 'in-video' : 'below';
+      if (
+        ui.shadowHost.getAttribute('data-riff-page-subtitle-placement') !==
+        placement
+      ) {
+        ui.shadowHost.setAttribute(
+          'data-riff-page-subtitle-placement',
+          placement,
+        );
+      }
+
+      const target = document.querySelector(
+        inVideo ? '#movie_player' : '#below',
+      );
+      if (target === null) {
+        return;
+      }
+      if (inVideo) {
+        if (ui.shadowHost.parentElement !== target) {
+          target.append(ui.shadowHost);
+        }
+        return;
+      }
+      if (target.firstElementChild !== ui.shadowHost) {
+        target.prepend(ui.shadowHost);
+      }
+    };
+
     const keepAttached = (): void => {
       if (!active || ui === null || !ui.mounted) {
         return;
       }
-      const below = document.querySelector('#below');
-      if (below !== null && below.firstElementChild !== ui.shadowHost) {
-        below.prepend(ui.shadowHost);
-      }
+      syncHostPlacement();
     };
 
     const startKeepAlive = (): void => {
@@ -240,10 +298,10 @@ export default defineContentScript({
         if (!active) {
           return;
         }
-        if (!autoMounted) {
-          mounted.autoMount();
-          autoMounted = true;
+        if (mounted.mounted === undefined) {
+          mounted.mount();
         }
+        syncHostPlacement();
         startKeepAlive();
         render();
       } catch {
@@ -333,7 +391,6 @@ export default defineContentScript({
       uiPromise = null;
       root = null;
       shadowRoot = null;
-      autoMounted = false;
     };
 
     const requestSettings = async (): Promise<PageSubtitleSettings | null> => {
@@ -863,6 +920,7 @@ export default defineContentScript({
 
       render();
       void start();
+      syncHostPlacement();
 
       if (currentVideoId() !== loadedVideoId) {
         nextLoadAt = 0;
