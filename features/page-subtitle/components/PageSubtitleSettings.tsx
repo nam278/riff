@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { PreferenceToggle } from '@/components/PreferenceToggle';
 import { Button } from '@/components/ui/button';
@@ -451,11 +451,24 @@ export function PageSubtitleSettings({
   onPageSubtitleInVideoChange,
   onStyleChange,
 }: PageSubtitleSettingsProps) {
-  // Start on the placement the learner actually uses; the surface switch is
-  // still free to override it for a side-by-side comparison.
+  // Start on the placement the learner actually uses. The setting may arrive
+  // later from the async index read, so follow it until the learner switches
+  // the preview by hand; after that the manual choice wins.
+  const pickedSurfaceRef = useRef(false);
   const [surface, setSurface] = useState<PageSubtitleSurface>(() =>
     pageSubtitleInVideo ? 'in-video' : 'below',
   );
+
+  useEffect(() => {
+    if (!pickedSurfaceRef.current) {
+      setSurface(pageSubtitleInVideo ? 'in-video' : 'below');
+    }
+  }, [pageSubtitleInVideo]);
+
+  const pickSurface = (next: PageSubtitleSurface) => {
+    pickedSurfaceRef.current = true;
+    setSurface(next);
+  };
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -469,7 +482,7 @@ export function PageSubtitleSettings({
           onValueChange={(values) => {
             const next = values[0];
             if (next === 'in-video' || next === 'below') {
-              setSurface(next);
+              pickSurface(next);
             }
           }}
           value={[surface]}

@@ -144,7 +144,7 @@ export function SettingsDialog({
           value={tab}
         >
           <TabsList
-            className="comic-shadow-sm flex min-h-8 w-full min-w-0 justify-start overflow-x-auto overscroll-x-contain rounded-lg border-2 border-foreground bg-muted/60 p-0.5 [scrollbar-width:thin]"
+            className="comic-shadow-sm flex h-auto! min-h-8 w-full min-w-0 justify-start overflow-x-auto overscroll-x-contain rounded-lg border-2 border-foreground bg-muted/60 p-0.5 [scrollbar-width:thin]"
             id="settings-tabs"
           >
             <TabsTrigger
