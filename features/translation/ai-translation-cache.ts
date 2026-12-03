@@ -250,6 +250,12 @@ export async function translateBatchWithAiCache(input: {
   sessionId: string;
   targets: readonly AiTranslationBatchTarget[];
   signal?: AbortSignal;
+  /**
+   * Fall back to per-sentence requests when the batch is invalid. The page
+   * subtitle leaves this off because its content script owns the sequential
+   * fallback; the panel opts in.
+   */
+  fallbackToSingles?: boolean;
 }): Promise<Array<string | null>> {
   if (input.targets.length === 0) {
     return [];
@@ -324,6 +330,10 @@ export async function translateBatchWithAiCache(input: {
     if (batch !== null) {
       return translations;
     }
+  }
+
+  if (input.fallbackToSingles !== true) {
+    return translations;
   }
 
   // The whole batch is invalid or the provider failed: fall back per line.

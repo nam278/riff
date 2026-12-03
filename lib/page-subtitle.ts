@@ -9,7 +9,6 @@
  */
 
 import type {
-  Segment,
   TranscriptFailureReason,
   TranscriptResult,
 } from './messages';
@@ -284,8 +283,8 @@ export function isPageSubtitleTranscriptResponse(
 /**
  * AI translation runs in the background because the content script can neither
  * read the key nor reliably reach the provider under YouTube's CSP. The current
- * sentence plus up to three prefetched rows cross this seam; the key stays in
- * storage.
+ * sentence crosses the single seam; up to three prefetched rows cross the
+ * bounded batch seam. The key stays in storage.
  */
 export type PageSubtitleAiRequest = {
   type: 'PAGE_SUBTITLE_TRANSLATE_AI';

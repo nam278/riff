@@ -218,7 +218,7 @@ export type AiTranslationContextTarget = {
 /**
  * The next `count` non-empty sentences after the active one, each carrying the
  * sentence before it. This is the single prefetch planner for the page
- * subtitle and the side panel; known ignores unknown/empty active ids.
+ * subtitle and the side panel; it ignores unknown or empty active ids.
  */
 export function nextAiContextTargets(
   segments: readonly Pick<Segment, 'id' | 'text'>[],

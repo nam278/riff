@@ -37,6 +37,7 @@ import {
   pageSubtitleRetryDelayMs,
   pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
+  PAGE_SUBTITLE_AI_BATCH_MAX,
   PAGE_SUBTITLE_HOST_MOVED_EVENT,
   type PageSubtitleSettings,
   type PageSubtitleTranscriptResponse,
@@ -63,8 +64,7 @@ const SETTINGS_RETRY_MS = 300;
 const SETTINGS_ATTEMPTS = 3;
 const ON_DEVICE_TTL_MS = 30_000;
 const TRANSLATION_DEBOUNCE_MS = 250;
-/** AI is the slowest source; warm the next three sentences after the active one. */
-const AI_PREFETCH_AHEAD = 3;
+/** AI is the slowest source; the batch guard owns how many rows can warm. */
 const AI_PREFETCH_DELAY_MS = 500;
 
 export default defineContentScript({
@@ -873,7 +873,7 @@ export default defineContentScript({
           }
 
           const queueToken = prefetchQueueToken;
-          const batch = prefetchQueue.splice(0, AI_PREFETCH_AHEAD);
+          const batch = prefetchQueue.splice(0, PAGE_SUBTITLE_AI_BATCH_MAX);
           const pending = batch.filter(
             (target) => !translationCache.has(translationCacheKey(target)),
           );
@@ -982,7 +982,7 @@ export default defineContentScript({
         prefetchQueue = nextAiContextTargets(
           segments,
           segment.id,
-          AI_PREFETCH_AHEAD,
+          PAGE_SUBTITLE_AI_BATCH_MAX,
         );
         void runAiPrefetchQueue(generation);
       }, AI_PREFETCH_DELAY_MS);

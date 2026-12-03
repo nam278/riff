@@ -109,6 +109,7 @@ function keyFor(text: string, context = ''): string {
 
 function batchInput(
   targets: Array<{ text: string; context: string }>,
+  fallbackToSingles = false,
 ) {
   return {
     videoId: 'video-1',
@@ -118,6 +119,7 @@ function batchInput(
     apiKey: 'secret',
     sessionId: 'session',
     targets,
+    fallbackToSingles,
   };
 }
 
@@ -480,9 +482,9 @@ describe('AI translation batch cache', () => {
       }),
     );
 
-    await expect(translateBatchWithAiCache(batchInput(targets))).resolves.toEqual(
-      ['vi:hello', 'vi:world'],
-    );
+    await expect(
+      translateBatchWithAiCache(batchInput(targets, true)),
+    ).resolves.toEqual(['vi:hello', 'vi:world']);
 
     expect(request.requestAiTranslation).toHaveBeenCalledTimes(2);
     expect(request.requestAiTranslation).toHaveBeenNthCalledWith(
@@ -502,21 +504,30 @@ describe('AI translation batch cache', () => {
       translation: 'xin chào',
     });
 
-    await expect(translateBatchWithAiCache(batchInput([targets[0]!]))).resolves.toEqual(
-      ['xin chào'],
-    );
+    await expect(
+      translateBatchWithAiCache(batchInput([targets[0]!], true)),
+    ).resolves.toEqual(['xin chào']);
     expect(request.requestAiTranslation).toHaveBeenCalledTimes(1);
   });
 
-  it('returns null for a line the fallback cannot translate', async () => {
+  it('owns no fallback unless the caller opts in', async () => {
+    request.requestAiTranslationBatch.mockResolvedValue(null);
+
+    await expect(translateBatchWithAiCache(batchInput(targets))).resolves.toEqual(
+      [null, null],
+    );
+    expect(request.requestAiTranslation).not.toHaveBeenCalled();
+  });
+
+  it('returns null for a line the opted-in fallback cannot translate', async () => {
     request.requestAiTranslationBatch.mockResolvedValue(null);
     request.requestAiTranslation.mockResolvedValue({
       cacheKey: keyFor('hello', 'before'),
       translation: null,
     });
 
-    await expect(translateBatchWithAiCache(batchInput([targets[0]!]))).resolves.toEqual(
-      [null],
-    );
+    await expect(
+      translateBatchWithAiCache(batchInput([targets[0]!], true)),
+    ).resolves.toEqual([null]);
   });
 });
