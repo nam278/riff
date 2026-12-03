@@ -3,8 +3,8 @@
  *
  * The content script can neither read the API key nor reliably reach the
  * provider under YouTube's CSP, so the background owns this one request. It
- * reuses the panel's prompt/cache seam and only ever receives the current
- * sentence text; the key never leaves storage.
+ * reuses the panel's prompt/cache seam and receives the current sentence plus
+ * up to three prefetched rows; the key never leaves storage.
  */
 
 import { AI_REQUEST_TIMEOUT_MS } from '@/features/ai/constants';

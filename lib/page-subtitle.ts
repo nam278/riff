@@ -3,12 +3,13 @@
  *
  * The strip under the YouTube player is standalone: it asks the background for
  * the settings slice it cannot read from storage, then fetches the transcript
- * and translates the current sentence itself. Closing the side panel never
- * removes it. This module stays pure so the payload rules are testable without
+ * and translates the current sentence itself, warming the next three for AI.
+ * Closing the side panel never removes it. This module stays pure so the payload rules are testable without
  * Chrome or the page DOM.
  */
 
 import type {
+  Segment,
   TranscriptFailureReason,
   TranscriptResult,
 } from './messages';
@@ -281,9 +282,47 @@ export function isPageSubtitleTranscriptResponse(
 }
 
 /**
+ * The next sentences the strip warms for AI translation. Prefetching three
+ * rows keeps the provider latency off the sentences the learner is about to
+ * see. Empty text is skipped so prefetching still finds three real sentences,
+ * and an unknown active id returns nothing instead of guessing from the clock.
+ */
+export function upcomingPageSubtitleSegments(
+  segments: readonly Segment[] | null | undefined,
+  activeId: string | null,
+  count = 3,
+): Segment[] {
+  if (segments === null || segments === undefined || activeId === null) {
+    return [];
+  }
+  const limit = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  if (limit === 0) {
+    return [];
+  }
+  const activeIndex = segments.findIndex((segment) => segment.id === activeId);
+  if (activeIndex < 0) {
+    return [];
+  }
+
+  const upcoming: Segment[] = [];
+  for (
+    let index = activeIndex + 1;
+    index < segments.length && upcoming.length < limit;
+    index += 1
+  ) {
+    const segment = segments[index];
+    if (segment !== undefined && segment.text.trim().length > 0) {
+      upcoming.push(segment);
+    }
+  }
+  return upcoming;
+}
+
+/**
  * AI translation runs in the background because the content script can neither
- * read the key nor reliably reach the provider under YouTube's CSP. Only the
- * current sentence crosses this seam; the key stays in storage.
+ * read the key nor reliably reach the provider under YouTube's CSP. The current
+ * sentence plus up to three prefetched rows cross this seam; the key stays in
+ * storage.
  */
 export type PageSubtitleAiRequest = {
   type: 'PAGE_SUBTITLE_TRANSLATE_AI';

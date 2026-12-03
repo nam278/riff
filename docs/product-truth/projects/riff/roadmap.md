@@ -119,7 +119,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 ## 12. V1.12 — Thanh phụ đề độc lập
 
 - Content script `page-subtitle.content.tsx` tự chạy theo `Settings.pageSubtitle`, không cần panel mở: tự fetch caption qua background (`PAGE_SUBTITLE_TRANSCRIPT`), theo dõi `#movie_player video` mỗi 250ms, đổi/đóng video SPA không sót câu cũ.
-- Dịch đủ nguồn: YouTube (từ v1.14 ưu tiên track VI có sẵn, fallback `tlang=vi`), on-device (`Translator` API trong trang), AI qua background (`PAGE_SUBTITLE_TRANSLATE_AI`, key/cache ở background, chỉ câu đang hiện); `Tự động` vẫn không chọn AI. Debounce 250ms khi seek nhanh.
+- Dịch đủ nguồn: YouTube (từ v1.14 ưu tiên track VI có sẵn, fallback `tlang=vi`), on-device (`Translator` API trong trang), AI qua background (`PAGE_SUBTITLE_TRANSLATE_AI`, key/cache ở background, câu đang hiện + dịch trước tối đa 3 câu kế tiếp); `Tự động` vẫn không chọn AI. Debounce 250ms khi seek nhanh; prefetch bắt đầu sau 500ms và chạy tuần tự.
 - Style theo theme YouTube: đọc `<html dark>` + `--yt-spec-*`, font Roboto/YouTube Sans, full-width row trong `#below`, EN 18px/VI 14px, không dùng theme/skin panel cho bar (card tra từ vẫn dùng token extension).
 - Tra từ ngay trong thanh: bôi đen/click đúp dòng EN mở `PageLookupOverlay` trong Shadow DOM; page-wide lookup bỏ qua gesture trong bar (`data-riff-page-subtitle`).
 - SPA an toàn nhờ `matches: *://*.youtube.com/*` + gate `/watch`; vẫn ẩn ở Nghe chép/ads/không caption/fullscreen, không click-to-seek, không lưu câu/bản dịch.

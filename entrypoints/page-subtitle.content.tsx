@@ -36,6 +36,7 @@ import {
   pageSubtitleRetryDelayMs,
   pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
+  upcomingPageSubtitleSegments,
   PAGE_SUBTITLE_HOST_MOVED_EVENT,
   type PageSubtitleSettings,
   type PageSubtitleTranscriptResponse,
@@ -59,6 +60,9 @@ const SETTINGS_RETRY_MS = 300;
 const SETTINGS_ATTEMPTS = 3;
 const ON_DEVICE_TTL_MS = 30_000;
 const TRANSLATION_DEBOUNCE_MS = 250;
+/** AI is the slowest source; warm the next three sentences after the active one. */
+const AI_PREFETCH_AHEAD = 3;
+const AI_PREFETCH_DELAY_MS = 500;
 
 export default defineContentScript({
   matches: ['*://*.youtube.com/*'],
@@ -93,6 +97,10 @@ export default defineContentScript({
     let text = '';
     let translation: string | null = null;
     let translationToken = 0;
+    let prefetchTimer: number | null = null;
+    let prefetchGeneration = 0;
+    let prefetchQueue: Segment[] = [];
+    let prefetchRunning = false;
     let adShowing = false;
 
     let ui: ShadowRootContentScriptUi<Root> | null = null;
@@ -340,6 +348,7 @@ export default defineContentScript({
     };
 
     const clearSentence = (): void => {
+      cancelAiPrefetch();
       if (activeId === null && text === '' && translation === null) {
         return;
       }
@@ -407,6 +416,7 @@ export default defineContentScript({
       adShowing = false;
       translationCache.clear();
       aiPending.clear();
+      cancelAiPrefetch();
 
       ui?.remove();
       ui = null;
@@ -525,6 +535,7 @@ export default defineContentScript({
       clearTranslationTimer();
       translationCache.clear();
       aiPending.clear();
+      cancelAiPrefetch();
       render();
 
       const outcome = await loadEnglish(videoId, token);
@@ -683,6 +694,42 @@ export default defineContentScript({
       return onDevicePending;
     };
 
+    /**
+     * One AI request per text, shared by the active sentence and its prefetch
+     * chain. The background owns the key and persistent cache; this map only
+     * stops a prefetch and a just-activated sentence from requesting twice.
+     */
+    const translateWithAi = async (
+      segment: Segment,
+      videoId: string,
+    ): Promise<string | null> => {
+      const pending = aiPending.get(segment.text);
+      if (pending !== undefined) {
+        return pending;
+      }
+      const request = (async () => {
+        try {
+          const response: unknown = await chrome.runtime.sendMessage({
+            type: 'PAGE_SUBTITLE_TRANSLATE_AI',
+            videoId,
+            text: segment.text,
+          });
+          if (isPageSubtitleAiResponse(response) && response.ok) {
+            return response.translation;
+          }
+          return null;
+        } catch {
+          return null;
+        }
+      })();
+      aiPending.set(segment.text, request);
+      try {
+        return await request;
+      } finally {
+        aiPending.delete(segment.text);
+      }
+    };
+
     const translateSegment = async (
       segment: Segment,
     ): Promise<string | null> => {
@@ -731,29 +778,7 @@ export default defineContentScript({
       }
 
       if (source === 'ai') {
-        const pending = aiPending.get(segment.text);
-        if (pending !== undefined) {
-          return pending;
-        }
-        const request = (async () => {
-          try {
-            const response: unknown = await chrome.runtime.sendMessage({
-              type: 'PAGE_SUBTITLE_TRANSLATE_AI',
-              videoId,
-              text: segment.text,
-            });
-            if (isPageSubtitleAiResponse(response) && response.ok) {
-              return response.translation;
-            }
-            return null;
-          } catch {
-            return null;
-          }
-        })();
-        aiPending.set(segment.text, request);
-        const result = await request;
-        aiPending.delete(segment.text);
-        return result;
+        return translateWithAi(segment, videoId);
       }
 
       return null;
@@ -766,11 +791,148 @@ export default defineContentScript({
       }
     };
 
+    /**
+     * Stop the AI prefetch chain. Bumping the generation rejects a result that
+     * was already in flight when the cache was cleared, the video moved, or
+     * translation was turned off. A plain sentence change only replaces the
+     * pending queue, so current work can still finish and warm a later row.
+     */
+    const cancelAiPrefetch = (): void => {
+      prefetchGeneration += 1;
+      prefetchQueue = [];
+      if (prefetchTimer !== null) {
+        window.clearTimeout(prefetchTimer);
+        prefetchTimer = null;
+      }
+    };
+
+    const translationCacheKey = (segment: Segment): string =>
+      `${loadedVideoId ?? ''}|${segment.id}|${settings?.translationSource ?? ''}|${settings?.preferVietnameseCaptions ? 'native' : 'auto'}|${segment.text}`;
+
+    /**
+     * Warm the queued AI translations one at a time so the strip can show VI as
+     * soon as the clock crosses into the next sentence. Sequential requests
+     * avoid a provider burst; a sentence change swaps the queue without
+     * discarding the request already in flight.
+     */
+    const runAiPrefetchQueue = async (generation: number): Promise<void> => {
+      if (prefetchRunning) {
+        return;
+      }
+      prefetchRunning = true;
+      const videoId = loadedVideoId;
+      try {
+        while (prefetchQueue.length > 0) {
+          if (generation !== prefetchGeneration) {
+            // A newer generation owns the queue now; leave it for the restart
+            // in `finally` instead of reviving stale targets.
+            return;
+          }
+          if (
+            videoId === null ||
+            settings === null ||
+            !settings.translationEnabled ||
+            settings.translationSource !== 'ai' ||
+            loadedVideoId !== videoId ||
+            currentVideoId() !== videoId
+          ) {
+            prefetchQueue = [];
+            return;
+          }
+
+          const segment = prefetchQueue.shift();
+          if (segment === undefined) {
+            break;
+          }
+          const key = translationCacheKey(segment);
+          if (translationCache.has(key)) {
+            continue;
+          }
+
+          const result = await translateWithAi(segment, videoId);
+          if (generation !== prefetchGeneration) {
+            return;
+          }
+          if (loadedVideoId !== videoId || currentVideoId() !== videoId) {
+            prefetchQueue = [];
+            return;
+          }
+          if (result === null) {
+            // A missing key or rate limit would fail the whole queue; stop and
+            // let the next active sentence retry instead of hammering it.
+            prefetchQueue = [];
+            return;
+          }
+          translationCache.set(key, result);
+        }
+      } finally {
+        prefetchRunning = false;
+        // A sentence change can fill the queue while the previous request is
+        // still settling; process that queue under the current generation.
+        if (prefetchQueue.length > 0) {
+          void runAiPrefetchQueue(prefetchGeneration);
+        }
+      }
+    };
+
+    const scheduleAiPrefetch = (segment: Segment): void => {
+      if (prefetchTimer !== null) {
+        window.clearTimeout(prefetchTimer);
+        prefetchTimer = null;
+      }
+      // Drop targets that have not started yet; replacing them with the new
+      // active sentence's next rows keeps the queue aligned with the clock.
+      prefetchQueue = [];
+      if (
+        settings === null ||
+        !settings.translationEnabled ||
+        settings.translationSource !== 'ai'
+      ) {
+        return;
+      }
+
+      const generation = prefetchGeneration;
+      prefetchTimer = window.setTimeout(() => {
+        prefetchTimer = null;
+        if (
+          generation !== prefetchGeneration ||
+          settings === null ||
+          !settings.translationEnabled ||
+          settings.translationSource !== 'ai' ||
+          segments === null
+        ) {
+          return;
+        }
+        prefetchQueue = upcomingPageSubtitleSegments(
+          segments,
+          segment.id,
+          AI_PREFETCH_AHEAD,
+        );
+        void runAiPrefetchQueue(generation);
+      }, AI_PREFETCH_DELAY_MS);
+    };
+
     const finishTranslation = async (
       segment: Segment,
       key: string,
       token: number,
     ): Promise<void> => {
+      // A prefetch may have warmed this exact row during the seek debounce.
+      // Re-check before spending another provider request.
+      const ready = translationCache.get(key);
+      if (ready !== undefined) {
+        if (
+          token === translationToken &&
+          activeId === segment.id &&
+          loadedVideoId !== null &&
+          currentVideoId() === loadedVideoId
+        ) {
+          translation = ready;
+          render();
+        }
+        return;
+      }
+
       const result = await translateSegment(segment);
       if (
         token !== translationToken ||
@@ -796,7 +958,12 @@ export default defineContentScript({
         return;
       }
 
-      const key = `${loadedVideoId ?? ''}|${segment.id}|${settings.translationSource}|${settings.preferVietnameseCaptions ? 'native' : 'auto'}|${segment.text}`;
+      // Start warming the next sentences before the active request settles.
+      // The delay clears the 250ms seek debounce, so a quick scrub does not
+      // send a chain of unnecessary AI requests.
+      scheduleAiPrefetch(segment);
+
+      const key = translationCacheKey(segment);
       const cached = translationCache.get(key);
       if (cached !== undefined) {
         translation = cached;
@@ -898,6 +1065,8 @@ export default defineContentScript({
       render();
       if (segment !== null) {
         void updateTranslation(segment);
+      } else {
+        cancelAiPrefetch();
       }
     };
 
@@ -919,6 +1088,7 @@ export default defineContentScript({
         clearTranslationTimer();
         clearCueRetry();
         translationCache.clear();
+        cancelAiPrefetch();
         youtubeCues = null;
         youtubeCuesFinal = false;
         youtubeCuesJob = null;
