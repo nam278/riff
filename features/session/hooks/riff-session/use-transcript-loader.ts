@@ -67,10 +67,12 @@ export function useTranscriptLoader() {
         }
 
         const outcome = classifyTranscriptResponse(response);
-        if (shouldRetryTranscript(outcome, { background, retries })) {
+        const adShowing = useRiffStore.getState().isAd;
+        if (shouldRetryTranscript(outcome, { background, retries, adShowing })) {
           retries += 1;
-          // The panel can open before the content script is ready, or while a
-          // pre-roll ad rejects the fetch. Retry those transient cases.
+          // The panel can open before the content script is ready. Retry only
+          // the transient cases; a failure while an ad owns the player is
+          // deferred to the ad-end reload instead.
           await new Promise((resolve) => {
             window.setTimeout(resolve, TRANSCRIPT_RETRY_DELAY_MS);
           });
@@ -83,6 +85,12 @@ export function useTranscriptLoader() {
         if (outcome.kind === 'success') {
           useRiffStore.getState().applyTranscript(outcome.result);
           void saveVideoRecord(toVideoRecord(outcome.result));
+          return;
+        }
+
+        // Leave `transcriptLoading` set; the poll's `shouldLoadAfterAd`
+        // path starts a fresh load when the ad clears.
+        if (adShowing) {
           return;
         }
 

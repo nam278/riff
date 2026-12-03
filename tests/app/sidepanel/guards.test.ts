@@ -99,7 +99,7 @@ describe('side-panel route guards', () => {
     expect(classifyTranscriptResponse({ ok: true })).toEqual({ kind: 'invalid' });
   });
 
-  it('retries only foreground content-unavailable/unreachable replies', () => {
+  it('retries foreground transport races and one transient transcript failure', () => {
     const unreachable = classifyTranscriptResponse(null);
     const contentUnavailable = classifyTranscriptResponse({
       ok: false,
@@ -124,12 +124,43 @@ describe('side-panel route guards', () => {
         { background: false, retries: 0 },
       ),
     ).toBe(false);
-    expect(
-      shouldRetryTranscript(
-        { kind: 'failure', reason: 'fetch-failed' },
-        { background: false, retries: 0 },
-      ),
-    ).toBe(false);
+
+    for (const reason of ['fetch-failed', 'empty-track', 'parse-failed'] as const) {
+      expect(
+        shouldRetryTranscript(
+          { kind: 'failure', reason },
+          { background: false, retries: 0 },
+        ),
+      ).toBe(true);
+      expect(
+        shouldRetryTranscript(
+          { kind: 'failure', reason },
+          { background: false, retries: 1 },
+        ),
+      ).toBe(false);
+      expect(
+        shouldRetryTranscript(
+          { kind: 'failure', reason },
+          { background: true, retries: 0 },
+        ),
+      ).toBe(false);
+      expect(
+        shouldRetryTranscript(
+          { kind: 'failure', reason },
+          { background: false, retries: 0, adShowing: true },
+        ),
+      ).toBe(false);
+    }
+
+    for (const reason of ['no-captions', 'not-translatable', 'blocked'] as const) {
+      expect(
+        shouldRetryTranscript(
+          { kind: 'failure', reason },
+          { background: false, retries: 0 },
+        ),
+      ).toBe(false);
+    }
+
     expect(
       shouldRetryTranscript(
         { kind: 'invalid' },

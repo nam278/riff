@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import type { TranscriptFailureReason } from '@/lib/messages';
 import {
   PAGE_SUBTITLE_SETTINGS_REQUEST,
+  isFinalPageSubtitleTranscriptFailure,
+  isFinalPageSubtitleTranslationFailure,
   isPageSubtitleAiRequest,
   isPageSubtitleAiResponse,
   isPageSubtitleSettings,
@@ -10,6 +13,8 @@ import {
   isPageSubtitleSettingsResponse,
   isPageSubtitleTranscriptRequest,
   isPageSubtitleTranscriptResponse,
+  pageSubtitleRetryDelayMs,
+  pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
   samePageSubtitleSettings,
   type PageSubtitleSettings,
@@ -112,6 +117,74 @@ describe('isPageSubtitleSettings', () => {
         lookup: { ...SETTINGS.lookup, lookupPage: 'yes' },
       }),
     ).toBe(false);
+  });
+});
+
+describe('page subtitle retry policy', () => {
+  it('treats no-captions as final unless an ad owns the player', () => {
+    expect(isFinalPageSubtitleTranscriptFailure('no-captions')).toBe(true);
+    expect(
+      isFinalPageSubtitleTranscriptFailure('no-captions', { adShowing: true }),
+    ).toBe(false);
+  });
+
+  it('retries transient transcript failures and ends definitive ones', () => {
+    const transient: TranscriptFailureReason[] = [
+      'empty-track',
+      'parse-failed',
+      'fetch-failed',
+    ];
+    const final: TranscriptFailureReason[] = [
+      'blocked',
+      'login-required',
+      'live-unsupported',
+      'not-translatable',
+    ];
+
+    for (const reason of transient) {
+      expect(isFinalPageSubtitleTranscriptFailure(reason)).toBe(false);
+    }
+    // A watch URL can be live a tick before the new player element mounts.
+    expect(isFinalPageSubtitleTranscriptFailure('no-video')).toBe(false);
+    for (const reason of final) {
+      expect(isFinalPageSubtitleTranscriptFailure(reason)).toBe(true);
+    }
+  });
+
+  it('backs off exponentially and caps the English load', () => {
+    expect(pageSubtitleRetryDelayMs(1)).toBe(1_000);
+    expect(pageSubtitleRetryDelayMs(2)).toBe(2_000);
+    expect(pageSubtitleRetryDelayMs(5)).toBe(16_000);
+    expect(pageSubtitleRetryDelayMs(6)).toBe(30_000);
+    expect(pageSubtitleRetryDelayMs(99)).toBe(30_000);
+  });
+
+  it('retries a VI cue miss but not a permanent translation failure', () => {
+    for (const reason of [
+      'no-captions',
+      'empty-track',
+      'parse-failed',
+      'fetch-failed',
+    ] as const) {
+      expect(isFinalPageSubtitleTranslationFailure(reason)).toBe(false);
+    }
+    for (const reason of [
+      'no-video',
+      'blocked',
+      'login-required',
+      'live-unsupported',
+      'not-translatable',
+    ] as const) {
+      expect(isFinalPageSubtitleTranslationFailure(reason)).toBe(true);
+    }
+  });
+
+  it('backs off exponentially and caps the VI cue load', () => {
+    expect(pageSubtitleTranslationRetryDelayMs(1)).toBe(5_000);
+    expect(pageSubtitleTranslationRetryDelayMs(2)).toBe(10_000);
+    expect(pageSubtitleTranslationRetryDelayMs(4)).toBe(40_000);
+    expect(pageSubtitleTranslationRetryDelayMs(5)).toBe(60_000);
+    expect(pageSubtitleTranslationRetryDelayMs(99)).toBe(60_000);
   });
 });
 

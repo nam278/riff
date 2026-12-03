@@ -19,14 +19,18 @@ import {
 } from 'wxt/utils/content-script-ui/shadow-root';
 
 import { PageSubtitleBar } from '@/features/page-subtitle/components/PageSubtitleBar';
-import type { Segment } from '@/lib/messages';
+import type { Segment, TranscriptFailureReason } from '@/lib/messages';
 import { PRACTICE_MODE_CAPABILITIES, playingSegmentId } from '@/lib/modes';
 import {
   PAGE_SUBTITLE_SETTINGS_REQUEST,
+  isFinalPageSubtitleTranscriptFailure,
+  isFinalPageSubtitleTranslationFailure,
   isPageSubtitleAiResponse,
   isPageSubtitleSettingsMessage,
   isPageSubtitleSettingsResponse,
   isPageSubtitleTranscriptResponse,
+  pageSubtitleRetryDelayMs,
+  pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
   type PageSubtitleSettings,
   type PageSubtitleTranscriptResponse,
@@ -48,8 +52,6 @@ const KEEP_ATTACHED_MS = 1_000;
 const START_RETRY_MS = 2_000;
 const SETTINGS_RETRY_MS = 300;
 const SETTINGS_ATTEMPTS = 3;
-const TRANSCRIPT_RETRY_MS = 1_000;
-const TRANSCRIPT_ATTEMPTS = 3;
 const ON_DEVICE_TTL_MS = 30_000;
 const TRANSLATION_DEBOUNCE_MS = 250;
 
@@ -67,6 +69,20 @@ export default defineContentScript({
     let loadedVideoId: string | null = null;
     let loadingVideoId: string | null = null;
     let loadToken = 0;
+    /** The video the current retry backoff belongs to. */
+    let retryVideoId: string | null = null;
+    let loadFailures = 0;
+    /** Epoch ms; `Infinity` means the failure is final for this video. */
+    let nextLoadAt = 0;
+    let cueFailures = 0;
+    let youtubeCuesNextAt = 0;
+    /** A cue fetch that cannot succeed for this video (no VI + not translatable). */
+    let youtubeCuesFinal = false;
+    /** A shared in-flight VI fetch so overlapping seeks do not drop the result. */
+    let youtubeCuesJob: {
+      key: string;
+      promise: Promise<Segment[] | null>;
+    } | null = null;
 
     let activeId: string | null = null;
     let text = '';
@@ -84,6 +100,7 @@ export default defineContentScript({
     let keepAliveId: number | null = null;
     let startRetryId: number | null = null;
     let translationTimer: number | null = null;
+    let cueRetryTimer: number | null = null;
 
     const translationCache = new Map<string, string>();
     const aiPending = new Map<string, Promise<string | null>>();
@@ -235,6 +252,51 @@ export default defineContentScript({
       }
     };
 
+    const clearCueRetry = (): void => {
+      if (cueRetryTimer !== null) {
+        window.clearTimeout(cueRetryTimer);
+        cueRetryTimer = null;
+      }
+    };
+
+    const clearSentence = (): void => {
+      if (activeId === null && text === '' && translation === null) {
+        return;
+      }
+      activeId = null;
+      text = '';
+      translation = null;
+      translationToken += 1;
+      clearTranslationTimer();
+      clearCueRetry();
+      render();
+    };
+
+    /** Retry the active sentence after a failed VI cue fetch. */
+    const scheduleCueRetry = (): void => {
+      clearCueRetry();
+      if (youtubeCuesFinal || cueFailures === 0) {
+        return;
+      }
+      if (segments === null || activeId === null) {
+        return;
+      }
+      const delay = Math.max(0, youtubeCuesNextAt - Date.now());
+      cueRetryTimer = window.setTimeout(() => {
+        cueRetryTimer = null;
+        if (settings === null || !settings.translationEnabled) {
+          return;
+        }
+        if (isAdShowing()) {
+          return;
+        }
+        const segment = segments?.find((candidate) => candidate.id === activeId);
+        if (segment) {
+          void updateTranslation(segment);
+        }
+      }, delay);
+    };
+
     const stop = (): void => {
       active = false;
       uiEpoch += 1;
@@ -247,8 +309,16 @@ export default defineContentScript({
       loadToken += 1;
       translationToken += 1;
       clearTranslationTimer();
+      clearCueRetry();
       segments = null;
       youtubeCues = null;
+      youtubeCuesFinal = false;
+      youtubeCuesJob = null;
+      youtubeCuesNextAt = 0;
+      cueFailures = 0;
+      loadFailures = 0;
+      nextLoadAt = 0;
+      retryVideoId = null;
       loadedVideoId = null;
       loadingVideoId = null;
       activeId = null;
@@ -303,36 +373,38 @@ export default defineContentScript({
       }
     };
 
+    type EnglishLoadOutcome =
+      | { kind: 'ok'; segments: Segment[] }
+      | { kind: 'failed'; reason: TranscriptFailureReason | 'transport' };
+
+    /**
+     * One English attempt (plus transport retries handled by the caller's
+     * backoff). A transcript-level failure is returned with its reason so the
+     * strip can distinguish "no captions" from a transient fetch/parse race.
+     */
     const loadEnglish = async (
       videoId: string,
       token: number,
-    ): Promise<Segment[] | null> => {
-      for (let attempt = 0; attempt < TRANSCRIPT_ATTEMPTS; attempt += 1) {
-        if (token !== loadToken) {
-          return null;
-        }
-        const response = await requestTranscript(videoId);
-        if (token !== loadToken) {
-          return null;
-        }
-        // A transcript-level failure (no captions, live, blocked) is final.
-        // Only transport/content-unavailable failures are retried.
-        if (response !== null && response.ok && !response.result.ok) {
-          return null;
-        }
-        if (
-          response !== null &&
-          response.ok &&
-          response.result.ok &&
-          response.result.videoId === videoId
-        ) {
-          return response.result.segments;
-        }
-        if (attempt < TRANSCRIPT_ATTEMPTS - 1) {
-          await delay(TRANSCRIPT_RETRY_MS);
-        }
+    ): Promise<EnglishLoadOutcome> => {
+      if (token !== loadToken) {
+        return { kind: 'failed', reason: 'transport' };
       }
-      return null;
+      const response = await requestTranscript(videoId);
+      if (token !== loadToken) {
+        return { kind: 'failed', reason: 'transport' };
+      }
+      if (response !== null && response.ok) {
+        if (!response.result.ok) {
+          return { kind: 'failed', reason: response.result.reason };
+        }
+        if (response.result.videoId === videoId) {
+          return { kind: 'ok', segments: response.result.segments };
+        }
+        // A reply for another video is a navigation race, not an answer for
+        // this video.
+        return { kind: 'failed', reason: 'transport' };
+      }
+      return { kind: 'failed', reason: 'transport' };
     };
 
     const reload = async (): Promise<void> => {
@@ -343,12 +415,30 @@ export default defineContentScript({
       if (loadingVideoId === videoId) {
         return;
       }
+      // A pre-roll/mid-roll ad owns the player: fetching now would answer
+      // "no captions" for the ad's video. The next tick after the ad starts a
+      // clean load.
+      if (isAdShowing()) {
+        nextLoadAt = 0;
+        return;
+      }
+
+      if (retryVideoId !== videoId) {
+        retryVideoId = videoId;
+        loadFailures = 0;
+        nextLoadAt = 0;
+      }
 
       const token = ++loadToken;
       loadingVideoId = videoId;
       loadedVideoId = videoId;
       segments = null;
       youtubeCues = null;
+      youtubeCuesFinal = false;
+      youtubeCuesJob = null;
+      youtubeCuesNextAt = 0;
+      cueFailures = 0;
+      clearCueRetry();
       activeId = null;
       text = '';
       translation = null;
@@ -358,12 +448,30 @@ export default defineContentScript({
       aiPending.clear();
       render();
 
-      const next = await loadEnglish(videoId, token);
+      const outcome = await loadEnglish(videoId, token);
       if (token !== loadToken || currentVideoId() !== videoId) {
         return;
       }
       loadingVideoId = null;
-      segments = next;
+      segments = outcome.kind === 'ok' ? outcome.segments : null;
+
+      if (outcome.kind === 'ok') {
+        loadFailures = 0;
+        nextLoadAt = 0;
+      } else {
+        const final =
+          outcome.reason !== 'transport' &&
+          isFinalPageSubtitleTranscriptFailure(outcome.reason, {
+            adShowing: isAdShowing(),
+          });
+        if (final) {
+          loadFailures = 0;
+          nextLoadAt = Number.POSITIVE_INFINITY;
+        } else {
+          loadFailures += 1;
+          nextLoadAt = Date.now() + pageSubtitleRetryDelayMs(loadFailures);
+        }
+      }
       tick();
     };
 
@@ -371,34 +479,93 @@ export default defineContentScript({
       videoId: string,
       preferNativeVi: boolean,
     ): Promise<Segment[] | null> => {
-      if (youtubeCues !== null) {
+      if (youtubeCues !== null && youtubeCues.length > 0) {
         return youtubeCues;
       }
-      const response = await requestTranscript(
-        videoId,
-        'vi',
-        preferNativeVi,
-      );
-      if (
-        loadedVideoId !== videoId ||
-        (settings?.preferVietnameseCaptions === true) !== preferNativeVi
-      ) {
+      if (youtubeCuesFinal) {
         return null;
       }
-      if (
-        response !== null &&
-        response.ok &&
-        response.result.ok &&
-        response.result.videoId === videoId &&
-        response.result.lang.toLowerCase().startsWith('vi')
-      ) {
-        youtubeCues = response.result.segments;
-        return youtubeCues;
+      const now = Date.now();
+      if (now < youtubeCuesNextAt) {
+        scheduleCueRetry();
+        return null;
       }
-      // Cache the failure so every subtitle change does not refetch it. A new
-      // video or a translation-settings change clears this.
-      youtubeCues = [];
-      return null;
+
+      const key = `${videoId}|${preferNativeVi ? 'native' : 'auto'}`;
+      if (youtubeCuesJob !== null) {
+        // A seek made while the fetch is in flight should share its result
+        // instead of losing the sentence waiting for it.
+        return youtubeCuesJob.key === key ? youtubeCuesJob.promise : null;
+      }
+
+      const job: {
+        key: string;
+        promise: Promise<Segment[] | null>;
+      } = { key, promise: Promise.resolve(null) };
+      youtubeCuesJob = job;
+      job.promise = (async (): Promise<Segment[] | null> => {
+        try {
+          const response = await requestTranscript(
+            videoId,
+            'vi',
+            preferNativeVi,
+          );
+          if (
+            loadedVideoId !== videoId ||
+            (settings?.preferVietnameseCaptions === true) !== preferNativeVi
+          ) {
+            return null;
+          }
+          if (
+            response !== null &&
+            response.ok &&
+            response.result.ok &&
+            response.result.videoId === videoId
+          ) {
+            if (response.result.lang.toLowerCase().startsWith('vi')) {
+              youtubeCues = response.result.segments;
+              youtubeCuesFinal = false;
+              cueFailures = 0;
+              youtubeCuesNextAt = 0;
+              clearCueRetry();
+              return youtubeCues;
+            }
+            // An old content script ignores `translateTo` and answers in
+            // English; retrying cannot change that build.
+            youtubeCues = [];
+            youtubeCuesFinal = true;
+            return null;
+          }
+
+          const reason: TranscriptFailureReason | 'fetch-failed' =
+            response !== null && response.ok && !response.result.ok
+              ? response.result.reason
+              : 'fetch-failed';
+          if (isFinalPageSubtitleTranslationFailure(reason)) {
+            youtubeCues = [];
+            youtubeCuesFinal = true;
+            cueFailures = 0;
+            youtubeCuesNextAt = 0;
+            clearCueRetry();
+            return null;
+          }
+
+          // Cache the failure but retry after a backoff: a cue fetch can race
+          // an ad, a SPA transition, or a slow caption track. A new video or a
+          // translation-settings change clears this.
+          cueFailures += 1;
+          youtubeCues = [];
+          youtubeCuesNextAt =
+            Date.now() + pageSubtitleTranslationRetryDelayMs(cueFailures);
+          scheduleCueRetry();
+          return null;
+        } finally {
+          if (youtubeCuesJob === job) {
+            youtubeCuesJob = null;
+          }
+        }
+      })();
+      return job.promise;
     };
 
     const readOnDeviceAvailability = async (): Promise<
@@ -543,13 +710,14 @@ export default defineContentScript({
 
     const updateTranslation = (segment: Segment): void => {
       clearTranslationTimer();
+      clearCueRetry();
       if (settings === null || !settings.translationEnabled) {
         translation = null;
         render();
         return;
       }
 
-      const key = `${loadedVideoId ?? ''}|${segment.id}|${settings.translationSource}|${segment.text}`;
+      const key = `${loadedVideoId ?? ''}|${segment.id}|${settings.translationSource}|${settings.preferVietnameseCaptions ? 'native' : 'auto'}|${segment.text}`;
       const cached = translationCache.get(key);
       if (cached !== undefined) {
         translation = cached;
@@ -594,53 +762,44 @@ export default defineContentScript({
       if (!active && startRetryId === null) {
         void start();
       }
-      if (videoId !== loadedVideoId && loadingVideoId !== videoId) {
-        void reload();
-        return;
-      }
 
+      // Check ads before any reload: a new video under a pre-roll ad has no
+      // usable runtime tracks yet, so fetching now would cache "no captions"
+      // and require a page reload. The ad ending starts the load instead.
       const ad = isAdShowing();
       if (ad !== adShowing) {
         adShowing = ad;
         if (ad) {
-          activeId = null;
-          text = '';
-          translation = null;
-          translationToken += 1;
-          clearTranslationTimer();
-          render();
+          clearSentence();
+        } else if (segments === null) {
+          // A load deferred or failed behind the ad gets a clean attempt now.
+          nextLoadAt = 0;
         }
       }
       if (ad) {
         return;
       }
 
+      if (videoId !== loadedVideoId && loadingVideoId !== videoId) {
+        void reload();
+        return;
+      }
       if (loadingVideoId === videoId) {
         return;
       }
 
       if (segments === null) {
-        if (text.length > 0) {
-          activeId = null;
-          text = '';
-          translation = null;
-          translationToken += 1;
-          clearTranslationTimer();
-          render();
+        if (Date.now() >= nextLoadAt) {
+          void reload();
+        } else {
+          clearSentence();
         }
         return;
       }
 
       const video = findVideo();
       if (video === null || !Number.isFinite(video.currentTime)) {
-        if (text.length > 0) {
-          activeId = null;
-          text = '';
-          translation = null;
-          translationToken += 1;
-          clearTranslationTimer();
-          render();
-        }
+        clearSentence();
         return;
       }
 
@@ -679,8 +838,13 @@ export default defineContentScript({
       if (translationChanged) {
         translationToken += 1;
         clearTranslationTimer();
+        clearCueRetry();
         translationCache.clear();
         youtubeCues = null;
+        youtubeCuesFinal = false;
+        youtubeCuesJob = null;
+        youtubeCuesNextAt = 0;
+        cueFailures = 0;
         onDeviceAvailability = null;
         onDevicePending = null;
         translation = null;
@@ -701,6 +865,7 @@ export default defineContentScript({
       void start();
 
       if (currentVideoId() !== loadedVideoId) {
+        nextLoadAt = 0;
         void reload();
       } else if (modeChanged || translationChanged) {
         tick();

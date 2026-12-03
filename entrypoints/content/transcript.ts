@@ -57,7 +57,9 @@ export async function fetchTranscript(
   const { translateTo, preferNativeVi = false } = options;
   const video = deps.findVideo();
   if (!video) {
-    return { ok: false, reason: 'no-captions' };
+    // A missing player is a DOM/navigation race, not a caption answer. Say
+    // so, so the panel and the page subtitle strip can retry or fall back.
+    return { ok: false, reason: 'fetch-failed' };
   }
   if (isLiveDuration(video.duration)) {
     return { ok: false, reason: 'live-unsupported' };
@@ -136,9 +138,13 @@ export async function fetchTranscript(
         return { ok: false, reason: 'empty-track' };
       }
     } else if (Date.now() >= deadline) {
+      // `no-captions` is final and stops retries/fallback, so only claim it
+      // when the player data actually belongs to the requested video. Missing
+      // or mismatched data means the SPA transition is still settling.
       return {
         ok: false,
-        reason: mismatched ? 'fetch-failed' : 'no-captions',
+        reason:
+          data === null || mismatched ? 'fetch-failed' : 'no-captions',
       };
     }
 

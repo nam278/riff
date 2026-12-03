@@ -477,6 +477,82 @@ describe('fetchTranscript translated captions', () => {
   });
 });
 
+describe('fetchTranscript SPA races', () => {
+  const VIDEO_ID = 'dQw4w9WgXcQ';
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function deps(overrides: Partial<TranscriptDeps> = {}): TranscriptDeps {
+    return {
+      findVideo: () => ({ duration: 598, paused: false } as HTMLVideoElement),
+      requestPlayerData: async () => PLAYER_DATA,
+      readCurrentVideoId: () => VIDEO_ID,
+      getDocumentTitle: () => 'A talk - YouTube',
+      ...overrides,
+    };
+  }
+
+  function startFakeClock(): void {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', { setTimeout, clearTimeout });
+  }
+
+  it('reports a missing player as a transient failure', async () => {
+    await expect(
+      fetchTranscript(VIDEO_ID, deps({ findVideo: () => null })),
+    ).resolves.toEqual({ ok: false, reason: 'fetch-failed' });
+  });
+
+  it('does not claim no-captions while the player relay is silent', async () => {
+    startFakeClock();
+    const result = fetchTranscript(
+      VIDEO_ID,
+      deps({ requestPlayerData: async () => null }),
+    );
+    await vi.advanceTimersByTimeAsync(5_100);
+    await expect(result).resolves.toEqual({
+      ok: false,
+      reason: 'fetch-failed',
+    });
+  });
+
+  it('does not claim no-captions for another video still in the player', async () => {
+    startFakeClock();
+    const result = fetchTranscript(
+      VIDEO_ID,
+      deps({
+        requestPlayerData: async () => ({
+          ...PLAYER_DATA,
+          videoId: 'oldVideo123',
+        }),
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(5_100);
+    await expect(result).resolves.toEqual({
+      ok: false,
+      reason: 'fetch-failed',
+    });
+  });
+
+  it('still answers no-captions for the right video without English', async () => {
+    startFakeClock();
+    const result = fetchTranscript(
+      VIDEO_ID,
+      deps({
+        requestPlayerData: async () => ({ ...PLAYER_DATA, tracks: [] }),
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(5_100);
+    await expect(result).resolves.toEqual({
+      ok: false,
+      reason: 'no-captions',
+    });
+  });
+});
+
 describe('player live cache', () => {
   const cache = (isLive: boolean, checkedAt: number) => ({
     videoId: 'live-1',
