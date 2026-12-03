@@ -259,9 +259,9 @@ export async function translatePageSubtitleWithAi(
 
 /**
  * Translate the next few subtitle sentences in one request. The cache helper
- * fills cached lines and asks the provider only for the rest; a failed batch
- * falls back to single requests. A partial result returns null so the content
- * script can run its own sequential fallback.
+ * fills cached lines and asks the provider only for the rest; this route leaves
+ * the per-sentence fallback to the content script. A partial result returns
+ * null so the content script can run its own sequential fallback.
  */
 export async function translatePageSubtitleBatchWithAi(
   videoId: string,

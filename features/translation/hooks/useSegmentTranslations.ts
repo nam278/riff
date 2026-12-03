@@ -561,6 +561,11 @@ export function useSegmentTranslations(
       skipIds,
     );
     if (targets.length === 0) {
+      // Nothing to warm now; release the attempt so a later segment/visible
+      // change in this generation can still plan a batch.
+      if (prefetchAttemptRef.current === attemptKey) {
+        prefetchAttemptRef.current = null;
+      }
       return;
     }
 

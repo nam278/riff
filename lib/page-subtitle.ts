@@ -328,7 +328,10 @@ export function isPageSubtitleAiResponse(
   return value.ok === false && typeof value.error === 'string';
 }
 
-/** Batch prefetch is bounded to the same three rows v1.18 warmed. */
+/**
+ * Wire-level alias of the shared planner constant; page-subtitle requests and
+ * responses are capped at the same batch size.
+ */
 export const PAGE_SUBTITLE_AI_BATCH_MAX = AI_TRANSLATION_BATCH_MAX;
 
 export type PageSubtitleAiBatchTarget = {

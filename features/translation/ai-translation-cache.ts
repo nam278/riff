@@ -238,8 +238,9 @@ export async function translateWithAiCache(input: {
 
 /**
  * Batch counterpart of `translateWithAiCache`: one load, one request for the
- * missing lines, one cache entry per sentence. A malformed/failed batch falls
- * back to the sequential single path, so a bad response never drops a line.
+ * missing lines, one cache entry per sentence. When the caller opts in, a
+ * malformed/failed batch falls back to the sequential single path; the page
+ * subtitle leaves that off because its content script owns the fallback.
  */
 export async function translateBatchWithAiCache(input: {
   videoId: string;
