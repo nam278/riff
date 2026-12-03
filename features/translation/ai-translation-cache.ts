@@ -3,8 +3,10 @@
  * by the active riff and the visible rows (ticket #36).
  *
  * The storage layer owns validation, TTL and LRU caps. This module keeps the
- * panel fast: one read per video seeds the existing session cache, and new
- * translations are written behind a short debounce. A `pagehide` /
+ * panel fast: each context seeds its session cache once per video, then
+ * refreshes the persistent document on a session miss so the panel and the
+ * background can see each other's entries. Writes are debounced for visible
+ * rows; the active riff flushes immediately, and a `pagehide` /
  * `visibilitychange` flush is registered by the companion hook.
  */
 
@@ -30,7 +32,7 @@ type PendingWrite = {
 let pending: PendingWrite | null = null;
 /** Writes are serialized so a clear cannot race an in-flight debounce flush. */
 let flushing: Promise<void> = Promise.resolve();
-/** One load per video; every config's entries are seeded into the session. */
+/** One load per context; a session miss forces a refresh of the video's document. */
 const loads = new Map<string, Promise<void>>();
 /** Makes a forced refresh win over an older in-flight load. */
 const loadSequences = new Map<string, number>();
@@ -64,9 +66,10 @@ export function invalidateAiTranslationCacheMemory(): void {
 }
 
 /**
- * Read a video's persistent cache once and merge it into the session cache.
- * A failed read is retried by the next translation request and never blocks
- * the request itself.
+ * Read a video's persistent cache and merge it into the session cache. A
+ * context loads once; `refresh` supersedes the existing read so a miss can
+ * pick up an entry another context persisted. A discarded refresh cannot seed
+ * after a newer one, and a failed read is retried by the next miss.
  */
 export function ensureAiTranslationCacheLoaded(
   videoId: string,
