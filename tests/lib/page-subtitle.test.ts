@@ -5,6 +5,8 @@ import {
   PAGE_SUBTITLE_SETTINGS_REQUEST,
   isFinalPageSubtitleTranscriptFailure,
   isFinalPageSubtitleTranslationFailure,
+  isPageSubtitleAiBatchRequest,
+  isPageSubtitleAiBatchResponse,
   isPageSubtitleAiRequest,
   isPageSubtitleAiResponse,
   isPageSubtitleSettings,
@@ -17,7 +19,6 @@ import {
   pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
   samePageSubtitleSettings,
-  upcomingPageSubtitleSegments,
   type PageSubtitleSettings,
 } from '@/lib/page-subtitle';
 import { DEFAULT_PAGE_SUBTITLE_STYLE } from '@/lib/page-subtitle-style';
@@ -210,57 +211,6 @@ describe('isPageSubtitleSettings', () => {
   });
 });
 
-describe('upcomingPageSubtitleSegments', () => {
-  const segments = [
-    { id: 'seg_0', startMs: 0, endMs: 1_000, text: 'One' },
-    { id: 'seg_1', startMs: 1_000, endMs: 2_000, text: 'Two' },
-    { id: 'seg_2', startMs: 2_000, endMs: 3_000, text: 'Three' },
-    { id: 'seg_3', startMs: 3_000, endMs: 4_000, text: 'Four' },
-    { id: 'seg_4', startMs: 4_000, endMs: 5_000, text: 'Five' },
-    { id: 'seg_5', startMs: 5_000, endMs: 6_000, text: 'Six' },
-  ];
-
-  it('returns the next three sentences after the active one, in order', () => {
-    expect(
-      upcomingPageSubtitleSegments(segments, 'seg_0').map(
-        (segment) => segment.id,
-      ),
-    ).toEqual(['seg_1', 'seg_2', 'seg_3']);
-  });
-
-  it('skips empty text so three real sentences are still warmed', () => {
-    const withBlank = [
-      { id: 'seg_0', startMs: 0, endMs: 1_000, text: 'One' },
-      { id: 'seg_1', startMs: 1_000, endMs: 2_000, text: 'Two' },
-      { id: 'seg_2', startMs: 2_000, endMs: 3_000, text: '   ' },
-      { id: 'seg_3', startMs: 3_000, endMs: 4_000, text: 'Four' },
-      { id: 'seg_4', startMs: 4_000, endMs: 5_000, text: 'Five' },
-    ];
-    expect(
-      upcomingPageSubtitleSegments(withBlank, 'seg_0').map(
-        (segment) => segment.text,
-      ),
-    ).toEqual(['Two', 'Four', 'Five']);
-  });
-
-  it('returns fewer rows near the end and nothing for an unknown active id', () => {
-    expect(
-      upcomingPageSubtitleSegments(segments, 'seg_3').map(
-        (segment) => segment.id,
-      ),
-    ).toEqual(['seg_4', 'seg_5']);
-    expect(upcomingPageSubtitleSegments(segments, 'seg_5')).toEqual([]);
-    expect(upcomingPageSubtitleSegments(segments, 'seg_missing')).toEqual([]);
-    expect(upcomingPageSubtitleSegments(null, 'seg_0')).toEqual([]);
-  });
-
-  it('honours the requested count', () => {
-    expect(upcomingPageSubtitleSegments(segments, 'seg_0', 1)).toHaveLength(1);
-    expect(upcomingPageSubtitleSegments(segments, 'seg_0', 0)).toEqual([]);
-    expect(upcomingPageSubtitleSegments(segments, 'seg_0', -1)).toEqual([]);
-  });
-});
-
 describe('page subtitle retry policy', () => {
   it('treats no-captions as final unless an ad owns the player', () => {
     expect(isFinalPageSubtitleTranscriptFailure('no-captions')).toBe(true);
@@ -448,6 +398,62 @@ describe('message guards', () => {
     expect(isPageSubtitleAiResponse({ ok: true, translation: ' ' })).toBe(false);
     expect(
       isPageSubtitleAiResponse({ ok: false, error: 'not-configured' }),
+    ).toBe(true);
+  });
+
+  it('validates the bounded AI batch seam', () => {
+    const target = { text: 'Hello.', context: '' };
+    expect(
+      isPageSubtitleAiBatchRequest({
+        type: 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH',
+        videoId: 'dQw4w9WgXcQ',
+        targets: [target, { text: 'Next.', context: 'Hello.' }],
+      }),
+    ).toBe(true);
+    expect(
+      isPageSubtitleAiBatchRequest({
+        type: 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH',
+        videoId: 'dQw4w9WgXcQ',
+        targets: [],
+      }),
+    ).toBe(false);
+    expect(
+      isPageSubtitleAiBatchRequest({
+        type: 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH',
+        videoId: 'dQw4w9WgXcQ',
+        targets: [target, target, target, target],
+      }),
+    ).toBe(false);
+    expect(
+      isPageSubtitleAiBatchRequest({
+        type: 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH',
+        videoId: 'dQw4w9WgXcQ',
+        targets: [{ text: '  ', context: '' }],
+      }),
+    ).toBe(false);
+    expect(
+      isPageSubtitleAiBatchRequest({
+        type: 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH',
+        videoId: 'dQw4w9WgXcQ',
+        targets: [{ text: 'Hello.' }],
+      }),
+    ).toBe(false);
+
+    expect(
+      isPageSubtitleAiBatchResponse({
+        ok: true,
+        translations: ['Xin chào.', 'Tiếp theo.'],
+      }),
+    ).toBe(true);
+    expect(
+      isPageSubtitleAiBatchResponse({ ok: true, translations: [] }),
+    ).toBe(false);
+    expect(
+      isPageSubtitleAiBatchResponse({ ok: true, translations: ['Xin chào.', ''] }),
+    ).toBe(false);
+    expect(isPageSubtitleAiBatchResponse({ ok: true })).toBe(false);
+    expect(
+      isPageSubtitleAiBatchResponse({ ok: false, error: 'ai-failed' }),
     ).toBe(true);
   });
 });

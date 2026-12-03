@@ -8,6 +8,7 @@ import {
   TRANSLATION_TARGET_LANG,
   YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
+  nextAiContextTargets,
   onDeviceStatusCopy,
   orderSegmentTranslationQueue,
   previousSegmentText,
@@ -269,6 +270,42 @@ describe('previousSegmentText', () => {
     expect(previousSegmentText(segments, 'missing')).toBe('');
     expect(previousSegmentText(segments, null)).toBe('');
     expect(previousSegmentText([], 'a')).toBe('');
+  });
+});
+
+describe('nextAiContextTargets', () => {
+  const segments = [
+    { id: 'a', text: 'First.' },
+    { id: 'b', text: 'Second.' },
+    { id: 'c', text: '   ' },
+    { id: 'd', text: 'Fourth.' },
+    { id: 'e', text: 'Fifth.' },
+    { id: 'f', text: 'Sixth.' },
+  ];
+
+  it('returns the next three non-empty sentences with active-to-target context', () => {
+    expect(nextAiContextTargets(segments, 'a')).toEqual([
+      { id: 'b', text: 'Second.', context: 'First.' },
+      { id: 'd', text: 'Fourth.', context: 'Second.' },
+      { id: 'e', text: 'Fifth.', context: 'Fourth.' },
+    ]);
+  });
+
+  it('returns fewer rows near the end and nothing for unknown/missing ids', () => {
+    expect(nextAiContextTargets(segments, 'e').map((item) => item.id)).toEqual([
+      'f',
+    ]);
+    expect(nextAiContextTargets(segments, 'f')).toEqual([]);
+    expect(nextAiContextTargets(segments, 'missing')).toEqual([]);
+    expect(nextAiContextTargets(segments, null)).toEqual([]);
+    expect(nextAiContextTargets([], 'a')).toEqual([]);
+  });
+
+  it('honours the requested count and keeps empty active context empty', () => {
+    expect(nextAiContextTargets(segments, 'a', 1)).toHaveLength(1);
+    expect(nextAiContextTargets(segments, 'a', 0)).toEqual([]);
+    expect(nextAiContextTargets(segments, 'a', -1)).toEqual([]);
+    expect(nextAiContextTargets(segments, 'c')[0]?.context).toBe('');
   });
 });
 

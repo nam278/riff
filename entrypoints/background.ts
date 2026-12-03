@@ -36,6 +36,7 @@ import {
 } from '../lib/lookup-settings';
 import type { Msg, RouteError } from '../lib/messages';
 import {
+  isPageSubtitleAiBatchRequest,
   isPageSubtitleAiRequest,
   isPageSubtitleSettingsRequest,
   isPageSubtitleTranscriptRequest,
@@ -46,7 +47,10 @@ import {
 } from '../lib/page-subtitle';
 import { getRiffStorage, isAiTranslationKey } from '../lib/storage';
 import { invalidateAiTranslationCacheMemory } from '../features/translation/ai-translation-cache';
-import { translatePageSubtitleWithAi } from './background/ai-translation';
+import {
+  translatePageSubtitleBatchWithAi,
+  translatePageSubtitleWithAi,
+} from './background/ai-translation';
 
 let lastLookupSettings: PageLookupSettings | null = null;
 let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
@@ -183,6 +187,20 @@ function handleMessage(
 
   // AI translation lives here because the content script cannot read the key
   // and YouTube's CSP can block the provider request.
+  if (isPageSubtitleAiBatchRequest(message)) {
+    void translatePageSubtitleBatchWithAi(
+      message.videoId,
+      message.targets,
+    ).then(
+      (translations) =>
+        translations === null
+          ? sendResponse({ ok: false, error: 'ai-failed' })
+          : sendResponse({ ok: true, translations }),
+      () => sendResponse({ ok: false, error: 'ai-failed' }),
+    );
+    return true;
+  }
+
   if (isPageSubtitleAiRequest(message)) {
     void translatePageSubtitleWithAi(
       message.videoId,

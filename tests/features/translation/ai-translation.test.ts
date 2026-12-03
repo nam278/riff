@@ -4,9 +4,11 @@ import {
   AI_TRANSLATION_SYSTEM_PROMPT,
   aiTranslationCacheKey,
   aiTranslationFailureCopy,
+  buildAiTranslationBatchMessages,
   buildAiTranslationMessages,
   fnv1a,
   normalizeAiTranslation,
+  parseAiTranslationBatch,
   readAiTranslationCache,
   writeAiTranslationCache,
 } from '@/features/translation/ai-translation';
@@ -54,6 +56,70 @@ describe('AI translation prompt', () => {
     expect(normalizeAiTranslation('  xin chào  ')).toBe('xin chào');
     expect(normalizeAiTranslation('```vi\nxin chào\n```')).toBe('xin chào');
     expect(normalizeAiTranslation('```\n```')).toBe('');
+  });
+});
+
+describe('AI translation batch prompt and parser', () => {
+  const targets = [
+    { text: 'It was raining.', context: 'We stayed inside.' },
+    { text: 'We left early.', context: 'It was raining.' },
+    { text: 'The road was empty.', context: 'We left early.' },
+  ];
+
+  it('numbers targets and carries each line’s own context', () => {
+    const messages = buildAiTranslationBatchMessages(targets);
+
+    expect(messages).toHaveLength(2);
+    expect(messages[0]?.role).toBe('system');
+    expect(messages[0]?.content).toContain('Anh–Việt');
+    expect(messages[0]?.content).toContain('JSON array gồm 3');
+    expect(messages[0]?.content).toContain('không markdown');
+    expect(messages[1]?.content).toContain(
+      'Câu trước chỉ là ngữ cảnh; chỉ dịch các câu được đánh số.',
+    );
+    expect(messages[1]?.content).toContain(
+      '1.\nNgữ cảnh: We stayed inside.\nCâu cần dịch: It was raining.',
+    );
+    expect(messages[1]?.content).toContain(
+      '2.\nNgữ cảnh: It was raining.\nCâu cần dịch: We left early.',
+    );
+    expect(messages[1]?.content).not.toContain('full transcript');
+  });
+
+  it('omits empty context and trims the target', () => {
+    const messages = buildAiTranslationBatchMessages([
+      { text: '  Hello.  ', context: '  ' },
+    ]);
+
+    expect(messages[1]?.content).toBe(
+      'Câu trước chỉ là ngữ cảnh; chỉ dịch các câu được đánh số.\n\n1.\nCâu cần dịch: Hello.',
+    );
+  });
+
+  it('parses a strict array of non-empty strings', () => {
+    expect(parseAiTranslationBatch('["Xin chào.","Tiếp theo."]', 2)).toEqual([
+      'Xin chào.',
+      'Tiếp theo.',
+    ]);
+    expect(
+      parseAiTranslationBatch('```json\n["Xin chào.","Tiếp theo."]\n```', 2),
+    ).toEqual(['Xin chào.', 'Tiếp theo.']);
+    expect(
+      parseAiTranslationBatch('```\n["Xin chào."]\n```', 1),
+    ).toEqual(['Xin chào.']);
+  });
+
+  it('rejects prose, wrong count, empty lines, wrong types and bad JSON', () => {
+    expect(
+      parseAiTranslationBatch('Here: ["Xin chào."]', 1),
+    ).toBeNull();
+    expect(parseAiTranslationBatch('["Xin chào."]', 2)).toBeNull();
+    expect(parseAiTranslationBatch('["Xin chào.",""]', 2)).toBeNull();
+    expect(parseAiTranslationBatch('["Xin chào.", 3]', 2)).toBeNull();
+    expect(parseAiTranslationBatch('["Xin chào."] trailing', 1)).toBeNull();
+    expect(parseAiTranslationBatch('{bad json}', 1)).toBeNull();
+    expect(parseAiTranslationBatch('[]', 0)).toBeNull();
+    expect(parseAiTranslationBatch('[]', -1)).toBeNull();
   });
 });
 

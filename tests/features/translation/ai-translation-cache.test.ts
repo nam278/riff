@@ -11,6 +11,7 @@ const storage = vi.hoisted(() => ({
 
 const request = vi.hoisted(() => ({
   requestAiTranslation: vi.fn(),
+  requestAiTranslationBatch: vi.fn(),
 }));
 
 vi.mock('@/lib/storage', () => ({
@@ -25,12 +26,14 @@ vi.mock('@/features/translation/ai-translation', async (importOriginal) => {
   return {
     ...actual,
     requestAiTranslation: request.requestAiTranslation,
+    requestAiTranslationBatch: request.requestAiTranslationBatch,
   };
 });
 
 import {
   aiTranslationCacheKey,
   readAiTranslationCache,
+  writeAiTranslationCache,
 } from '@/features/translation/ai-translation';
 import {
   clearPersistentAiTranslationCache,
@@ -40,6 +43,7 @@ import {
   getAiTranslationCacheGeneration,
   invalidateAiTranslationCacheMemory,
   recordAiTranslation,
+  translateBatchWithAiCache,
   translateWithAiCache,
 } from '@/features/translation/ai-translation-cache';
 
@@ -93,12 +97,37 @@ function translateInput(overrides: {
   };
 }
 
+function keyFor(text: string, context = ''): string {
+  return aiTranslationCacheKey({
+    providerId: provider.id,
+    modelId: model.id,
+    effort: 'low',
+    text,
+    context,
+  });
+}
+
+function batchInput(
+  targets: Array<{ text: string; context: string }>,
+) {
+  return {
+    videoId: 'video-1',
+    provider,
+    model,
+    effort: 'low',
+    apiKey: 'secret',
+    sessionId: 'session',
+    targets,
+  };
+}
+
 beforeEach(async () => {
   vi.useFakeTimers();
   storage.getAiTranslations.mockReset().mockResolvedValue(null);
   storage.putAiTranslations.mockReset().mockResolvedValue(undefined);
   storage.clearAiTranslations.mockReset().mockResolvedValue(undefined);
   request.requestAiTranslation.mockReset();
+  request.requestAiTranslationBatch.mockReset();
   await clearPersistentAiTranslationCache();
 });
 
@@ -396,5 +425,98 @@ describe('AI translation persistent cache', () => {
     expect(readAiTranslationCache(REQUEST_KEY)).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1000);
     expect(storage.putAiTranslations).not.toHaveBeenCalled();
+  });
+});
+
+describe('AI translation batch cache', () => {
+  const targets = [
+    { text: 'hello', context: 'before' },
+    { text: 'world', context: 'hello' },
+  ];
+
+  it('returns session hits without loading or calling the provider', async () => {
+    writeAiTranslationCache(keyFor('hello', 'before'), 'xin chào');
+    writeAiTranslationCache(keyFor('world', 'hello'), 'thế giới');
+
+    await expect(translateBatchWithAiCache(batchInput(targets))).resolves.toEqual(
+      ['xin chào', 'thế giới'],
+    );
+    expect(storage.getAiTranslations).not.toHaveBeenCalled();
+    expect(request.requestAiTranslationBatch).not.toHaveBeenCalled();
+    expect(request.requestAiTranslation).not.toHaveBeenCalled();
+  });
+
+  it('requests only missing lines in one batch and records each', async () => {
+    writeAiTranslationCache(keyFor('hello', 'before'), 'xin chào');
+    request.requestAiTranslationBatch.mockResolvedValue(['thế giới']);
+
+    await expect(translateBatchWithAiCache(batchInput(targets))).resolves.toEqual(
+      ['xin chào', 'thế giới'],
+    );
+
+    expect(request.requestAiTranslationBatch).toHaveBeenCalledTimes(1);
+    expect(request.requestAiTranslationBatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targets: [{ text: 'world', context: 'hello' }],
+      }),
+    );
+    expect(readAiTranslationCache(keyFor('world', 'hello'))).toBe('thế giới');
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(storage.putAiTranslations).toHaveBeenCalledTimes(1);
+    expect(storage.putAiTranslations).toHaveBeenCalledWith('video-1', {
+      [keyFor('world', 'hello')]: expect.objectContaining({
+        translation: 'thế giới',
+      }),
+    });
+  });
+
+  it('falls back to single requests when the batch is invalid', async () => {
+    request.requestAiTranslationBatch.mockResolvedValue(null);
+    request.requestAiTranslation.mockImplementation(
+      async (input: { text: string; context: string }) => ({
+        cacheKey: keyFor(input.text, input.context),
+        translation: `vi:${input.text}`,
+      }),
+    );
+
+    await expect(translateBatchWithAiCache(batchInput(targets))).resolves.toEqual(
+      ['vi:hello', 'vi:world'],
+    );
+
+    expect(request.requestAiTranslation).toHaveBeenCalledTimes(2);
+    expect(request.requestAiTranslation).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ text: 'hello', context: 'before' }),
+    );
+    expect(request.requestAiTranslation).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ text: 'world', context: 'hello' }),
+    );
+  });
+
+  it('falls back to single requests when the provider throws', async () => {
+    request.requestAiTranslationBatch.mockRejectedValue(new Error('network'));
+    request.requestAiTranslation.mockResolvedValue({
+      cacheKey: keyFor('hello', 'before'),
+      translation: 'xin chào',
+    });
+
+    await expect(translateBatchWithAiCache(batchInput([targets[0]!]))).resolves.toEqual(
+      ['xin chào'],
+    );
+    expect(request.requestAiTranslation).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns null for a line the fallback cannot translate', async () => {
+    request.requestAiTranslationBatch.mockResolvedValue(null);
+    request.requestAiTranslation.mockResolvedValue({
+      cacheKey: keyFor('hello', 'before'),
+      translation: null,
+    });
+
+    await expect(translateBatchWithAiCache(batchInput([targets[0]!]))).resolves.toEqual(
+      [null],
+    );
   });
 });

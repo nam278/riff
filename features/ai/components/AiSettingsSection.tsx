@@ -486,7 +486,8 @@ export function AiSettingsSection({
         máy này, không đồng bộ và không được mã hoá — ai mở được profile Chrome
         có thể đọc chúng. Chỉ khi bật nguồn dịch AI, câu đang chọn, câu trước đó
         làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trên thanh phụ
-        đề mới được gửi tới {ai.providerLabel}; prompt `/btw` tuỳ chỉnh được gửi
+        đề (một request batch) mới được gửi tới {ai.providerLabel}; prompt
+        `/btw` tuỳ chỉnh được gửi
         cùng mỗi request
         `/btw`.
         {ai.providerNote ? ` ${ai.providerNote}` : ''}

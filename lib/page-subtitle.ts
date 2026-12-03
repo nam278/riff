@@ -282,43 +282,6 @@ export function isPageSubtitleTranscriptResponse(
 }
 
 /**
- * The next sentences the strip warms for AI translation. Prefetching three
- * rows keeps the provider latency off the sentences the learner is about to
- * see. Empty text is skipped so prefetching still finds three real sentences,
- * and an unknown active id returns nothing instead of guessing from the clock.
- */
-export function upcomingPageSubtitleSegments(
-  segments: readonly Segment[] | null | undefined,
-  activeId: string | null,
-  count = 3,
-): Segment[] {
-  if (segments === null || segments === undefined || activeId === null) {
-    return [];
-  }
-  const limit = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
-  if (limit === 0) {
-    return [];
-  }
-  const activeIndex = segments.findIndex((segment) => segment.id === activeId);
-  if (activeIndex < 0) {
-    return [];
-  }
-
-  const upcoming: Segment[] = [];
-  for (
-    let index = activeIndex + 1;
-    index < segments.length && upcoming.length < limit;
-    index += 1
-  ) {
-    const segment = segments[index];
-    if (segment !== undefined && segment.text.trim().length > 0) {
-      upcoming.push(segment);
-    }
-  }
-  return upcoming;
-}
-
-/**
  * AI translation runs in the background because the content script can neither
  * read the key nor reliably reach the provider under YouTube's CSP. The current
  * sentence plus up to three prefetched rows cross this seam; the key stays in
@@ -361,6 +324,69 @@ export function isPageSubtitleAiResponse(
       value.translation === null ||
       (typeof value.translation === 'string' &&
         value.translation.trim().length > 0)
+    );
+  }
+  return value.ok === false && typeof value.error === 'string';
+}
+
+/** Batch prefetch is bounded to the same three rows v1.18 warmed. */
+export const PAGE_SUBTITLE_AI_BATCH_MAX = 3;
+
+export type PageSubtitleAiBatchTarget = {
+  text: string;
+  context: string;
+};
+
+export type PageSubtitleAiBatchRequest = {
+  type: 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH';
+  videoId: string;
+  targets: PageSubtitleAiBatchTarget[];
+};
+
+export type PageSubtitleAiBatchResponse =
+  | { ok: true; translations: string[] }
+  | { ok: false; error: string };
+
+export function isPageSubtitleAiBatchRequest(
+  value: unknown,
+): value is PageSubtitleAiBatchRequest {
+  if (
+    !isRecord(value) ||
+    value.type !== 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH' ||
+    typeof value.videoId !== 'string' ||
+    value.videoId.length === 0 ||
+    !Array.isArray(value.targets) ||
+    value.targets.length === 0 ||
+    value.targets.length > PAGE_SUBTITLE_AI_BATCH_MAX
+  ) {
+    return false;
+  }
+  return value.targets.every((target) => {
+    return (
+      isRecord(target) &&
+      typeof target.text === 'string' &&
+      target.text.trim().length > 0 &&
+      typeof target.context === 'string'
+    );
+  });
+}
+
+export function isPageSubtitleAiBatchResponse(
+  value: unknown,
+): value is PageSubtitleAiBatchResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.ok === true) {
+    return (
+      Array.isArray(value.translations) &&
+      value.translations.length > 0 &&
+      value.translations.length <= PAGE_SUBTITLE_AI_BATCH_MAX &&
+      value.translations.every(
+        (translation) =>
+          typeof translation === 'string' &&
+          translation.trim().length > 0,
+      )
     );
   }
   return value.ok === false && typeof value.error === 'string';

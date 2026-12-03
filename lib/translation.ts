@@ -208,6 +208,56 @@ export function previousSegmentText(
   return segments[index - 1]?.text.trim() ?? '';
 }
 
+export type AiTranslationContextTarget = {
+  id: string;
+  text: string;
+  /** Previous English sentence, or the active sentence for the first target. */
+  context: string;
+};
+
+/**
+ * The next `count` non-empty sentences after the active one, each carrying the
+ * sentence before it. This is the single prefetch planner for the page
+ * subtitle and the side panel; known ignores unknown/empty active ids.
+ */
+export function nextAiContextTargets(
+  segments: readonly Pick<Segment, 'id' | 'text'>[],
+  activeId: string | null,
+  count = 3,
+): AiTranslationContextTarget[] {
+  if (activeId === null) {
+    return [];
+  }
+  const limit = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  if (limit === 0) {
+    return [];
+  }
+  const activeIndex = segments.findIndex((segment) => segment.id === activeId);
+  if (activeIndex < 0) {
+    return [];
+  }
+
+  let context = segments[activeIndex]?.text.trim() ?? '';
+  const targets: AiTranslationContextTarget[] = [];
+  for (
+    let index = activeIndex + 1;
+    index < segments.length && targets.length < limit;
+    index += 1
+  ) {
+    const segment = segments[index];
+    if (segment === undefined) {
+      continue;
+    }
+    const text = segment.text.trim();
+    if (text.length === 0) {
+      continue;
+    }
+    targets.push({ id: segment.id, text: segment.text, context });
+    context = text;
+  }
+  return targets;
+}
+
 /**
  * Pick the visible rows that still need an on-device translation, in document
  * order. The active riff is the card's job, so it stays out of this queue.
