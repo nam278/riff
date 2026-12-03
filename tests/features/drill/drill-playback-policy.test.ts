@@ -69,6 +69,9 @@ describe('panel hide', () => {
       hideStopAction({ drill: true, abaRunning: false, loopPhase: 'idle' }),
     ).toBe('ignore');
     expect(
+      hideStopAction({ drill: true, abaRunning: false, loopPhase: 'done' }),
+    ).toBe('ignore');
+    expect(
       hideStopAction({ drill: false, abaRunning: false, loopPhase: 'playing' }),
     ).toBe('ignore');
     expect(
