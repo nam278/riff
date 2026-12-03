@@ -5,8 +5,32 @@
  * be tested without a DOM/media harness.
  */
 
+import type { DrillPhase } from '../../lib/drill';
+import type { LoopPhase } from '../../lib/loop';
+
 export type DrillPlaybackKind = 'take' | 'sequence';
 export type DrillPlaybackOwner = 'idle' | DrillPlaybackKind;
+
+/**
+ * Hiding the side panel must silence everything the drill owns. The sample
+ * loop reports through `view.loopPhase`; take-only and A/B/A playback live
+ * inside `useDrillPlayback`. Xem keeps its continuous video because the panel
+ * has no drill capability there.
+ */
+export function hideStopAction(input: {
+  drill: boolean;
+  abaRunning: boolean;
+  loopPhase: LoopPhase;
+}): 'stop' | 'ignore' {
+  if (!input.drill) {
+    return 'ignore';
+  }
+  return input.abaRunning ||
+    input.loopPhase === 'playing' ||
+    input.loopPhase === 'gap'
+    ? 'stop'
+    : 'ignore';
+}
 
 /**
  * Both explicit commands own the speaker while they run. The same command is
@@ -22,8 +46,6 @@ export function playbackDecision(
   }
   return owner === requested ? 'ignore' : 'preempt';
 }
-
-import type { DrillPhase } from '../../lib/drill';
 
 /**
  * `Nghe mẫu` must arm the machine before playing when the drill is not

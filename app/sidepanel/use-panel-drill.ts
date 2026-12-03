@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
+  hideStopAction,
   sampleStartAction,
   takeSelectionDecision,
   transitionPlayback,
@@ -74,6 +75,37 @@ export function usePanelDrill(state: PanelState) {
     stopRiff: session.stopRiff,
     playRangeOnce: session.playRangeOnce,
   });
+
+  // Chrome can hide the side panel without unmounting it. Drill playback
+  // (sample, take audio or A/B/A) must stop then; Xem keeps its continuous
+  // video because the panel owns no drill playback there.
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'hidden') {
+        return;
+      }
+      if (
+        hideStopAction({
+          drill: modeCapabilities.drill,
+          abaRunning: aba.running,
+          loopPhase: view.loopPhase,
+        }) === 'stop'
+      ) {
+        aba.cancel();
+        void session.stopRiff();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [
+    aba.cancel,
+    aba.running,
+    modeCapabilities.drill,
+    session.stopRiff,
+    view.loopPhase,
+  ]);
 
   const lastVideoIdRef = useRef(view.videoId);
   useEffect(() => {

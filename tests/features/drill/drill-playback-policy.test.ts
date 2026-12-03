@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  hideStopAction,
   playbackDecision,
   sampleStartAction,
   takeSelectionDecision,
@@ -45,5 +46,33 @@ describe('take selection', () => {
     expect(takeSelectionDecision(1, 1)).toBe('ignore');
     expect(takeSelectionDecision(1, 2)).toBe('select');
     expect(takeSelectionDecision(null, 2)).toBe('select');
+  });
+});
+
+describe('panel hide', () => {
+  it('stops a running take, A/B/A or sample loop in a drill mode', () => {
+    for (const loopPhase of ['idle', 'playing', 'gap', 'done'] as const) {
+      expect(
+        hideStopAction({ drill: true, abaRunning: true, loopPhase }),
+      ).toBe('stop');
+    }
+    expect(
+      hideStopAction({ drill: true, abaRunning: false, loopPhase: 'playing' }),
+    ).toBe('stop');
+    expect(
+      hideStopAction({ drill: true, abaRunning: false, loopPhase: 'gap' }),
+    ).toBe('stop');
+  });
+
+  it('leaves silence and Xem playback alone', () => {
+    expect(
+      hideStopAction({ drill: true, abaRunning: false, loopPhase: 'idle' }),
+    ).toBe('ignore');
+    expect(
+      hideStopAction({ drill: false, abaRunning: false, loopPhase: 'playing' }),
+    ).toBe('ignore');
+    expect(
+      hideStopAction({ drill: false, abaRunning: true, loopPhase: 'idle' }),
+    ).toBe('ignore');
   });
 });
