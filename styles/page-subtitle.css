@@ -172,6 +172,34 @@
 }
 
 /*
+ * v1.16: when a lookup card is open, `PageLookupOverlay` promotes this
+ * wrapper to the top layer with the Popover API. That escapes every
+ * player/page stacking context (controls, settings menu, masthead, dialogs)
+ * while remaining inside `#movie_player`, so the card still shows in
+ * fullscreen. The max z-index below is the fallback when the top layer is
+ * unavailable.
+ */
+.riff-page-subtitle [popover].riff-page-lookup {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.riff-page-subtitle [popover].riff-page-lookup:not(:popover-open) {
+  display: none;
+}
+
+/*
  * Lookup cards are fixed-position siblings of the strip. Lift them above
  * YouTube's masthead/player chrome without giving the strip itself a stacking
  * context that would cover the page header.

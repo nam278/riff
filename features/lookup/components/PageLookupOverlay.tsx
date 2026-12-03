@@ -5,7 +5,13 @@
  * read the access-restricted `chrome.storage.local`.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
@@ -30,6 +36,7 @@ export function PageLookupOverlay({
   selectionRoot = null,
   enabled,
   ignoreSelector,
+  topLayer = false,
 }: {
   settings: PageLookupSettings;
   shadowRoot?: ShadowRoot | null;
@@ -39,10 +46,17 @@ export function PageLookupOverlay({
   enabled?: boolean;
   /** Ignore gestures from another Riff surface (page-wide overlay only). */
   ignoreSelector?: string;
+  /**
+   * Raise the card stack into the top layer while cards exist. The page
+   * subtitle uses this so no player/page stacking context can cover it; the
+   * max z-index rule in page-subtitle.css stays as the fallback.
+   */
+  topLayer?: boolean;
 }) {
   const [prefersDark, setPrefersDark] = useState(
     () => window.matchMedia(DARK_QUERY).matches,
   );
+  const stackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const media = window.matchMedia(DARK_QUERY);
@@ -97,10 +111,69 @@ export function PageLookupOverlay({
     };
   }, [closeAll]);
 
+  const cardCount = lookup.cards.length;
+  useLayoutEffect(() => {
+    if (!topLayer) {
+      return;
+    }
+    const stack = stackRef.current;
+    if (stack === null) {
+      return;
+    }
+    stack.setAttribute('popover', 'manual');
+    if (
+      typeof stack.showPopover !== 'function' ||
+      typeof stack.hidePopover !== 'function'
+    ) {
+      return;
+    }
+    try {
+      const open = stack.matches(':popover-open');
+      if (cardCount > 0 && !open) {
+        stack.showPopover();
+      } else if (cardCount === 0 && open) {
+        stack.hidePopover();
+      }
+    } catch {
+      // Browsers that refuse the top layer keep the fixed max z-index rule.
+    }
+  }, [cardCount, topLayer]);
+
+  useEffect(() => {
+    if (!topLayer) {
+      return;
+    }
+    const keepAboveFullscreen = (): void => {
+      const stack = stackRef.current;
+      if (
+        stack === null ||
+        typeof stack.showPopover !== 'function' ||
+        typeof stack.hidePopover !== 'function'
+      ) {
+        return;
+      }
+      try {
+        if (!stack.matches(':popover-open')) {
+          return;
+        }
+        // The Fullscreen API adds its element to the top layer after the
+        // popover; re-showing the manual popover puts it back on top.
+        stack.hidePopover();
+        stack.showPopover();
+      } catch {
+        // The fixed max z-index rule remains the fallback.
+      }
+    };
+    document.addEventListener('fullscreenchange', keepAboveFullscreen);
+    return () =>
+      document.removeEventListener('fullscreenchange', keepAboveFullscreen);
+  }, [topLayer]);
+
   return (
     <div
       className={cn('riff-page-lookup font-sans', resolved === 'dark' && 'dark')}
       data-theme-style={settings.themeStyle}
+      ref={stackRef}
       style={{ colorScheme: resolved }}
     >
       <LookupStack
