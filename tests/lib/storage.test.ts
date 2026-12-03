@@ -244,6 +244,42 @@ describe('createRiffStorage', () => {
     });
   });
 
+  it('returns fresh nested style defaults instead of aliasing the constant', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.pageSubtitleStyle;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+    const storage = createRiffStorage(area);
+
+    const first = await storage.getIndex();
+    const second = await storage.getIndex();
+
+    expect(first.settings.pageSubtitleStyle).not.toBe(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+    expect(first.settings.pageSubtitleStyle).not.toBe(
+      second.settings.pageSubtitleStyle,
+    );
+    expect(first.settings.pageSubtitleStyle.en).not.toBe(
+      second.settings.pageSubtitleStyle.en,
+    );
+
+    first.settings.pageSubtitleStyle.en.fontWeight = 900;
+    first.settings.pageSubtitleStyle.background.mode = 'custom';
+    expect(DEFAULT_PAGE_SUBTITLE_STYLE.en.fontWeight).toBe(500);
+    expect(DEFAULT_PAGE_SUBTITLE_STYLE.background.mode).toBe('auto');
+    expect((await storage.getIndex()).settings.pageSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+  });
+
   it('accepts only segment ids derived from startMs', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);

@@ -105,6 +105,13 @@
   margin: 0;
   text-wrap: balance;
   overflow-wrap: break-word;
+  /*
+   * v1.17 presets rely on synthesis: Bangers ships only a 400 normal face,
+   * Nunito has no italic. The bar inherits `font-synthesis: none`, so opt the
+   * lines back in; default Roboto 500/400 normal renders as before when the
+   * matching faces exist.
+   */
+  font-synthesis: weight style;
 }
 
 .riff-page-subtitle__en {

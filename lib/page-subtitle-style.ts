@@ -50,6 +50,20 @@ export type PageSubtitleStyle = {
   background: PageSubtitleBackground;
 };
 
+/**
+ * Shared with the persisted-settings zod schema so storage and the content
+ * guard cannot accept different styles.
+ */
+export const PAGE_SUBTITLE_HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+export const PAGE_SUBTITLE_WEIGHT_MIN = 300;
+export const PAGE_SUBTITLE_WEIGHT_MAX = 900;
+export const PAGE_SUBTITLE_SIZE_MIN = 75;
+export const PAGE_SUBTITLE_SIZE_MAX = 160;
+export const PAGE_SUBTITLE_SHADOW_MIN = 0;
+export const PAGE_SUBTITLE_SHADOW_MAX = 100;
+export const PAGE_SUBTITLE_OPACITY_MIN = 0;
+export const PAGE_SUBTITLE_OPACITY_MAX = 100;
+
 export const PAGE_SUBTITLE_FONT_STACKS: Record<
   PageSubtitleFontFamily,
   string
@@ -93,10 +107,11 @@ export function createDefaultPageSubtitleStyle(): PageSubtitleStyle {
 export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle =
   createDefaultPageSubtitleStyle();
 
-const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
-
 export function isPageSubtitleHexColor(value: unknown): value is string {
-  return typeof value === 'string' && HEX_COLOR.test(value);
+  return (
+    typeof value === 'string' &&
+    PAGE_SUBTITLE_HEX_COLOR_PATTERN.test(value)
+  );
 }
 
 function isPageSubtitleLineStyle(
@@ -107,11 +122,24 @@ function isPageSubtitleLineStyle(
   }
   return (
     isPageSubtitleFontFamily(value.fontFamily) &&
-    isIntegerBetween(value.fontWeight, 300, 900) &&
+    isIntegerBetween(
+      value.fontWeight,
+      PAGE_SUBTITLE_WEIGHT_MIN,
+      PAGE_SUBTITLE_WEIGHT_MAX,
+    ) &&
     typeof value.italic === 'boolean' &&
     (value.color === 'auto' || isPageSubtitleHexColor(value.color)) &&
-    isNumberBetween(value.sizePercent, 75, 160) &&
-    (value.shadow === 'auto' || isNumberBetween(value.shadow, 0, 100))
+    isNumberBetween(
+      value.sizePercent,
+      PAGE_SUBTITLE_SIZE_MIN,
+      PAGE_SUBTITLE_SIZE_MAX,
+    ) &&
+    (value.shadow === 'auto' ||
+      isNumberBetween(
+        value.shadow,
+        PAGE_SUBTITLE_SHADOW_MIN,
+        PAGE_SUBTITLE_SHADOW_MAX,
+      ))
   );
 }
 
@@ -124,7 +152,11 @@ function isPageSubtitleBackground(
   return (
     (value.mode === 'auto' || value.mode === 'custom') &&
     isPageSubtitleHexColor(value.color) &&
-    isNumberBetween(value.opacity, 0, 100)
+    isNumberBetween(
+      value.opacity,
+      PAGE_SUBTITLE_OPACITY_MIN,
+      PAGE_SUBTITLE_OPACITY_MAX,
+    )
   );
 }
 
@@ -304,7 +336,7 @@ export function pageSubtitleTextShadow(level: number): string {
   if (!Number.isFinite(level) || level <= 0) {
     return 'none';
   }
-  const scale = Math.min(level, 100) / OVERLAY_AUTO_SHADOW;
+  const scale = Math.min(level, PAGE_SUBTITLE_SHADOW_MAX) / OVERLAY_AUTO_SHADOW;
   return SHADOW_LAYERS.map(({ geometry, alpha }) => {
     const value = Math.min(1, alpha * scale);
     return `${geometry} rgba(0, 0, 0, ${formatAlpha(value)})`;
@@ -316,8 +348,13 @@ export function hexToRgba(hex: string, opacityPercent: number): string {
   const green = parseHexPair(hex, 3);
   const blue = parseHexPair(hex, 5);
   const opacity =
-    Math.min(100, Math.max(0, Number.isFinite(opacityPercent) ? opacityPercent : 0)) /
-    100;
+    Math.min(
+      PAGE_SUBTITLE_OPACITY_MAX,
+      Math.max(
+        PAGE_SUBTITLE_OPACITY_MIN,
+        Number.isFinite(opacityPercent) ? opacityPercent : 0,
+      ),
+    ) / 100;
   return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
 }
 

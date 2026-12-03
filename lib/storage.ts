@@ -32,8 +32,16 @@ import {
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
 import { PRACTICE_MODES, type PracticeMode } from './modes';
 import {
-  DEFAULT_PAGE_SUBTITLE_STYLE,
   PAGE_SUBTITLE_FONT_FAMILIES,
+  PAGE_SUBTITLE_HEX_COLOR_PATTERN,
+  PAGE_SUBTITLE_OPACITY_MAX,
+  PAGE_SUBTITLE_OPACITY_MIN,
+  PAGE_SUBTITLE_SHADOW_MAX,
+  PAGE_SUBTITLE_SHADOW_MIN,
+  PAGE_SUBTITLE_SIZE_MAX,
+  PAGE_SUBTITLE_SIZE_MIN,
+  PAGE_SUBTITLE_WEIGHT_MAX,
+  PAGE_SUBTITLE_WEIGHT_MIN,
   createDefaultPageSubtitleStyle,
   type PageSubtitleStyle,
 } from './page-subtitle-style';
@@ -379,7 +387,7 @@ const aiTranslationCacheSchema = z
 
 const pageSubtitleHexColor = z
   .string()
-  .regex(/^#[0-9a-fA-F]{6}$/, 'expected a #rrggbb colour');
+  .regex(PAGE_SUBTITLE_HEX_COLOR_PATTERN, 'expected a #rrggbb colour');
 
 /** EN defaults to 500 and VI to 400, so each line needs its own schema. */
 function pageSubtitleLineStyleSchema(defaultWeight: number) {
@@ -389,16 +397,26 @@ function pageSubtitleLineStyleSchema(defaultWeight: number) {
       fontWeight: z
         .number()
         .int()
-        .min(300)
-        .max(900)
+        .min(PAGE_SUBTITLE_WEIGHT_MIN)
+        .max(PAGE_SUBTITLE_WEIGHT_MAX)
         .default(defaultWeight),
       italic: z.boolean().default(false),
       color: z
         .union([z.literal('auto'), pageSubtitleHexColor])
         .default('auto'),
-      sizePercent: z.number().min(75).max(160).default(100),
+      sizePercent: z
+        .number()
+        .min(PAGE_SUBTITLE_SIZE_MIN)
+        .max(PAGE_SUBTITLE_SIZE_MAX)
+        .default(100),
       shadow: z
-        .union([z.literal('auto'), z.number().min(0).max(100)])
+        .union([
+          z.literal('auto'),
+          z
+            .number()
+            .min(PAGE_SUBTITLE_SHADOW_MIN)
+            .max(PAGE_SUBTITLE_SHADOW_MAX),
+        ])
         .default('auto'),
     })
     .strict();
@@ -411,7 +429,11 @@ const pageSubtitleBackgroundSchema = z
   .object({
     mode: z.enum(['auto', 'custom']).default('auto'),
     color: pageSubtitleHexColor.default('#000000'),
-    opacity: z.number().min(0).max(100).default(60),
+    opacity: z
+      .number()
+      .min(PAGE_SUBTITLE_OPACITY_MIN)
+      .max(PAGE_SUBTITLE_OPACITY_MAX)
+      .default(60),
   })
   .strict();
 
@@ -421,14 +443,18 @@ const pageSubtitleBackgroundSchema = z
  */
 const pageSubtitleStyleSchema = z
   .object({
-    en: pageSubtitleEnStyleSchema.default(DEFAULT_PAGE_SUBTITLE_STYLE.en),
-    vi: pageSubtitleViStyleSchema.default(DEFAULT_PAGE_SUBTITLE_STYLE.vi),
+    en: pageSubtitleEnStyleSchema.default(
+      () => createDefaultPageSubtitleStyle().en,
+    ),
+    vi: pageSubtitleViStyleSchema.default(
+      () => createDefaultPageSubtitleStyle().vi,
+    ),
     background: pageSubtitleBackgroundSchema.default(
-      DEFAULT_PAGE_SUBTITLE_STYLE.background,
+      () => createDefaultPageSubtitleStyle().background,
     ),
   })
   .strict()
-  .default(DEFAULT_PAGE_SUBTITLE_STYLE);
+  .default(() => createDefaultPageSubtitleStyle());
 
 const settingsSchema = z
   .object({
