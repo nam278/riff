@@ -382,7 +382,7 @@ Chromium mặc định bật cả AEC/NS/AGC; set cả ba `false` khi so sánh g
 - Pre-warm stream sau lần grant đầu; giữ stream trong session; `track.stop()` khi panel đóng.
 - `start(1000)`; mime `audio/webm;codecs=opus` (fallback `audio/webm`), `audioBitsPerSecond: 128000`.
 - Đợi `onstart` rồi thu **ngay**, không countdown/beep; `MediaRecorder.start()` có thể trễ 0,5–1s nên trạng thái “Đang thu” chỉ hiện khi recorder thật sự chạy.
-- Lần đầu cấp quyền: đóng tab quyền ngay, chờ tab YouTube active lại (tối đa ~0,8s), settle 150ms rồi thu — không bắt người học bấm Ghi âm lần nữa.
+- Lần đầu cấp quyền: đóng tab quyền ngay, chờ tab YouTube active lại (tối đa ~0,8s), settle 150ms rồi thu — không bắt người học bấm Nói lại lần nữa.
 - Auto-stop: `min(15s, max(6s, segmentDuration + 2s))`; cho stop sớm.
 - Giữ **2 take** trong session; take 1 chẩn đoán, take 2 sau khi take 1 đã được nghe. Take 2 là tùy chọn: người dùng có thể chấm Đạt/Luyện lại ngay sau take 1 đã nghe, hoặc ghi thêm bản 2 rồi mới chấm.
 - Đóng panel khi đang thu sẽ mất take; cảnh báo trước. Offscreen document là v2. Cảnh báo hiện là copy tĩnh + `beforeunload`; Chrome side panel có thể bỏ qua `beforeunload`, nên coi đây là biện pháp nhắc nhở, không phải chặn tuyệt đối.
@@ -403,7 +403,8 @@ Chromium mặc định bật cả AEC/NS/AGC; set cả ba `false` khi so sánh g
 - **Step indicator:** ba bước **Nghe mẫu → Nói lại → So sánh**; bước hiện tại có `aria-current="step"`, bước đã qua tô secondary.
 - **Action area:** tối đa hai nút một hàng; chỉ một CTA chính mỗi bước.
 - **Status line:** luôn hiện, `aria-live="polite"`; ưu tiên trạng thái thu → phát → lý do video bị chặn (ads/live/không tab) → hướng dẫn bước. Lý do disabled là chữ thấy được, không tooltip-only.
-- **Tuỳ chọn:** tốc độ, **Chỉnh A/B**, **Ghi thêm bản 2** (khi đủ điều kiện), reason toggles khi đã chọn Luyện lại, cue hint, cảnh báo audio/lỗi phát, nhắc bản ghi chỉ ở trong phiên.
+- **So sánh:** duration delta và cue hint (đuôi / trọng âm / nối) ngay dưới chip take, trước hàng nút.
+- **Tuỳ chọn:** tốc độ, **Chỉnh A/B**, **Ghi thêm bản 2** (khi đủ điều kiện), reason toggles khi đã chọn Luyện lại, cảnh báo audio/lỗi phát, nhắc bản ghi chỉ ở trong phiên.
 
 **Bước và CTA.**
 
