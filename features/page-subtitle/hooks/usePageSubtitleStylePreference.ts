@@ -3,8 +3,8 @@
  *
  * The dialog preview must update on every slider tick, but persistence should
  * not write on every tick: keep the full style locally, debounce the storage
- * write (~150 ms), and flush when Settings closes or the panel unmounts. The
- * mount-time index read follows the same click-wins rule as the other
+ * write (~150 ms), and flush when Settings closes, the panel hides or unmounts.
+ * The mount-time index read follows the same click-wins rule as the other
  * preferences so a slow read cannot erase a change made in the dialog.
  */
 
@@ -17,7 +17,7 @@ import {
 import { getRiffStorage } from '@/lib/storage';
 
 /** Slider ticks arrive fast; one write per quiet period is plenty. */
-export const PAGE_SUBTITLE_STYLE_WRITE_DELAY_MS = 150;
+const PAGE_SUBTITLE_STYLE_WRITE_DELAY_MS = 150;
 
 export function usePageSubtitleStylePreference(open: boolean): {
   style: PageSubtitleStyle;
@@ -82,6 +82,23 @@ export function usePageSubtitleStylePreference(open: boolean): {
     }
     wasOpenRef.current = open;
   }, [flush, open]);
+
+  // Chrome can tear down the side-panel document without React cleanup, so
+  // mirror the AI cache pattern: flush on pagehide and when the panel hides.
+  // `flush` is idempotent (pendingRef null), so a later unmount write is a no-op.
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flush();
+      }
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [flush]);
 
   // Unmount (panel closed) writes any style that is still debouncing.
   useEffect(() => flush, [flush]);
