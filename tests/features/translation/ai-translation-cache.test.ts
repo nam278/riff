@@ -123,6 +123,29 @@ describe('AI translation persistent cache', () => {
     );
   });
 
+  it('picks up a translation written by another context after the first load', async () => {
+    storage.getAiTranslations.mockResolvedValueOnce(null);
+    await ensureAiTranslationCacheLoaded('video-1');
+    expect(storage.getAiTranslations).toHaveBeenCalledTimes(1);
+
+    storage.getAiTranslations.mockResolvedValueOnce(
+      cacheWith({
+        [REQUEST_KEY]: {
+          translation: 'xin chào',
+          at: 1_700_000_000_000,
+        },
+      }),
+    );
+
+    await expect(
+      translateWithAiCache(translateInput({ text: 'hello' })),
+    ).resolves.toBe('xin chào');
+
+    expect(request.requestAiTranslation).not.toHaveBeenCalled();
+    expect(storage.getAiTranslations).toHaveBeenCalledTimes(2);
+    expect(readAiTranslationCache(REQUEST_KEY)).toBe('xin chào');
+  });
+
   it('writes behind a debounce and flushes on demand', async () => {
     const generation = getAiTranslationCacheGeneration();
     expect(
@@ -250,7 +273,15 @@ describe('AI translation persistent cache', () => {
     );
 
     const pending = translateWithAiCache(translateInput());
-    await Promise.resolve();
+    // The miss now refreshes the persistent cache before requesting, so wait
+    // for that read instead of assuming a single microtask.
+    for (
+      let attempt = 0;
+      attempt < 10 && request.requestAiTranslation.mock.calls.length === 0;
+      attempt += 1
+    ) {
+      await Promise.resolve();
+    }
     expect(request.requestAiTranslation).toHaveBeenCalledTimes(1);
 
     await clearPersistentAiTranslationCache();
