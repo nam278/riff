@@ -23,14 +23,20 @@ import {
 } from '../../../lib/recorder';
 import { useRiffStore } from '@/app/sidepanel/store';
 
+import {
+  playbackDecision,
+  type DrillPlaybackOwner,
+} from '../drill-playback-policy';
+
 type UseDrillPlaybackOptions = {
   range: { startMs: number; endMs: number } | null;
   rate: number;
   take: Take | null;
   onTakeHeard: (takeId: number) => void;
-  onDone: () => void;
   /** Stop any regular loop and wait for its completion to land. */
   stopLoop: () => Promise<void>;
+  /** Stop the video unconditionally before a take-only playback. */
+  stopRiff: () => Promise<void>;
   playRangeOnce: (startMs: number, endMs: number) => Promise<boolean>;
 };
 
@@ -86,6 +92,7 @@ export function useDrillPlayback(
   const optionsRef = useRef(options);
   const runIdRef = useRef(0);
   const runningRef = useRef(false);
+  const ownerRef = useRef<DrillPlaybackOwner>('idle');
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -95,6 +102,7 @@ export function useDrillPlayback(
   const cancel = useCallback(() => {
     runIdRef.current += 1;
     runningRef.current = false;
+    ownerRef.current = 'idle';
     audioRef.current?.pause();
     audioRef.current = null;
     setError(null);
@@ -177,11 +185,20 @@ export function useDrillPlayback(
   const playSequence = useCallback(async () => {
     const range = optionsRef.current.range;
     const take = optionsRef.current.take;
-    if (!range || !take || runningRef.current) {
+    if (!range || !take) {
       return;
     }
 
+    const decision = playbackDecision(ownerRef.current, 'sequence');
+    if (decision === 'ignore') {
+      return;
+    }
+    if (decision === 'preempt') {
+      cancel();
+    }
+
     runningRef.current = true;
+    ownerRef.current = 'sequence';
     const runId = (runIdRef.current += 1);
     setError(null);
     // Mark the pair as running before the first await: a regular loop may
@@ -195,7 +212,7 @@ export function useDrillPlayback(
         return;
       }
 
-      const played = await runAbaSequence({
+      await runAbaSequence({
         playOriginal: () => playOriginal(runId, range.startMs, range.endMs),
         playTake: () => playTakeHeard(runId, take),
         wait,
@@ -203,32 +220,35 @@ export function useDrillPlayback(
         onError: setError,
         cancelled: () => runId !== runIdRef.current,
       });
-
-      if (played && runId === runIdRef.current) {
-        optionsRef.current.onDone();
-      }
     } finally {
       if (runId === runIdRef.current) {
         runningRef.current = false;
+        ownerRef.current = 'idle';
         setStage('idle');
       }
     }
-  }, [playOriginal, playTakeHeard]);
+  }, [cancel, playOriginal, playTakeHeard]);
 
   const playTake = useCallback(
     async (take: Take) => {
-      // A pair or another take owns the speaker; stop it before this take.
-      if (runningRef.current) {
+      const decision = playbackDecision(ownerRef.current, 'take');
+      if (decision === 'ignore') {
+        return;
+      }
+      if (decision === 'preempt') {
         cancel();
       }
 
       runningRef.current = true;
+      ownerRef.current = 'take';
       const runId = (runIdRef.current += 1);
       setError(null);
       setStage('take');
       try {
-        // The sample may still be playing through the video element.
-        await optionsRef.current.stopLoop();
+        // Stop the video unconditionally: `stopLoopIfNeeded` is a no-op while
+        // a PLAY_RIFF response is still in flight, which can leave the sample
+        // playing under the take.
+        await optionsRef.current.stopRiff();
         if (runId !== runIdRef.current) {
           return;
         }
@@ -240,6 +260,7 @@ export function useDrillPlayback(
       } finally {
         if (runId === runIdRef.current) {
           runningRef.current = false;
+          ownerRef.current = 'idle';
           setStage('idle');
         }
       }

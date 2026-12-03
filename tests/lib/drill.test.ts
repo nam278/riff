@@ -257,6 +257,19 @@ describe('drillReduce', () => {
     expect(apply(reheard, { type: 'RATE', rating: 'again' }).phase).toBe('rated');
   });
 
+  it('clears a stale heard flag when a take becomes ready', () => {
+    const stale: DrillState = {
+      ...reviewingTake1(),
+      phase: 'recording',
+      recordingStarted: true,
+      reviewed: true,
+    };
+
+    const ready = apply(stale, { type: 'TAKE_READY' });
+    expect(ready.phase).toBe('reviewing');
+    expect(ready.reviewed).toBe(false);
+  });
+
   it('ignores take-heard and take-selected outside the review phase', () => {
     const listening = selected();
     expect(apply(listening, { type: 'TAKE_HEARD' })).toBe(listening);

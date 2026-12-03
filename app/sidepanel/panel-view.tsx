@@ -24,6 +24,7 @@ type PanelViewProps = {
 export function PanelView({ panel }: PanelViewProps) {
   const {
     aba,
+    activeTake,
     cue,
     drill,
     failureCopy,
@@ -45,7 +46,7 @@ export function PanelView({ panel }: PanelViewProps) {
       abaError={aba.error}
       abaRunning={aba.running}
       abaStage={aba.stage}
-      activeTakeId={recorder.activeTake?.id ?? null}
+      activeTakeId={activeTake?.id ?? null}
       audioWarning={recorder.audioWarning}
       cue={cue}
       drillPhase={drill.state.phase}
