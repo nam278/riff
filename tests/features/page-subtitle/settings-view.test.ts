@@ -1,0 +1,279 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS,
+  PAGE_SUBTITLE_FONT_OPTIONS,
+  PAGE_SUBTITLE_LINE_LABELS,
+  PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
+  PAGE_SUBTITLE_PREVIEW_BASE_PX,
+  PAGE_SUBTITLE_ROW_BORDER_FALLBACK,
+  PAGE_SUBTITLE_SHADOW_STEP,
+  PAGE_SUBTITLE_SIZE_STEP,
+  PAGE_SUBTITLE_WEIGHT_STEP,
+  lineColorMode,
+  lineShadowMode,
+  normalizePageSubtitleHexDraft,
+  pageSubtitlePreviewBorderColor,
+  pageSubtitlePreviewFontSize,
+  patchLineStyle,
+  setLineColorMode,
+  setLineShadowMode,
+} from '@/features/page-subtitle/page-subtitle-settings-view';
+import {
+  PAGE_SUBTITLE_FONT_FAMILIES,
+  PAGE_SUBTITLE_SHADOW_MAX,
+  PAGE_SUBTITLE_SHADOW_MIN,
+  PAGE_SUBTITLE_SIZE_MAX,
+  PAGE_SUBTITLE_SIZE_MIN,
+  PAGE_SUBTITLE_WEIGHT_MAX,
+  PAGE_SUBTITLE_WEIGHT_MIN,
+  createDefaultPageSubtitleStyle,
+  type PageSubtitleStyle,
+} from '@/lib/page-subtitle-style';
+
+function style(): PageSubtitleStyle {
+  return createDefaultPageSubtitleStyle();
+}
+
+describe('page subtitle font presets', () => {
+  it('lists the five presets in schema order with readable labels', () => {
+    expect(PAGE_SUBTITLE_FONT_OPTIONS.map((option) => option.value)).toEqual(
+      PAGE_SUBTITLE_FONT_FAMILIES,
+    );
+    expect(PAGE_SUBTITLE_FONT_OPTIONS).toEqual([
+      { value: 'youtube', label: 'YouTube (Roboto)' },
+      { value: 'nunito', label: 'Nunito' },
+      { value: 'bangers', label: 'Bangers' },
+      { value: 'serif', label: 'Serif' },
+      { value: 'mono', label: 'Mono' },
+    ]);
+  });
+
+  it('labels the two lines and the auto/custom modes in Vietnamese', () => {
+    expect(PAGE_SUBTITLE_LINE_LABELS).toEqual({
+      en: 'Tiếng Anh',
+      vi: 'Tiếng Việt',
+    });
+    expect(PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS).toEqual([
+      { value: 'auto', label: 'Tự động' },
+      { value: 'custom', label: 'Tuỳ chỉnh' },
+    ]);
+  });
+});
+
+describe('control bounds and preview constants', () => {
+  it('uses the shared style bounds with 100/5/5 steps', () => {
+    expect(PAGE_SUBTITLE_WEIGHT_STEP).toBe(100);
+    expect(PAGE_SUBTITLE_SIZE_STEP).toBe(5);
+    expect(PAGE_SUBTITLE_SHADOW_STEP).toBe(5);
+    expect(PAGE_SUBTITLE_WEIGHT_MIN).toBe(300);
+    expect(PAGE_SUBTITLE_WEIGHT_MAX).toBe(900);
+    expect(PAGE_SUBTITLE_SIZE_MIN).toBe(75);
+    expect(PAGE_SUBTITLE_SIZE_MAX).toBe(160);
+    expect(PAGE_SUBTITLE_SHADOW_MIN).toBe(0);
+    expect(PAGE_SUBTITLE_SHADOW_MAX).toBe(100);
+  });
+
+  it('keeps representative base sizes and the v1.16 VI opacity', () => {
+    expect(PAGE_SUBTITLE_PREVIEW_BASE_PX).toEqual({
+      'in-video': { en: 22, vi: 17 },
+      below: { en: 18, vi: 14 },
+    });
+    expect(PAGE_SUBTITLE_OVERLAY_VI_OPACITY).toBe(0.92);
+  });
+
+  it('scales the representative base size by the line size scale', () => {
+    expect(pageSubtitlePreviewFontSize('in-video', 'en', 1)).toBe(22);
+    expect(pageSubtitlePreviewFontSize('in-video', 'vi', 1)).toBe(17);
+    expect(pageSubtitlePreviewFontSize('below', 'en', 1)).toBe(18);
+    expect(pageSubtitlePreviewFontSize('below', 'vi', 1)).toBe(14);
+    expect(pageSubtitlePreviewFontSize('in-video', 'en', 1.6)).toBeCloseTo(
+      35.2,
+    );
+    expect(pageSubtitlePreviewFontSize('below', 'vi', 0.75)).toBeCloseTo(
+      10.5,
+    );
+  });
+
+  it('uses the theme 10%-layer border only when the row has no custom one', () => {
+    expect(PAGE_SUBTITLE_ROW_BORDER_FALLBACK).toEqual({
+      light: 'rgba(0, 0, 0, 0.1)',
+      dark: 'rgba(255, 255, 255, 0.16)',
+    });
+    expect(pageSubtitlePreviewBorderColor(null, 'light')).toBe(
+      'rgba(0, 0, 0, 0.1)',
+    );
+    expect(pageSubtitlePreviewBorderColor(null, 'dark')).toBe(
+      'rgba(255, 255, 255, 0.16)',
+    );
+    expect(pageSubtitlePreviewBorderColor('transparent', 'light')).toBe(
+      'transparent',
+    );
+    expect(
+      pageSubtitlePreviewBorderColor('rgba(17, 34, 51, 0.5)', 'dark'),
+    ).toBe('rgba(17, 34, 51, 0.5)');
+  });
+});
+
+describe('patchLineStyle', () => {
+  it('updates one line and keeps the sibling line and background', () => {
+    const base = style();
+    const next = patchLineStyle(base, 'en', { fontWeight: 700, italic: true });
+
+    expect(next.en.fontWeight).toBe(700);
+    expect(next.en.italic).toBe(true);
+    expect(next.en).not.toBe(base.en);
+    expect(next.vi).toBe(base.vi);
+    expect(next.background).toBe(base.background);
+    expect(base.en.fontWeight).toBe(500);
+  });
+
+  it('clamps numeric values to the shared bounds', () => {
+    const high = patchLineStyle(style(), 'en', {
+      fontWeight: 1200,
+      sizePercent: 300,
+      shadow: 140,
+    });
+    expect(high.en.fontWeight).toBe(PAGE_SUBTITLE_WEIGHT_MAX);
+    expect(high.en.sizePercent).toBe(PAGE_SUBTITLE_SIZE_MAX);
+    expect(high.en.shadow).toBe(PAGE_SUBTITLE_SHADOW_MAX);
+
+    const low = patchLineStyle(style(), 'vi', {
+      fontWeight: 100,
+      sizePercent: 10,
+      shadow: -10,
+    });
+    expect(low.vi.fontWeight).toBe(PAGE_SUBTITLE_WEIGHT_MIN);
+    expect(low.vi.sizePercent).toBe(PAGE_SUBTITLE_SIZE_MIN);
+    expect(low.vi.shadow).toBe(PAGE_SUBTITLE_SHADOW_MIN);
+  });
+
+  it('keeps the current number when a patch is not finite', () => {
+    const next = patchLineStyle(style(), 'en', {
+      fontWeight: Number.NaN,
+      sizePercent: Number.POSITIVE_INFINITY,
+    });
+    expect(next.en.fontWeight).toBe(500);
+    expect(next.en.sizePercent).toBe(100);
+  });
+
+  it('ignores invalid colour patches so bad hex never reaches storage', () => {
+    expect(patchLineStyle(style(), 'en', { color: 'red' }).en.color).toBe(
+      'auto',
+    );
+    expect(patchLineStyle(style(), 'en', { color: '#12345' }).en.color).toBe(
+      'auto',
+    );
+    expect(
+      patchLineStyle(style(), 'vi', { color: '#A1B2C3' }).vi.color,
+    ).toBe('#A1B2C3');
+    expect(patchLineStyle(style(), 'vi', { color: 'auto' }).vi.color).toBe(
+      'auto',
+    );
+  });
+});
+
+describe('colour mode transitions', () => {
+  it('reports auto until a concrete colour is stored', () => {
+    expect(lineColorMode(style().en)).toBe('auto');
+    expect(
+      lineColorMode(patchLineStyle(style(), 'en', { color: '#ffcc00' }).en),
+    ).toBe('custom');
+  });
+
+  it('seeds the resolved auto colour for the previewed surface and line', () => {
+    const cases = [
+      { surface: 'in-video', theme: 'light', en: '#ffffff', vi: '#ffffff' },
+      { surface: 'in-video', theme: 'dark', en: '#ffffff', vi: '#ffffff' },
+      { surface: 'below', theme: 'light', en: '#0f0f0f', vi: '#606060' },
+      { surface: 'below', theme: 'dark', en: '#f1f1f1', vi: '#aaaaaa' },
+    ] as const;
+
+    for (const item of cases) {
+      const en = setLineColorMode(
+        style(),
+        'en',
+        'custom',
+        item.surface,
+        item.theme,
+      );
+      expect(en.en.color).toBe(item.en);
+      expect(en.vi.color).toBe('auto');
+
+      const vi = setLineColorMode(
+        style(),
+        'vi',
+        'custom',
+        item.surface,
+        item.theme,
+      );
+      expect(vi.vi.color).toBe(item.vi);
+      expect(vi.en.color).toBe('auto');
+    }
+  });
+
+  it('seeds white when a custom background forces auto text to white', () => {
+    const base = style();
+    base.background = { mode: 'custom', color: '#112233', opacity: 50 };
+
+    const next = setLineColorMode(base, 'en', 'custom', 'below', 'light');
+    expect(next.en.color).toBe('#ffffff');
+  });
+
+  it('stores auto again when the mode returns to automatic', () => {
+    const custom = patchLineStyle(style(), 'en', { color: '#ffcc00' });
+    const next = setLineColorMode(custom, 'en', 'auto', 'in-video', 'light');
+    expect(next.en.color).toBe('auto');
+    expect(next.en.fontWeight).toBe(500);
+  });
+
+  it('leaves an existing custom colour untouched', () => {
+    const custom = patchLineStyle(style(), 'en', { color: '#ffcc00' });
+    const next = setLineColorMode(custom, 'en', 'custom', 'below', 'light');
+    expect(next.en.color).toBe('#ffcc00');
+  });
+});
+
+describe('shadow mode transitions', () => {
+  it('reports auto until a concrete level is stored', () => {
+    expect(lineShadowMode(style().en)).toBe('auto');
+    expect(
+      lineShadowMode(patchLineStyle(style(), 'en', { shadow: 40 }).en),
+    ).toBe('custom');
+  });
+
+  it('seeds 60 on the overlay and 0 on the row, matching auto', () => {
+    expect(
+      setLineShadowMode(style(), 'en', 'custom', 'in-video').en.shadow,
+    ).toBe(60);
+    expect(
+      setLineShadowMode(style(), 'en', 'custom', 'below').en.shadow,
+    ).toBe(0);
+  });
+
+  it('stores auto again and keeps an existing custom level', () => {
+    const custom = patchLineStyle(style(), 'en', { shadow: 35 });
+    expect(
+      setLineShadowMode(custom, 'en', 'auto', 'in-video').en.shadow,
+    ).toBe('auto');
+    expect(
+      setLineShadowMode(custom, 'en', 'custom', 'in-video').en.shadow,
+    ).toBe(35);
+  });
+});
+
+describe('normalizePageSubtitleHexDraft', () => {
+  it('accepts six hex digits with or without a leading hash', () => {
+    expect(normalizePageSubtitleHexDraft('#AABBCC')).toBe('#aabbcc');
+    expect(normalizePageSubtitleHexDraft('aabbcc')).toBe('#aabbcc');
+    expect(normalizePageSubtitleHexDraft('  #00ff00  ')).toBe('#00ff00');
+  });
+
+  it('rejects malformed drafts instead of committing them', () => {
+    expect(normalizePageSubtitleHexDraft('')).toBeNull();
+    expect(normalizePageSubtitleHexDraft('red')).toBeNull();
+    expect(normalizePageSubtitleHexDraft('#12345')).toBeNull();
+    expect(normalizePageSubtitleHexDraft('#1234567')).toBeNull();
+    expect(normalizePageSubtitleHexDraft('#gggggg')).toBeNull();
+  });
+});

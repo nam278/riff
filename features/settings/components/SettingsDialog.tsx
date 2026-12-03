@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { PreferenceToggle } from '@/components/PreferenceToggle';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
@@ -14,7 +15,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TranslationBar } from '@/components/TranslationBar';
 import { AiSettingsSection } from '@/features/ai/components/AiSettingsSection';
 import { BtwPromptField } from '@/features/ai/components/BtwPromptField';
+import { PageSubtitleSettings } from '@/features/page-subtitle/components/PageSubtitleSettings';
 import type { LookupPreference } from '@/lib/lookup';
+import type { PageSubtitleStyle } from '@/lib/page-subtitle-style';
 import {
   isThemeMode,
   isThemeStyle,
@@ -49,6 +52,7 @@ type SettingsDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   theme: ThemeMode;
+  resolvedTheme: 'light' | 'dark';
   onThemeChange: (theme: ThemeMode) => void;
   themeStyle: ThemeStyle;
   onThemeStyleChange: (style: ThemeStyle) => void;
@@ -58,6 +62,8 @@ type SettingsDialogProps = {
   onPageSubtitleChange: (enabled: boolean) => void;
   pageSubtitleInVideo: boolean;
   onPageSubtitleInVideoChange: (inVideo: boolean) => void;
+  pageSubtitleStyle: PageSubtitleStyle;
+  onPageSubtitleStyleChange: (style: PageSubtitleStyle) => void;
   translation: TranslationSettings;
   lookup: LookupPreference;
   btw: {
@@ -70,49 +76,13 @@ type SettingsDialogProps = {
   onClearAiCache: () => Promise<void>;
 };
 
-function PreferenceToggle({
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className="text-sm font-black">{label}</p>
-        {hint ? (
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            {hint}
-          </p>
-        ) : null}
-      </div>
-      <Toggle
-        aria-label={`${label}: ${checked ? 'bật' : 'tắt'}. Bấm để ${
-          checked ? 'tắt' : 'bật'
-        }`}
-        className="h-6 shrink-0 rounded-md border-2 border-foreground px-2 text-[10px] font-black tracking-[0.08em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-        onPressedChange={onChange}
-        pressed={checked}
-        size="sm"
-        type="button"
-      >
-        {checked ? 'Bật' : 'Tắt'}
-      </Toggle>
-    </div>
-  );
-}
-
 /** One settings surface in the side panel (issue #28). Changes persist
  * immediately; there is no Save button and no separate options page. */
 export function SettingsDialog({
   open,
   onOpenChange,
   theme,
+  resolvedTheme,
   onThemeChange,
   themeStyle,
   onThemeStyleChange,
@@ -122,6 +92,8 @@ export function SettingsDialog({
   onPageSubtitleChange,
   pageSubtitleInVideo,
   onPageSubtitleInVideoChange,
+  pageSubtitleStyle,
+  onPageSubtitleStyleChange,
   translation,
   lookup,
   btw,
@@ -171,6 +143,12 @@ export function SettingsDialog({
               value="study"
             >
               Học
+            </TabsTrigger>
+            <TabsTrigger
+              className="h-6 flex-1 rounded-md px-1 text-[11px] font-black"
+              value="subtitle"
+            >
+              Phụ đề
             </TabsTrigger>
             <TabsTrigger
               className="h-6 flex-1 rounded-md px-1 text-[11px] font-black"
@@ -260,23 +238,22 @@ export function SettingsDialog({
                 label="Tự cuộn transcript"
                 onChange={onAutoScrollChange}
               />
-              <PreferenceToggle
-                checked={pageSubtitle}
-                hint="Hiện câu đang phát (EN + VI nếu bật dịch) trên trang YouTube. Chạy cả khi panel đóng; chọn từ để tra như bình thường."
-                label="Phụ đề trên trang"
-                onChange={onPageSubtitleChange}
-              />
-              {pageSubtitle ? (
-                <div className="border-l-2 border-foreground/20 pl-3">
-                  <PreferenceToggle
-                    checked={pageSubtitleInVideo}
-                    hint="Bật: chữ trắng viền đen trong player như caption YouTube, tự hiện cả khi fullscreen. Tắt: thanh đầy đủ dưới video."
-                    label="Phụ đề trong video"
-                    onChange={onPageSubtitleInVideoChange}
-                  />
-                </div>
-              ) : null}
             </div>
+          </TabsContent>
+
+          <TabsContent
+            className="min-h-0 overflow-y-auto pr-0.5"
+            value="subtitle"
+          >
+            <PageSubtitleSettings
+              onPageSubtitleChange={onPageSubtitleChange}
+              onPageSubtitleInVideoChange={onPageSubtitleInVideoChange}
+              onStyleChange={onPageSubtitleStyleChange}
+              pageSubtitle={pageSubtitle}
+              pageSubtitleInVideo={pageSubtitleInVideo}
+              style={pageSubtitleStyle}
+              theme={resolvedTheme}
+            />
           </TabsContent>
 
           <TabsContent

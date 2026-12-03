@@ -29,6 +29,8 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     manualOpen,
     modeCapabilities,
     pageSubtitlePreference,
+    pageSubtitleStylePreference,
+    resolvedTheme,
     setManualOpen,
     setSettingsOpen,
     setStyle,
@@ -59,11 +61,14 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onOpenChange={setSettingsOpen}
         onPageSubtitleChange={pageSubtitlePreference.setEnabled}
         onPageSubtitleInVideoChange={pageSubtitlePreference.setInVideo}
+        onPageSubtitleStyleChange={pageSubtitleStylePreference.setStyle}
         onThemeChange={setTheme}
         onThemeStyleChange={setStyle}
         open={settingsOpen}
         pageSubtitle={pageSubtitlePreference.enabled}
         pageSubtitleInVideo={pageSubtitlePreference.inVideo}
+        pageSubtitleStyle={pageSubtitleStylePreference.style}
+        resolvedTheme={resolvedTheme}
         theme={theme}
         themeStyle={themeStyle}
         translation={{

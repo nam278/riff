@@ -1,0 +1,234 @@
+/**
+ * Pure view-model for Settings → Phụ đề (v1.17, issue #60).
+ *
+ * Keeps the control labels, bounds, preview constants and full-style patches
+ * out of the React component so they are testable without the DOM. Persistence
+ * still takes a full `PageSubtitleStyle`; every patch here preserves the
+ * sibling line and the shared background by reference.
+ */
+
+import {
+  PAGE_SUBTITLE_SHADOW_MAX,
+  PAGE_SUBTITLE_SHADOW_MIN,
+  PAGE_SUBTITLE_SIZE_MAX,
+  PAGE_SUBTITLE_SIZE_MIN,
+  PAGE_SUBTITLE_WEIGHT_MAX,
+  PAGE_SUBTITLE_WEIGHT_MIN,
+  isPageSubtitleHexColor,
+  resolvePageSubtitleStyle,
+  type PageSubtitleFontFamily,
+  type PageSubtitleLineStyle,
+  type PageSubtitleResolvedTheme,
+  type PageSubtitleStyle,
+  type PageSubtitleSurface,
+} from '@/lib/page-subtitle-style';
+
+export type PageSubtitleLineId = 'en' | 'vi';
+export type PageSubtitleCustomMode = 'auto' | 'custom';
+
+export const PAGE_SUBTITLE_LINE_LABELS: Record<
+  PageSubtitleLineId,
+  string
+> = {
+  en: 'Tiếng Anh',
+  vi: 'Tiếng Việt',
+};
+
+export const PAGE_SUBTITLE_FONT_OPTIONS: ReadonlyArray<{
+  value: PageSubtitleFontFamily;
+  label: string;
+}> = [
+  { value: 'youtube', label: 'YouTube (Roboto)' },
+  { value: 'nunito', label: 'Nunito' },
+  { value: 'bangers', label: 'Bangers' },
+  { value: 'serif', label: 'Serif' },
+  { value: 'mono', label: 'Mono' },
+];
+
+export const PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS: ReadonlyArray<{
+  value: PageSubtitleCustomMode;
+  label: string;
+}> = [
+  { value: 'auto', label: 'Tự động' },
+  { value: 'custom', label: 'Tuỳ chỉnh' },
+];
+
+export const PAGE_SUBTITLE_WEIGHT_STEP = 100;
+export const PAGE_SUBTITLE_SIZE_STEP = 5;
+export const PAGE_SUBTITLE_SHADOW_STEP = 5;
+
+/**
+ * Representative preview sizes, in px, before `sizePercent` scaling. The panel
+ * does not know the player viewport, so the preview fixes these to make the
+ * percentage meaningful.
+ */
+export const PAGE_SUBTITLE_PREVIEW_BASE_PX: Record<
+  PageSubtitleSurface,
+  Record<PageSubtitleLineId, number>
+> = {
+  'in-video': { en: 22, vi: 17 },
+  below: { en: 18, vi: 14 },
+};
+
+/** v1.16 keeps the translation line slightly dimmer inside the player. */
+export const PAGE_SUBTITLE_OVERLAY_VI_OPACITY = 0.92;
+
+/** YouTube's 10%-layer fallback when the row has no custom background. */
+export const PAGE_SUBTITLE_ROW_BORDER_FALLBACK: Record<
+  PageSubtitleResolvedTheme,
+  string
+> = {
+  light: 'rgba(0, 0, 0, 0.1)',
+  dark: 'rgba(255, 255, 255, 0.16)',
+};
+
+/** What the custom shadow slider starts at, matching the auto look. */
+export const PAGE_SUBTITLE_AUTO_SHADOW: Record<PageSubtitleSurface, number> = {
+  'in-video': 60,
+  below: 0,
+};
+
+export function lineColorMode(
+  line: PageSubtitleLineStyle,
+): PageSubtitleCustomMode {
+  return line.color === 'auto' ? 'auto' : 'custom';
+}
+
+export function lineShadowMode(
+  line: PageSubtitleLineStyle,
+): PageSubtitleCustomMode {
+  return line.shadow === 'auto' ? 'auto' : 'custom';
+}
+
+/**
+ * Patch one line and leave the sibling line, the background and every other
+ * setting untouched. Numeric controls are clamped to the shared schema bounds
+ * and an invalid hex patch is ignored, so storage never receives a value the
+ * settings schema would reject.
+ */
+export function patchLineStyle(
+  style: PageSubtitleStyle,
+  line: PageSubtitleLineId,
+  patch: Partial<PageSubtitleLineStyle>,
+): PageSubtitleStyle {
+  const current = style[line];
+  const next: PageSubtitleLineStyle = { ...current, ...patch };
+
+  if (typeof patch.fontWeight === 'number') {
+    next.fontWeight = clampInteger(
+      patch.fontWeight,
+      PAGE_SUBTITLE_WEIGHT_MIN,
+      PAGE_SUBTITLE_WEIGHT_MAX,
+      current.fontWeight,
+    );
+  }
+  if (typeof patch.sizePercent === 'number') {
+    next.sizePercent = clampInteger(
+      patch.sizePercent,
+      PAGE_SUBTITLE_SIZE_MIN,
+      PAGE_SUBTITLE_SIZE_MAX,
+      current.sizePercent,
+    );
+  }
+  if (typeof patch.shadow === 'number') {
+    next.shadow = clampInteger(
+      patch.shadow,
+      PAGE_SUBTITLE_SHADOW_MIN,
+      PAGE_SUBTITLE_SHADOW_MAX,
+      current.shadow === 'auto' ? PAGE_SUBTITLE_SHADOW_MIN : current.shadow,
+    );
+  }
+  if (patch.color !== undefined) {
+    next.color =
+      patch.color === 'auto' || isPageSubtitleHexColor(patch.color)
+        ? patch.color
+        : current.color;
+  }
+
+  return { ...style, [line]: next };
+}
+
+/**
+ * Auto → custom seeds the colour currently shown for the previewed surface,
+ * so flipping the control does not make the preview jump. Custom → auto
+ * stores `auto` and lets the surface theme resolve again.
+ */
+export function setLineColorMode(
+  style: PageSubtitleStyle,
+  line: PageSubtitleLineId,
+  mode: PageSubtitleCustomMode,
+  surface: PageSubtitleSurface,
+  theme: PageSubtitleResolvedTheme,
+): PageSubtitleStyle {
+  const current = style[line];
+  if (lineColorMode(current) === mode) {
+    return style;
+  }
+  if (mode === 'auto') {
+    return patchLineStyle(style, line, { color: 'auto' });
+  }
+  const resolved = resolvePageSubtitleStyle(style, surface, theme);
+  return patchLineStyle(style, line, { color: resolved[line].color });
+}
+
+/**
+ * Auto → custom seeds 60 on the overlay and 0 on the row, exactly the current
+ * auto look. Custom → auto stores `auto` again.
+ */
+export function setLineShadowMode(
+  style: PageSubtitleStyle,
+  line: PageSubtitleLineId,
+  mode: PageSubtitleCustomMode,
+  surface: PageSubtitleSurface,
+): PageSubtitleStyle {
+  const current = style[line];
+  if (lineShadowMode(current) === mode) {
+    return style;
+  }
+  if (mode === 'auto') {
+    return patchLineStyle(style, line, { shadow: 'auto' });
+  }
+  return patchLineStyle(style, line, {
+    shadow: PAGE_SUBTITLE_AUTO_SHADOW[surface],
+  });
+}
+
+/**
+ * Accept `#rrggbb` and a bare `rrggbb`, trim and lowercase it. Anything else
+ * returns null so the colour input can keep its draft and not commit.
+ */
+export function normalizePageSubtitleHexDraft(value: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  const candidate = trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
+  return isPageSubtitleHexColor(candidate) ? candidate.toLowerCase() : null;
+}
+
+export function pageSubtitlePreviewFontSize(
+  surface: PageSubtitleSurface,
+  line: PageSubtitleLineId,
+  sizeScale: number,
+): number {
+  return PAGE_SUBTITLE_PREVIEW_BASE_PX[surface][line] * sizeScale;
+}
+
+export function pageSubtitlePreviewBorderColor(
+  borderColor: string | null,
+  theme: PageSubtitleResolvedTheme,
+): string {
+  return borderColor ?? PAGE_SUBTITLE_ROW_BORDER_FALLBACK[theme];
+}
+
+function clampInteger(
+  value: number,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (!Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
