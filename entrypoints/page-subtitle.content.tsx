@@ -137,6 +137,26 @@ export default defineContentScript({
       !PRACTICE_MODE_CAPABILITIES[settings.practiceMode].dictation &&
       currentVideoId() !== null;
 
+    type SubtitlePlacement = 'in-video' | 'below';
+
+    /**
+     * v1.16: one source of truth for the strip's two homes. The attribute
+     * drives the CSS, `prepend` keeps the v1.12 first-child row, and `target`
+     * is the only DOM lookup mount and keep-alive need.
+     */
+    const resolvePlacement = (): {
+      attribute: SubtitlePlacement;
+      target: Element | null;
+      prepend: boolean;
+    } => {
+      const inVideo = settings?.inVideo === true;
+      return {
+        attribute: inVideo ? 'in-video' : 'below',
+        target: document.querySelector(inVideo ? '#movie_player' : '#below'),
+        prepend: !inVideo,
+      };
+    };
+
     const render = (): void => {
       if (root === null || settings === null) {
         return;
@@ -163,25 +183,19 @@ export default defineContentScript({
           // Manual mount (not autoMount): the host can live in the player or
           // under it, and keepAttached follows moves/re-renders without
           // recreating the React root.
-          anchor: () => {
-            const inVideo = settings?.inVideo === true;
-            return (
-              document.querySelector(inVideo ? '#movie_player' : '#below') ??
-              undefined
-            );
-          },
+          anchor: () => resolvePlacement().target ?? undefined,
           append: (anchor, host) => {
-            if (anchor.id === 'movie_player') {
-              anchor.append(host);
-            } else {
+            if (resolvePlacement().prepend) {
               anchor.prepend(host);
+            } else {
+              anchor.append(host);
             }
           },
           onMount(container, shadow, shadowHost) {
             shadowHost.setAttribute('data-riff-page-subtitle', '');
             shadowHost.setAttribute(
               'data-riff-page-subtitle-placement',
-              settings?.inVideo === true ? 'in-video' : 'below',
+              resolvePlacement().attribute,
             );
             const mountedRoot = createRoot(container);
             if (epoch === uiEpoch) {
@@ -227,32 +241,28 @@ export default defineContentScript({
       if (ui === null || !ui.mounted) {
         return;
       }
-      const inVideo = settings?.inVideo === true;
-      const placement = inVideo ? 'in-video' : 'below';
+      const { attribute, target, prepend } = resolvePlacement();
       if (
         ui.shadowHost.getAttribute('data-riff-page-subtitle-placement') !==
-        placement
+        attribute
       ) {
         ui.shadowHost.setAttribute(
           'data-riff-page-subtitle-placement',
-          placement,
+          attribute,
         );
       }
 
-      const target = document.querySelector(
-        inVideo ? '#movie_player' : '#below',
-      );
       if (target === null) {
         return;
       }
-      if (inVideo) {
-        if (ui.shadowHost.parentElement !== target) {
-          target.append(ui.shadowHost);
+      if (prepend) {
+        if (target.firstElementChild !== ui.shadowHost) {
+          target.prepend(ui.shadowHost);
         }
         return;
       }
-      if (target.firstElementChild !== ui.shadowHost) {
-        target.prepend(ui.shadowHost);
+      if (ui.shadowHost.parentElement !== target) {
+        target.append(ui.shadowHost);
       }
     };
 
