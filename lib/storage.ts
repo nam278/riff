@@ -146,7 +146,7 @@ export type Settings = {
   autoScroll: boolean;
   /** v1.11 read-only subtitle strip on the YouTube watch page. */
   pageSubtitle: boolean;
-  /** v1.16 overlay inside the player instead of the row under it. */
+  /** v1.17 in-player overlay is opt-in; absent/old indexes default below. */
   pageSubtitleInVideo: boolean;
   /** v1.17 global appearance for the strip, both surfaces. */
   pageSubtitleStyle: PageSubtitleStyle;
@@ -188,7 +188,7 @@ export const DEFAULT_SETTINGS: Settings = {
   practiceMode: 'watch',
   autoScroll: true,
   pageSubtitle: true,
-  pageSubtitleInVideo: true,
+  pageSubtitleInVideo: false,
   pageSubtitleStyle: createDefaultPageSubtitleStyle(),
   lookupEnabled: true,
   lookupSelection: true,
@@ -486,8 +486,8 @@ const settingsSchema = z
     autoScroll: z.boolean().default(true),
     // Optional so indexes written before v1.11 default the page bar on.
     pageSubtitle: z.boolean().default(true),
-    // Optional so indexes written before v1.16 default to the in-player overlay.
-    pageSubtitleInVideo: z.boolean().default(true),
+    // Optional so pre-v1.16 indexes default below; explicit v1.16 values survive.
+    pageSubtitleInVideo: z.boolean().default(false),
     // Optional so indexes written before v1.17 keep the v1.16 look.
     pageSubtitleStyle: pageSubtitleStyleSchema,
     // Optional so indexes written before v1.4 default lookup on with drag select.

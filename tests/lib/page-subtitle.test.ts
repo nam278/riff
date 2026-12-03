@@ -81,10 +81,10 @@ describe('pickPageSubtitleSettings', () => {
     );
   });
 
-  it('keeps the feature on by default and the translation source auto', () => {
+  it('keeps the feature on, below the video, with translation auto', () => {
     const defaults = pickPageSubtitleSettings(DEFAULT_SETTINGS);
     expect(defaults.enabled).toBe(true);
-    expect(defaults.inVideo).toBe(true);
+    expect(defaults.inVideo).toBe(false);
     expect(defaults.translationEnabled).toBe(false);
     expect(defaults.translationSource).toBe('auto');
     expect(defaults.preferVietnameseCaptions).toBe(true);

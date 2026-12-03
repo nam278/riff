@@ -809,7 +809,7 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.autoScroll).toBe(false);
   });
 
-  it('defaults the page subtitle bar on for older indexes', async () => {
+  it('defaults the page subtitle bar on, below the video, for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {
       ...DEFAULT_SETTINGS,
@@ -827,23 +827,40 @@ describe('index migration', () => {
     const index = await storage.getIndex();
 
     expect(index.settings.pageSubtitle).toBe(true);
-    expect(index.settings.pageSubtitleInVideo).toBe(true);
+    expect(index.settings.pageSubtitleInVideo).toBe(false);
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('keeps an explicit in-video placement from a v1.16 index', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        pageSubtitleInVideo: true,
+      },
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.pageSubtitleInVideo).toBe(true);
   });
 
   it('persists the page subtitle placement toggle and rejects a non-boolean', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
 
-    await storage.updateSettings({ pageSubtitleInVideo: false });
-    expect((await storage.getIndex()).settings.pageSubtitleInVideo).toBe(false);
+    await storage.updateSettings({ pageSubtitleInVideo: true });
+    expect((await storage.getIndex()).settings.pageSubtitleInVideo).toBe(true);
 
     await expect(
       storage.updateSettings({
         pageSubtitleInVideo: 'yes' as never,
       }),
     ).rejects.toBeInstanceOf(StorageValidationError);
-    expect((await storage.getIndex()).settings.pageSubtitleInVideo).toBe(false);
+    expect((await storage.getIndex()).settings.pageSubtitleInVideo).toBe(true);
   });
 
   it('persists the page subtitle toggle and rejects a non-boolean', async () => {
