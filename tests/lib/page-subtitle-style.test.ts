@@ -115,7 +115,7 @@ describe('resolvePageSubtitleStyle', () => {
       'light',
     );
     expect(light.en.color).toBe('#0f0f0f');
-    expect(light.vi.color).toBe('#0f0f0f');
+    expect(light.vi.color).toBe('#606060');
     expect(light.en.textShadow).toBe('none');
     expect(light.vi.textShadow).toBe('none');
     expect(light.background).toEqual({
@@ -130,12 +130,30 @@ describe('resolvePageSubtitleStyle', () => {
       'dark',
     );
     expect(dark.en.color).toBe('#f1f1f1');
-    expect(dark.vi.color).toBe('#f1f1f1');
+    expect(dark.vi.color).toBe('#aaaaaa');
     expect(dark.background).toEqual({
       background: '#0f0f0f',
       borderColor: null,
       custom: false,
     });
+  });
+
+  it('keeps the VI row auto colour muted like v1.16', () => {
+    const light = resolvePageSubtitleStyle(
+      createDefaultPageSubtitleStyle(),
+      'below',
+      'light',
+    );
+    const dark = resolvePageSubtitleStyle(
+      createDefaultPageSubtitleStyle(),
+      'below',
+      'dark',
+    );
+
+    expect(light.en.color).toBe('#0f0f0f');
+    expect(light.vi.color).toBe('#606060');
+    expect(dark.en.color).toBe('#f1f1f1');
+    expect(dark.vi.color).toBe('#aaaaaa');
   });
 
   it('lets a custom line colour override auto on both surfaces', () => {

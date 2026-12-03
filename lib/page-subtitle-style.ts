@@ -203,10 +203,18 @@ export type ResolvedPageSubtitleStyle = {
   background: ResolvedPageSubtitleBackground;
 };
 
-const ROW_TEXT_COLOR: Record<PageSubtitleResolvedTheme, string> = {
+/** v1.16 row colours: EN is text-primary, VI is text-secondary. */
+const ROW_PRIMARY_TEXT_COLOR: Record<PageSubtitleResolvedTheme, string> = {
   light: '#0f0f0f',
   dark: '#f1f1f1',
 };
+
+const ROW_SECONDARY_TEXT_COLOR: Record<PageSubtitleResolvedTheme, string> = {
+  light: '#606060',
+  dark: '#aaaaaa',
+};
+
+type LineRole = 'primary' | 'secondary';
 
 const ROW_BASE_BACKGROUND: Record<PageSubtitleResolvedTheme, string> = {
   light: '#ffffff',
@@ -228,8 +236,8 @@ export function resolvePageSubtitleStyle(
   const customBackground = style.background.mode === 'custom';
 
   return {
-    en: resolveLine(style.en, surface, theme, customBackground),
-    vi: resolveLine(style.vi, surface, theme, customBackground),
+    en: resolveLine(style.en, surface, theme, customBackground, 'primary'),
+    vi: resolveLine(style.vi, surface, theme, customBackground, 'secondary'),
     background: customBackground
       ? {
           background: hexToRgba(
@@ -255,11 +263,14 @@ function resolveLine(
   surface: PageSubtitleSurface,
   theme: PageSubtitleResolvedTheme,
   customBackground: boolean,
+  role: LineRole,
 ): ResolvedPageSubtitleLine {
   const autoColor =
     surface === 'in-video' || customBackground
       ? '#ffffff'
-      : ROW_TEXT_COLOR[theme];
+      : role === 'primary'
+        ? ROW_PRIMARY_TEXT_COLOR[theme]
+        : ROW_SECONDARY_TEXT_COLOR[theme];
   const shadow =
     line.shadow === 'auto'
       ? surface === 'in-video'
