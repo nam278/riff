@@ -9,6 +9,7 @@
  */
 
 import { AI_REQUEST_TIMEOUT_MS } from '@/features/ai/constants';
+import { aiTranslationCacheKey } from '@/features/translation/ai-translation';
 import {
   flushAiTranslationWrites,
   translateBatchWithAiCache,
@@ -92,6 +93,141 @@ async function resolvePageSubtitleAiConfig(): Promise<PageSubtitleAiConfig | nul
   };
 }
 
+type InFlightTranslation = {
+  promise: Promise<string | null>;
+  resolve: (value: string | null) => void;
+};
+
+function createInFlightTranslation(): InFlightTranslation {
+  let resolve!: (value: string | null) => void;
+  const promise = new Promise<string | null>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/**
+ * One promise per v2 cache key, shared by page-subtitle tabs. The background is
+ * the only place this can live: the panel calls the provider directly, so
+ * panel↔subtitle in-flight dedup stays out of scope. Entries are removed on
+ * settle, including failure, so the next request can retry.
+ */
+const inFlightTranslations = new Map<string, Promise<string | null>>();
+
+function translationKey(
+  config: PageSubtitleAiConfig,
+  text: string,
+  context: string,
+): string {
+  return aiTranslationCacheKey({
+    providerId: config.provider.id,
+    modelId: config.model.id,
+    effort: config.effort,
+    text,
+    context,
+  });
+}
+
+async function translateSingleDeduped(
+  videoId: string,
+  config: PageSubtitleAiConfig,
+  text: string,
+  context: string,
+): Promise<string | null> {
+  const key = translationKey(config, text, context);
+  const existing = inFlightTranslations.get(key);
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  const entry = createInFlightTranslation();
+  inFlightTranslations.set(key, entry.promise);
+  try {
+    const translation = await translateWithAiCache({
+      videoId,
+      ...config,
+      sessionId,
+      text,
+      context,
+    });
+    entry.resolve(translation);
+    return translation;
+  } catch (error) {
+    entry.resolve(null);
+    throw error;
+  } finally {
+    if (inFlightTranslations.get(key) === entry.promise) {
+      inFlightTranslations.delete(key);
+    }
+  }
+}
+
+/**
+ * Batch counterpart: lines already requested by another tab join that promise;
+ * only the remaining keys go into one batch. A single request for one of those
+ * keys joins the batch's per-line promise, so the two seams never double-call
+ * the provider.
+ */
+async function translateBatchDeduped(
+  videoId: string,
+  config: PageSubtitleAiConfig,
+  targets: readonly PageSubtitleAiBatchTarget[],
+): Promise<Array<string | null>> {
+  const results: Array<string | null> = new Array(targets.length).fill(null);
+  const waiters: Array<{ index: number; promise: Promise<string | null> }> = [];
+  const owned: Array<{
+    index: number;
+    key: string;
+    entry: InFlightTranslation;
+  }> = [];
+
+  targets.forEach((target, index) => {
+    const key = translationKey(config, target.text, target.context);
+    const existing = inFlightTranslations.get(key);
+    if (existing !== undefined) {
+      waiters.push({ index, promise: existing });
+      return;
+    }
+    const entry = createInFlightTranslation();
+    inFlightTranslations.set(key, entry.promise);
+    owned.push({ index, key, entry });
+  });
+
+  if (owned.length > 0) {
+    try {
+      const translations = await translateBatchWithAiCache({
+        videoId,
+        ...config,
+        sessionId,
+        targets: owned.map(({ index }) => targets[index]!),
+      });
+      owned.forEach(({ index, entry }, offset) => {
+        const translation = translations[offset] ?? null;
+        results[index] = translation;
+        entry.resolve(translation);
+      });
+    } catch {
+      owned.forEach(({ index, entry }) => {
+        results[index] = null;
+        entry.resolve(null);
+      });
+    } finally {
+      owned.forEach(({ key, entry }) => {
+        if (inFlightTranslations.get(key) === entry.promise) {
+          inFlightTranslations.delete(key);
+        }
+      });
+    }
+  }
+
+  await Promise.all(
+    waiters.map(async ({ index, promise }) => {
+      results[index] = await promise;
+    }),
+  );
+  return results;
+}
+
 /**
  * Translate one subtitle sentence with the learner's AI provider/model/effort.
  * Returns null when no key/model is configured or the model returns no text;
@@ -108,13 +244,12 @@ export async function translatePageSubtitleWithAi(
     return null;
   }
 
-  const translation = await translateWithAiCache({
+  const translation = await translateSingleDeduped(
     videoId,
-    ...config,
-    sessionId,
+    config,
     text,
     context,
-  });
+  );
 
   // The service worker can be killed between requests; persist right away
   // instead of relying on the panel's debounce.
@@ -137,12 +272,7 @@ export async function translatePageSubtitleBatchWithAi(
     return null;
   }
 
-  const translations = await translateBatchWithAiCache({
-    videoId,
-    ...config,
-    sessionId,
-    targets,
-  });
+  const translations = await translateBatchDeduped(videoId, config, targets);
   await flushAiTranslationWrites();
   if (translations.some((translation) => translation === null)) {
     return null;

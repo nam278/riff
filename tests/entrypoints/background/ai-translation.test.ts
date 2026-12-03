@@ -62,6 +62,22 @@ const targets = [
   { text: 'Next.', context: 'Hello.' },
 ];
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
 beforeEach(() => {
   cache.translateBatchWithAiCache.mockReset();
   cache.translateWithAiCache.mockReset();
@@ -136,5 +152,110 @@ describe('background AI translation seam', () => {
       context: 'Before.',
     });
     expect(cache.flushAiTranslationWrites).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('background in-flight dedup', () => {
+  it('shares one single request for the same key', async () => {
+    const pending = deferred<string | null>();
+    cache.translateWithAiCache.mockReturnValue(pending.promise);
+
+    const first = translatePageSubtitleWithAi('video-1', 'Hello.', 'Before.');
+    const second = translatePageSubtitleWithAi('video-1', 'Hello.', 'Before.');
+    await flushMicrotasks();
+
+    expect(cache.translateWithAiCache).toHaveBeenCalledTimes(1);
+    pending.resolve('Xin chào.');
+    await expect(first).resolves.toBe('Xin chào.');
+    await expect(second).resolves.toBe('Xin chào.');
+  });
+
+  it('keeps different contexts on separate requests', async () => {
+    cache.translateWithAiCache.mockResolvedValue('ok');
+
+    await Promise.all([
+      translatePageSubtitleWithAi('video-1', 'Hello.', 'First.'),
+      translatePageSubtitleWithAi('video-1', 'Hello.', 'Second.'),
+    ]);
+
+    expect(cache.translateWithAiCache).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one batch request for the same targets', async () => {
+    const pending = deferred<Array<string | null>>();
+    cache.translateBatchWithAiCache.mockReturnValue(pending.promise);
+
+    const first = translatePageSubtitleBatchWithAi('video-1', targets);
+    const second = translatePageSubtitleBatchWithAi('video-1', targets);
+    await flushMicrotasks();
+
+    expect(cache.translateBatchWithAiCache).toHaveBeenCalledTimes(1);
+    pending.resolve(['Xin chào.', 'Tiếp.']);
+    await expect(first).resolves.toEqual(['Xin chào.', 'Tiếp.']);
+    await expect(second).resolves.toEqual(['Xin chào.', 'Tiếp.']);
+  });
+
+  it('lets a batch join a single already in flight and batch only the rest', async () => {
+    const single = deferred<string | null>();
+    cache.translateWithAiCache.mockReturnValue(single.promise);
+    cache.translateBatchWithAiCache.mockResolvedValue(['Tiếp.']);
+
+    const first = translatePageSubtitleWithAi('video-1', 'Hello.', '');
+    await flushMicrotasks();
+    const batched = translatePageSubtitleBatchWithAi('video-1', targets);
+    await flushMicrotasks();
+
+    expect(cache.translateBatchWithAiCache).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targets: [{ text: 'Next.', context: 'Hello.' }],
+      }),
+    );
+
+    single.resolve('Xin chào.');
+    await expect(first).resolves.toBe('Xin chào.');
+    await expect(batched).resolves.toEqual(['Xin chào.', 'Tiếp.']);
+  });
+
+  it('lets a single join a batch already in flight', async () => {
+    const batch = deferred<Array<string | null>>();
+    cache.translateBatchWithAiCache.mockReturnValue(batch.promise);
+
+    const batched = translatePageSubtitleBatchWithAi('video-1', targets);
+    await flushMicrotasks();
+    const single = translatePageSubtitleWithAi('video-1', 'Hello.', '');
+    await flushMicrotasks();
+
+    expect(cache.translateWithAiCache).not.toHaveBeenCalled();
+    batch.resolve(['Xin chào.', 'Tiếp.']);
+    await expect(batched).resolves.toEqual(['Xin chào.', 'Tiếp.']);
+    await expect(single).resolves.toBe('Xin chào.');
+  });
+
+  it('clears a failed single so the next request retries', async () => {
+    cache.translateWithAiCache
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce('Xin chào.');
+
+    await expect(
+      translatePageSubtitleWithAi('video-1', 'Hello.', ''),
+    ).rejects.toThrow('network');
+    await expect(
+      translatePageSubtitleWithAi('video-1', 'Hello.', ''),
+    ).resolves.toBe('Xin chào.');
+    expect(cache.translateWithAiCache).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears a failed batch so the next request retries', async () => {
+    cache.translateBatchWithAiCache
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(['Xin chào.', 'Tiếp.']);
+
+    await expect(
+      translatePageSubtitleBatchWithAi('video-1', targets),
+    ).resolves.toBeNull();
+    await expect(
+      translatePageSubtitleBatchWithAi('video-1', targets),
+    ).resolves.toEqual(['Xin chào.', 'Tiếp.']);
+    expect(cache.translateBatchWithAiCache).toHaveBeenCalledTimes(2);
   });
 });
