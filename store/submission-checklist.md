@@ -1,7 +1,7 @@
 # Chrome Web Store submission checklist — Riff 1.17.0
 
-The developer account already exists. Work through this after the docs branch
-(`store/`) is merged to `main`, so the privacy-policy URL is live.
+The developer account already exists. The `store/` package is merged to `main`,
+and the privacy-policy URL is live.
 
 ## 0. Preflight (local)
 
@@ -41,7 +41,7 @@ Vietnamese locale.
 | Language | English (default) + Vietnamese locale |
 | Homepage | <https://github.com/nam278/riff> |
 | Support | <https://github.com/nam278/riff/issues> |
-| Privacy policy | <https://github.com/nam278/riff/blob/main/store/privacy-policy.md> |
+| Privacy policy | <https://nam278.github.io/riff/store/privacy-policy.html> |
 
 Upload graphics:
 
@@ -102,30 +102,17 @@ Use `store/privacy-practices.md` for the exact wording.
    optional for the core test.
 5. No account, login, payment or invite code.
 
-## 6. Optional — standalone privacy-policy URL
+## 6. Privacy policy URL (live)
 
-The GitHub blob URL above is public and valid. If you want a cleaner page,
-`store/privacy-policy.html` is ready to host.
-
-**GitHub Pages from the repo root (publishes the public repo):**
-
-```bash
-printf '%s' '{"source":{"branch":"main","path":"/"}}' \
-  | gh api repos/nam278/riff/pages -X POST --input -
-gh api repos/nam278/riff/pages --jq '.html_url'
-```
-
-If Pages already exists, use `-X PUT` with the same JSON. If the API returns
-`409`, the site is already configured; just wait for the build.
-
-Then use:
+GitHub Pages is enabled for this repo. Use:
 
 ```text
 https://nam278.github.io/riff/store/privacy-policy.html
 ```
 
-Wait for the Pages build to finish before submitting. If you prefer not to
-publish the repo root, use the blob URL or host the HTML on any static host.
+`store/privacy-policy.html` is the source. If the URL returns 404 after a
+change, wait for the Pages build to finish. The Markdown fallback is
+<https://github.com/nam278/riff/blob/main/store/privacy-policy.md>.
 
 ## 7. After publishing
 
