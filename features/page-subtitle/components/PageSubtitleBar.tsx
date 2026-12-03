@@ -3,6 +3,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
 import type { PageSubtitleSettings } from '@/lib/page-subtitle';
 import {
+  PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   resolvePageSubtitleStyle,
   type ResolvedPageSubtitleLine,
 } from '@/lib/page-subtitle-style';
@@ -88,6 +89,7 @@ export function PageSubtitleBar({
   );
   const styleVariables = {
     '--riff-ps-bg': resolvedStyle.background.background,
+    '--riff-ps-vi-opacity': String(PAGE_SUBTITLE_OVERLAY_VI_OPACITY),
     ...lineVariables('en', resolvedStyle.en),
     ...lineVariables('vi', resolvedStyle.vi),
     ...(resolvedStyle.background.borderColor === null

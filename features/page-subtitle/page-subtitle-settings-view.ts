@@ -8,6 +8,7 @@
  */
 
 import {
+  PAGE_SUBTITLE_AUTO_SHADOW,
   PAGE_SUBTITLE_OPACITY_MAX,
   PAGE_SUBTITLE_OPACITY_MIN,
   PAGE_SUBTITLE_SHADOW_MAX,
@@ -72,9 +73,13 @@ export const PAGE_SUBTITLE_BANGERS_HINT =
   'Bangers chỉ có độ đậm 400; các mức đậm khác do trình duyệt tự mô phỏng.';
 
 /**
- * Representative preview sizes, in px, before `sizePercent` scaling. The panel
- * does not know the player viewport, so the preview fixes these to make the
- * percentage meaningful.
+ * Preview base sizes, in px, before `sizePercent` scaling.
+ *
+ * Row values mirror the live CSS desktop sizes (18/14; the ≤700px media query
+ * uses 16/13). Overlay values are representative rather than exact: the live
+ * overlay uses `clamp(18px, 1.65vw, 28px)` / `clamp(14px, 1.2vw, 20px)` and
+ * the panel cannot know the player viewport, so the percentage stays
+ * meaningful here without mirroring the clamp.
  */
 export const PAGE_SUBTITLE_PREVIEW_BASE_PX: Record<
   PageSubtitleSurface,
@@ -84,9 +89,6 @@ export const PAGE_SUBTITLE_PREVIEW_BASE_PX: Record<
   below: { en: 18, vi: 14 },
 };
 
-/** v1.16 keeps the translation line slightly dimmer inside the player. */
-export const PAGE_SUBTITLE_OVERLAY_VI_OPACITY = 0.92;
-
 /** YouTube's 10%-layer fallback when the row has no custom background. */
 export const PAGE_SUBTITLE_ROW_BORDER_FALLBACK: Record<
   PageSubtitleResolvedTheme,
@@ -94,12 +96,6 @@ export const PAGE_SUBTITLE_ROW_BORDER_FALLBACK: Record<
 > = {
   light: 'rgba(0, 0, 0, 0.1)',
   dark: 'rgba(255, 255, 255, 0.16)',
-};
-
-/** What the custom shadow slider starts at, matching the auto look. */
-export const PAGE_SUBTITLE_AUTO_SHADOW: Record<PageSubtitleSurface, number> = {
-  'in-video': 60,
-  below: 0,
 };
 
 export function lineColorMode(

@@ -8,7 +8,6 @@ import {
   PAGE_SUBTITLE_FONT_OPTIONS,
   PAGE_SUBTITLE_LINE_LABELS,
   PAGE_SUBTITLE_OPACITY_STEP,
-  PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   PAGE_SUBTITLE_PREVIEW_BASE_PX,
   PAGE_SUBTITLE_ROW_BORDER_FALLBACK,
   PAGE_SUBTITLE_SHADOW_STEP,
@@ -29,9 +28,11 @@ import {
   setLineShadowMode,
 } from '@/features/page-subtitle/page-subtitle-settings-view';
 import {
+  PAGE_SUBTITLE_AUTO_SHADOW,
   PAGE_SUBTITLE_FONT_FAMILIES,
   PAGE_SUBTITLE_OPACITY_MAX,
   PAGE_SUBTITLE_OPACITY_MIN,
+  PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   PAGE_SUBTITLE_SHADOW_MAX,
   PAGE_SUBTITLE_SHADOW_MIN,
   PAGE_SUBTITLE_SIZE_MAX,
@@ -92,6 +93,7 @@ describe('control bounds and preview constants', () => {
       below: { en: 18, vi: 14 },
     });
     expect(PAGE_SUBTITLE_OVERLAY_VI_OPACITY).toBe(0.92);
+    expect(PAGE_SUBTITLE_AUTO_SHADOW).toEqual({ 'in-video': 60, below: 0 });
   });
 
   it('scales the representative base size by the line size scale', () => {

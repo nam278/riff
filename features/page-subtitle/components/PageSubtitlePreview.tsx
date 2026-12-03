@@ -1,12 +1,12 @@
 import type { CSSProperties } from 'react';
 
 import {
-  PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   pageSubtitlePreviewBorderColor,
   pageSubtitlePreviewFontSize,
   type PageSubtitleLineId,
 } from '@/features/page-subtitle/page-subtitle-settings-view';
 import {
+  PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   resolvePageSubtitleStyle,
   type PageSubtitleResolvedTheme,
   type PageSubtitleStyle,

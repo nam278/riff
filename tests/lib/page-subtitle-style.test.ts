@@ -59,6 +59,16 @@ describe('page subtitle style defaults', () => {
     expect(first.background).not.toBe(second.background);
   });
 
+  it('keeps the canonical default frozen', () => {
+    expect(Object.isFrozen(DEFAULT_PAGE_SUBTITLE_STYLE)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_PAGE_SUBTITLE_STYLE.en)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_PAGE_SUBTITLE_STYLE.vi)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_PAGE_SUBTITLE_STYLE.background)).toBe(true);
+    expect(DEFAULT_PAGE_SUBTITLE_STYLE.en).not.toBe(
+      createDefaultPageSubtitleStyle().en,
+    );
+  });
+
   it('lists the five font presets with concrete stacks', () => {
     expect(PAGE_SUBTITLE_FONT_FAMILIES).toEqual([
       'youtube',
@@ -103,7 +113,6 @@ describe('resolvePageSubtitleStyle', () => {
       background: {
         background: 'transparent',
         borderColor: null,
-        custom: false,
       },
     });
   });
@@ -121,7 +130,6 @@ describe('resolvePageSubtitleStyle', () => {
     expect(light.background).toEqual({
       background: '#ffffff',
       borderColor: null,
-      custom: false,
     });
 
     const dark = resolvePageSubtitleStyle(
@@ -134,7 +142,6 @@ describe('resolvePageSubtitleStyle', () => {
     expect(dark.background).toEqual({
       background: '#0f0f0f',
       borderColor: null,
-      custom: false,
     });
   });
 
@@ -203,7 +210,6 @@ describe('resolvePageSubtitleStyle', () => {
       expect(resolved.background).toEqual({
         background: 'rgba(17, 34, 51, 0.5)',
         borderColor: 'transparent',
-        custom: true,
       });
     }
   });

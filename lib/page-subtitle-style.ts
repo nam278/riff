@@ -64,6 +64,9 @@ export const PAGE_SUBTITLE_SHADOW_MAX = 100;
 export const PAGE_SUBTITLE_OPACITY_MIN = 0;
 export const PAGE_SUBTITLE_OPACITY_MAX = 100;
 
+/** v1.16 keeps the translation line slightly dimmer inside the player. */
+export const PAGE_SUBTITLE_OVERLAY_VI_OPACITY = 0.92;
+
 export const PAGE_SUBTITLE_FONT_STACKS: Record<
   PageSubtitleFontFamily,
   string
@@ -77,35 +80,47 @@ export const PAGE_SUBTITLE_FONT_STACKS: Record<
   mono: 'ui-monospace, "SFMono-Regular", "Roboto Mono", monospace',
 };
 
+/**
+ * Canonical defaults. Frozen so the constant can be read anywhere (storage,
+ * resolver, tests) while `createDefaultPageSubtitleStyle` stays the only way
+ * to get a mutable copy.
+ */
+export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle = {
+  en: {
+    fontFamily: 'youtube',
+    fontWeight: 500,
+    italic: false,
+    color: 'auto',
+    sizePercent: 100,
+    shadow: 'auto',
+  },
+  vi: {
+    fontFamily: 'youtube',
+    fontWeight: 400,
+    italic: false,
+    color: 'auto',
+    sizePercent: 100,
+    shadow: 'auto',
+  },
+  background: {
+    mode: 'auto',
+    color: '#000000',
+    opacity: 60,
+  },
+};
+Object.freeze(DEFAULT_PAGE_SUBTITLE_STYLE.en);
+Object.freeze(DEFAULT_PAGE_SUBTITLE_STYLE.vi);
+Object.freeze(DEFAULT_PAGE_SUBTITLE_STYLE.background);
+Object.freeze(DEFAULT_PAGE_SUBTITLE_STYLE);
+
 /** A fresh object so settings copies never share the nested style. */
 export function createDefaultPageSubtitleStyle(): PageSubtitleStyle {
   return {
-    en: {
-      fontFamily: 'youtube',
-      fontWeight: 500,
-      italic: false,
-      color: 'auto',
-      sizePercent: 100,
-      shadow: 'auto',
-    },
-    vi: {
-      fontFamily: 'youtube',
-      fontWeight: 400,
-      italic: false,
-      color: 'auto',
-      sizePercent: 100,
-      shadow: 'auto',
-    },
-    background: {
-      mode: 'auto',
-      color: '#000000',
-      opacity: 60,
-    },
+    en: { ...DEFAULT_PAGE_SUBTITLE_STYLE.en },
+    vi: { ...DEFAULT_PAGE_SUBTITLE_STYLE.vi },
+    background: { ...DEFAULT_PAGE_SUBTITLE_STYLE.background },
   };
 }
-
-export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle =
-  createDefaultPageSubtitleStyle();
 
 export function isPageSubtitleHexColor(value: unknown): value is string {
   return (
@@ -211,6 +226,15 @@ function sameLineStyle(
 export type PageSubtitleSurface = 'in-video' | 'below';
 export type PageSubtitleResolvedTheme = 'light' | 'dark';
 
+/**
+ * Shadow levels that reproduce the v1.16 auto look; the settings shadow slider
+ * seeds these when a line switches from auto to custom.
+ */
+export const PAGE_SUBTITLE_AUTO_SHADOW: Record<PageSubtitleSurface, number> = {
+  'in-video': 60,
+  below: 0,
+};
+
 export type ResolvedPageSubtitleLine = {
   color: string;
   fontFamily: string;
@@ -226,7 +250,6 @@ export type ResolvedPageSubtitleBackground = {
   background: string;
   /** `transparent` when a custom background hides the row border; null keeps it. */
   borderColor: string | null;
-  custom: boolean;
 };
 
 export type ResolvedPageSubtitleStyle = {
@@ -253,9 +276,6 @@ const ROW_BASE_BACKGROUND: Record<PageSubtitleResolvedTheme, string> = {
   dark: '#0f0f0f',
 };
 
-const OVERLAY_AUTO_SHADOW = 60;
-const ROW_AUTO_SHADOW = 0;
-
 /**
  * Resolve the persisted style for one surface and YouTube theme. A custom
  * background forces auto text to white on both surfaces; explicit colours win.
@@ -277,7 +297,6 @@ export function resolvePageSubtitleStyle(
             style.background.opacity,
           ),
           borderColor: 'transparent',
-          custom: true,
         }
       : {
           background:
@@ -285,7 +304,6 @@ export function resolvePageSubtitleStyle(
               ? 'transparent'
               : ROW_BASE_BACKGROUND[theme],
           borderColor: null,
-          custom: false,
         },
   };
 }
@@ -305,9 +323,7 @@ function resolveLine(
         : ROW_SECONDARY_TEXT_COLOR[theme];
   const shadow =
     line.shadow === 'auto'
-      ? surface === 'in-video'
-        ? OVERLAY_AUTO_SHADOW
-        : ROW_AUTO_SHADOW
+      ? PAGE_SUBTITLE_AUTO_SHADOW[surface]
       : line.shadow;
 
   return {
@@ -336,7 +352,9 @@ export function pageSubtitleTextShadow(level: number): string {
   if (!Number.isFinite(level) || level <= 0) {
     return 'none';
   }
-  const scale = Math.min(level, PAGE_SUBTITLE_SHADOW_MAX) / OVERLAY_AUTO_SHADOW;
+  const scale =
+    Math.min(level, PAGE_SUBTITLE_SHADOW_MAX) /
+    PAGE_SUBTITLE_AUTO_SHADOW['in-video'];
   return SHADOW_LAYERS.map(({ geometry, alpha }) => {
     const value = Math.min(1, alpha * scale);
     return `${geometry} rgba(0, 0, 0, ${formatAlpha(value)})`;
