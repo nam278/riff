@@ -27,6 +27,10 @@ import {
   type TranscriptRecord,
   type VideoRecord,
 } from '@/lib/storage';
+import {
+  DEFAULT_PAGE_SUBTITLE_STYLE,
+  type PageSubtitleStyle,
+} from '@/lib/page-subtitle-style';
 import { PARSER_VERSION, mergeCuesIntoSegments } from '@/lib/youtube';
 
 const VIDEO_A = 'aaaaaaaaaaa';
@@ -238,6 +242,42 @@ describe('createRiffStorage', () => {
       videoIds: [],
       settings: { ...DEFAULT_SETTINGS },
     });
+  });
+
+  it('returns fresh nested style defaults instead of aliasing the constant', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.pageSubtitleStyle;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+    const storage = createRiffStorage(area);
+
+    const first = await storage.getIndex();
+    const second = await storage.getIndex();
+
+    expect(first.settings.pageSubtitleStyle).not.toBe(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+    expect(first.settings.pageSubtitleStyle).not.toBe(
+      second.settings.pageSubtitleStyle,
+    );
+    expect(first.settings.pageSubtitleStyle.en).not.toBe(
+      second.settings.pageSubtitleStyle.en,
+    );
+
+    first.settings.pageSubtitleStyle.en.fontWeight = 900;
+    first.settings.pageSubtitleStyle.background.mode = 'custom';
+    expect(DEFAULT_PAGE_SUBTITLE_STYLE.en.fontWeight).toBe(500);
+    expect(DEFAULT_PAGE_SUBTITLE_STYLE.background.mode).toBe('auto');
+    expect((await storage.getIndex()).settings.pageSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
   });
 
   it('accepts only segment ids derived from startMs', async () => {
@@ -769,7 +809,7 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.autoScroll).toBe(false);
   });
 
-  it('defaults the page subtitle bar on for older indexes', async () => {
+  it('defaults the page subtitle bar on, below the video, for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {
       ...DEFAULT_SETTINGS,
@@ -787,23 +827,40 @@ describe('index migration', () => {
     const index = await storage.getIndex();
 
     expect(index.settings.pageSubtitle).toBe(true);
-    expect(index.settings.pageSubtitleInVideo).toBe(true);
+    expect(index.settings.pageSubtitleInVideo).toBe(false);
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('keeps an explicit in-video placement from a v1.16 index', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        pageSubtitleInVideo: true,
+      },
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.pageSubtitleInVideo).toBe(true);
   });
 
   it('persists the page subtitle placement toggle and rejects a non-boolean', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
 
-    await storage.updateSettings({ pageSubtitleInVideo: false });
-    expect((await storage.getIndex()).settings.pageSubtitleInVideo).toBe(false);
+    await storage.updateSettings({ pageSubtitleInVideo: true });
+    expect((await storage.getIndex()).settings.pageSubtitleInVideo).toBe(true);
 
     await expect(
       storage.updateSettings({
         pageSubtitleInVideo: 'yes' as never,
       }),
     ).rejects.toBeInstanceOf(StorageValidationError);
-    expect((await storage.getIndex()).settings.pageSubtitleInVideo).toBe(false);
+    expect((await storage.getIndex()).settings.pageSubtitleInVideo).toBe(true);
   });
 
   it('persists the page subtitle toggle and rejects a non-boolean', async () => {
@@ -819,6 +876,154 @@ describe('index migration', () => {
       }),
     ).rejects.toBeInstanceOf(StorageValidationError);
     expect((await storage.getIndex()).settings.pageSubtitle).toBe(false);
+  });
+
+  it('defaults the page subtitle style for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.pageSubtitleStyle;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.pageSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('fills partial nested page subtitle styles with defaults', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        pageSubtitleStyle: {
+          en: { fontWeight: 700, sizePercent: 120 },
+          vi: { fontFamily: 'nunito' },
+          background: { mode: 'custom' },
+        },
+      },
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.pageSubtitleStyle).toEqual({
+      en: {
+        ...DEFAULT_PAGE_SUBTITLE_STYLE.en,
+        fontWeight: 700,
+        sizePercent: 120,
+      },
+      vi: {
+        ...DEFAULT_PAGE_SUBTITLE_STYLE.vi,
+        fontFamily: 'nunito',
+        fontWeight: 400,
+      },
+      background: {
+        ...DEFAULT_PAGE_SUBTITLE_STYLE.background,
+        mode: 'custom',
+      },
+    });
+  });
+
+  it('persists a custom page subtitle style', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const custom: PageSubtitleStyle = {
+      en: {
+        fontFamily: 'bangers',
+        fontWeight: 400,
+        italic: true,
+        color: '#ffcc00',
+        sizePercent: 140,
+        shadow: 20,
+      },
+      vi: {
+        fontFamily: 'serif',
+        fontWeight: 600,
+        italic: false,
+        color: 'auto',
+        sizePercent: 90,
+        shadow: 'auto',
+      },
+      background: { mode: 'custom', color: '#112233', opacity: 75 },
+    };
+
+    await storage.updateSettings({ pageSubtitleStyle: custom });
+    expect((await storage.getIndex()).settings.pageSubtitleStyle).toEqual(
+      custom,
+    );
+
+    const reloaded = createRiffStorage(area);
+    expect((await reloaded.getIndex()).settings.pageSubtitleStyle).toEqual(
+      custom,
+    );
+  });
+
+  it('rejects invalid page subtitle styles and keeps unrelated settings', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await storage.updateSettings({ uiLang: 'en' });
+
+    const invalidPatches: Array<Record<string, unknown>> = [
+      { en: { fontFamily: 'comic' } },
+      { en: { fontWeight: 250 } },
+      { en: { color: 'red' } },
+      { en: { sizePercent: 200 } },
+      { vi: { shadow: 101 } },
+      { background: { mode: 'off' } },
+      { background: { color: '#12345' } },
+      { background: { opacity: 101 } },
+    ];
+
+    for (const patch of invalidPatches) {
+      await expect(
+        storage.updateSettings({
+          pageSubtitleStyle: {
+            ...DEFAULT_PAGE_SUBTITLE_STYLE,
+            ...patch,
+          } as never,
+        }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+    }
+
+    const index = await storage.getIndex();
+    expect(index.settings.uiLang).toBe('en');
+    expect(index.settings.pageSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+  });
+
+  it('keeps the page subtitle style global, never per video', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await storage.putVideo(video(VIDEO_A));
+    storage.enqueueProgress(VIDEO_A, progress());
+    await storage.flush();
+
+    const storedVideo = area.data.get(videoKey(VIDEO_A)) as Record<
+      string,
+      unknown
+    >;
+    const storedProgress = area.data.get(progressKey(VIDEO_A)) as Record<
+      string,
+      unknown
+    >;
+    expect(storedVideo).not.toHaveProperty('pageSubtitleStyle');
+    expect(storedProgress).not.toHaveProperty('pageSubtitleStyle');
+    expect((await storage.getIndex()).settings.pageSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
   });
 
   it('defaults lookup settings for older indexes', async () => {

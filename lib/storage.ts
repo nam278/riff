@@ -32,6 +32,20 @@ import {
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
 import { PRACTICE_MODES, type PracticeMode } from './modes';
 import {
+  PAGE_SUBTITLE_FONT_FAMILIES,
+  PAGE_SUBTITLE_HEX_COLOR_PATTERN,
+  PAGE_SUBTITLE_OPACITY_MAX,
+  PAGE_SUBTITLE_OPACITY_MIN,
+  PAGE_SUBTITLE_SHADOW_MAX,
+  PAGE_SUBTITLE_SHADOW_MIN,
+  PAGE_SUBTITLE_SIZE_MAX,
+  PAGE_SUBTITLE_SIZE_MIN,
+  PAGE_SUBTITLE_WEIGHT_MAX,
+  PAGE_SUBTITLE_WEIGHT_MIN,
+  createDefaultPageSubtitleStyle,
+  type PageSubtitleStyle,
+} from './page-subtitle-style';
+import {
   DEFAULT_TRANSLATION_SOURCE,
   type TranslationSource,
 } from './translation';
@@ -132,8 +146,10 @@ export type Settings = {
   autoScroll: boolean;
   /** v1.11 read-only subtitle strip on the YouTube watch page. */
   pageSubtitle: boolean;
-  /** v1.16 overlay inside the player instead of the row under it. */
+  /** v1.17 in-player overlay is opt-in; absent/old indexes default below. */
   pageSubtitleInVideo: boolean;
+  /** v1.17 global appearance for the strip, both surfaces. */
+  pageSubtitleStyle: PageSubtitleStyle;
   /** v1.4 external word/phrase lookup. */
   lookupEnabled: boolean;
   /** Lookup triggers; both can be on at once. */
@@ -172,7 +188,8 @@ export const DEFAULT_SETTINGS: Settings = {
   practiceMode: 'watch',
   autoScroll: true,
   pageSubtitle: true,
-  pageSubtitleInVideo: true,
+  pageSubtitleInVideo: false,
+  pageSubtitleStyle: createDefaultPageSubtitleStyle(),
   lookupEnabled: true,
   lookupSelection: true,
   lookupDoubleClick: true,
@@ -241,7 +258,10 @@ export function createDefaultIndex(): Index {
   return {
     version: INDEX_VERSION,
     videoIds: [],
-    settings: { ...DEFAULT_SETTINGS },
+    settings: {
+      ...DEFAULT_SETTINGS,
+      pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+    },
   };
 }
 
@@ -365,6 +385,77 @@ const aiTranslationCacheSchema = z
   })
   .strict();
 
+const pageSubtitleHexColor = z
+  .string()
+  .regex(PAGE_SUBTITLE_HEX_COLOR_PATTERN, 'expected a #rrggbb colour');
+
+/** EN defaults to 500 and VI to 400, so each line needs its own schema. */
+function pageSubtitleLineStyleSchema(defaultWeight: number) {
+  return z
+    .object({
+      fontFamily: z.enum(PAGE_SUBTITLE_FONT_FAMILIES).default('youtube'),
+      fontWeight: z
+        .number()
+        .int()
+        .min(PAGE_SUBTITLE_WEIGHT_MIN)
+        .max(PAGE_SUBTITLE_WEIGHT_MAX)
+        .default(defaultWeight),
+      italic: z.boolean().default(false),
+      color: z
+        .union([z.literal('auto'), pageSubtitleHexColor])
+        .default('auto'),
+      sizePercent: z
+        .number()
+        .min(PAGE_SUBTITLE_SIZE_MIN)
+        .max(PAGE_SUBTITLE_SIZE_MAX)
+        .default(100),
+      shadow: z
+        .union([
+          z.literal('auto'),
+          z
+            .number()
+            .min(PAGE_SUBTITLE_SHADOW_MIN)
+            .max(PAGE_SUBTITLE_SHADOW_MAX),
+        ])
+        .default('auto'),
+    })
+    .strict();
+}
+
+const pageSubtitleEnStyleSchema = pageSubtitleLineStyleSchema(500);
+const pageSubtitleViStyleSchema = pageSubtitleLineStyleSchema(400);
+
+const pageSubtitleBackgroundSchema = z
+  .object({
+    mode: z.enum(['auto', 'custom']).default('auto'),
+    color: pageSubtitleHexColor.default('#000000'),
+    opacity: z
+      .number()
+      .min(PAGE_SUBTITLE_OPACITY_MIN)
+      .max(PAGE_SUBTITLE_OPACITY_MAX)
+      .default(60),
+  })
+  .strict();
+
+/**
+ * v1.17 style. Every nested field defaults so older indexes and partial
+ * patches get the v1.16 look; `en` and `vi` keep their own weights.
+ */
+const pageSubtitleStyleSchema = z
+  .object({
+    en: pageSubtitleEnStyleSchema.default(
+      () => createDefaultPageSubtitleStyle().en,
+    ),
+    vi: pageSubtitleViStyleSchema.default(
+      () => createDefaultPageSubtitleStyle().vi,
+    ),
+    background: pageSubtitleBackgroundSchema.default(
+      () => createDefaultPageSubtitleStyle().background,
+    ),
+  })
+  .strict()
+  .default(() => createDefaultPageSubtitleStyle());
+
 const settingsSchema = z
   .object({
     defaultRepeats: z.number().int().min(1),
@@ -395,8 +486,10 @@ const settingsSchema = z
     autoScroll: z.boolean().default(true),
     // Optional so indexes written before v1.11 default the page bar on.
     pageSubtitle: z.boolean().default(true),
-    // Optional so indexes written before v1.16 default to the in-player overlay.
-    pageSubtitleInVideo: z.boolean().default(true),
+    // Optional so pre-v1.16 indexes default below; explicit v1.16 values survive.
+    pageSubtitleInVideo: z.boolean().default(false),
+    // Optional so indexes written before v1.17 keep the v1.16 look.
+    pageSubtitleStyle: pageSubtitleStyleSchema,
     // Optional so indexes written before v1.4 default lookup on with drag select.
     lookupEnabled: z.boolean().default(true),
     lookupSelection: z.boolean().default(true),
@@ -548,7 +641,10 @@ function salvageSettings(raw: unknown): Settings {
       return parsed.data;
     }
   }
-  return { ...DEFAULT_SETTINGS };
+  return {
+    ...DEFAULT_SETTINGS,
+    pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+  };
 }
 
 export function createRiffStorage(

@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
 import type { PageSubtitleSettings } from '@/lib/page-subtitle';
+import {
+  PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
+  resolvePageSubtitleStyle,
+  type ResolvedPageSubtitleLine,
+} from '@/lib/page-subtitle-style';
 import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -15,6 +20,20 @@ const DARK_QUERY = '(prefers-color-scheme: dark)';
 function readYouTubeDark(): boolean {
   const root = document.documentElement;
   return root.hasAttribute('dark') || root.getAttribute('dark') === 'true';
+}
+
+function lineVariables(
+  line: 'en' | 'vi',
+  resolved: ResolvedPageSubtitleLine,
+): Record<string, string> {
+  return {
+    [`--riff-ps-${line}-color`]: resolved.color,
+    [`--riff-ps-${line}-font-family`]: resolved.fontFamily,
+    [`--riff-ps-${line}-font-weight`]: String(resolved.fontWeight),
+    [`--riff-ps-${line}-font-style`]: resolved.fontStyle,
+    [`--riff-ps-${line}-size-scale`]: String(resolved.sizeScale),
+    [`--riff-ps-${line}-text-shadow`]: resolved.textShadow,
+  };
 }
 
 /**
@@ -63,6 +82,21 @@ export function PageSubtitleBar({
     return null;
   }
 
+  const resolvedStyle = resolvePageSubtitleStyle(
+    settings.style,
+    settings.inVideo ? 'in-video' : 'below',
+    youtubeDark ? 'dark' : 'light',
+  );
+  const styleVariables = {
+    '--riff-ps-bg': resolvedStyle.background.background,
+    '--riff-ps-vi-opacity': String(PAGE_SUBTITLE_OVERLAY_VI_OPACITY),
+    ...lineVariables('en', resolvedStyle.en),
+    ...lineVariables('vi', resolvedStyle.vi),
+    ...(resolvedStyle.background.borderColor === null
+      ? {}
+      : { '--riff-ps-border': resolvedStyle.background.borderColor }),
+  } as CSSProperties;
+
   return (
     <div
       className={cn(
@@ -71,6 +105,7 @@ export function PageSubtitleBar({
       )}
       data-theme={youtubeDark ? 'dark' : 'light'}
       data-theme-style={settings.themeStyle}
+      style={styleVariables}
     >
       <section aria-label="Phụ đề Riff" className="riff-page-subtitle__bar">
         <p

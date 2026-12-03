@@ -124,14 +124,22 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Tra từ ngay trong thanh: bôi đen/click đúp dòng EN mở `PageLookupOverlay` trong Shadow DOM; page-wide lookup bỏ qua gesture trong bar (`data-riff-page-subtitle`).
 - SPA an toàn nhờ `matches: *://*.youtube.com/*` + gate `/watch`; vẫn ẩn ở Nghe chép/ads/không caption/fullscreen, không click-to-seek, không lưu câu/bản dịch.
 
-## 12.1. V1.16 — Phụ đề trong video
+## 12.1. V1.16 — Phụ đề trong video (lịch sử; v1.17 đổi mặc định)
 
-- Thêm `Settings.pageSubtitleInVideo` (mặc định bật) và toggle con **Phụ đề trong video** trong **Cài đặt → Học**.
+- Thêm `Settings.pageSubtitleInVideo` (khi đó mặc định bật) và toggle con **Phụ đề trong video** trong **Cài đặt → Học**. v1.17 đổi current default sang row dưới, đưa overlay thành opt-in và chuyển toggle sang tab **Phụ đề**; mục này giữ để truy nguyên.
 - Bật: host Shadow DOM nằm trong `#movie_player`, absolute full-width, canh giữa, cách đáy 64px, chữ EN/VI trắng, bóng đen mềm, không nền; tự hiện trong fullscreen.
 - Tắt: host về first child của `#below` — row full-width theo theme YouTube như v1.12.
 - Chỉ dòng EN nhận pointer events để bôi đen/tra từ; vùng trống và dòng VI click xuyên qua play/pause. Ads/Nghe chép/không câu vẫn ẩn.
 - Mount thủ công + keep-alive 1s reparent host khi YouTube xoá/di chuyển; đổi setting reparent ngay.
 - Không chỉnh offset/kích thước, không tự né YouTube CC, không miniplayer/Shorts riêng, không lưu câu/bản dịch.
+
+## 12.2. V1.17 — Style phụ đề EN/VI + placement mặc định dưới video
+
+- Đổi **mặc định placement** về row dưới player cho profile mới/thiếu `Settings.pageSubtitleInVideo`; overlay trong video thành opt-in. Profile v1.16 đã lưu `true` được giữ nguyên, không migration lật; v1.16 overlay là lịch sử, không còn là current default.
+- Thêm tab **Phụ đề** (Cài đặt còn sáu tab): preview **Trong video / Dưới video**, master **Phụ đề trên trang** + placement **Phụ đề trong video**, card EN/VI, nền auto/custom, **Khôi phục mặc định** từng dòng và **Khôi phục tất cả**. Tab **Học** chỉ còn **Tự cuộn transcript**.
+- Style toàn cục `Settings.pageSubtitleStyle` (không theo video): font preset YouTube/Nunito/Bangers/Serif/Mono, weight 300–900, italic, màu auto/custom (picker + hex), size 75–160%, shadow auto/custom 0–100, background auto/custom + màu + opacity. Auto giữ look v1.16 (overlay trắng/shadow 60/trong suốt; row text-primary/text-secondary/không shadow/nền YouTube); custom áp cả hai surface, background custom ép auto text trắng và bỏ viền row; màu dòng đã chọn thắng.
+- Preview thanh dưới theo theme Sáng/Tối của Cài đặt, khởi tạo theo placement hiện tại; style ghi debounce ~150ms, flush khi đóng Cài đặt, panel ẩn (`pagehide`/`visibilitychange`) hoặc unmount, click thắng lần đọc index chậm; reset không đổi master/placement; Bangers chỉ có weight 400 thật (hint).
+- Thanh tab cuộn ngang ở panel ~280px và giữ tab active trong tầm nhìn; không thêm permission, outbound text hay storage per-video. Version `1.17.0`.
 
 ## 13. Nền tảng sau v1.12
 

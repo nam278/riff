@@ -1,15 +1,19 @@
 /*
  * Page subtitle strip (v1.12).
  *
- * The strip follows YouTube's light/dark theme so it blends with the player;
- * `--yt-spec-*` carries the real colors and `data-theme` supplies fallbacks.
- * The panel style import only feeds the lookup card (tokens, Nunito, skins).
- * `rem` still resolves against YouTube's 10px root, so pin the token baseline
- * here (same trick as the page-wide lookup card).
+ * The strip follows YouTube's light/dark theme so it blends with the player.
+ * Since v1.17 the content script resolves concrete EN/VI text colours and the
+ * row background from the observed `dark` attribute and passes them as
+ * `--riff-ps-*` inline; only the row border still reads
+ * `--yt-spec-10-percent-layer`, with `data-theme` fallbacks for older content
+ * scripts. The panel style import only feeds the lookup card (tokens, Nunito,
+ * skins). `rem` still resolves against YouTube's 10px root, so pin the token
+ * baseline here (same trick as the page-wide lookup card).
  */
 
 @import "../app/sidepanel/style.css";
 @import "@fontsource-variable/nunito";
+@import "@fontsource/bangers/400.css";
 
 :host {
   display: block !important;
@@ -32,6 +36,38 @@
     --yt-spec-10-percent-layer,
     rgba(0, 0, 0, 0.1)
   );
+
+  /*
+   * v1.17 appearance. The content script resolves the global style and
+   * overrides these inline; the values here are the v1.16 row defaults so the
+   * strip is correct before the first render and for older content scripts.
+   */
+  --riff-ps-bg: var(--riff-page-subtitle-bg);
+  --riff-ps-border: var(--riff-page-subtitle-border);
+  --riff-ps-en-color: var(--riff-page-subtitle-fg);
+  --riff-ps-vi-color: var(--riff-page-subtitle-muted);
+  --riff-ps-en-font-family:
+    "Roboto",
+    "YouTube Sans",
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  --riff-ps-vi-font-family:
+    "Roboto",
+    "YouTube Sans",
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  --riff-ps-en-font-weight: 500;
+  --riff-ps-vi-font-weight: 400;
+  --riff-ps-en-font-style: normal;
+  --riff-ps-vi-font-style: normal;
+  --riff-ps-en-size-scale: 1;
+  --riff-ps-vi-size-scale: 1;
+  --riff-ps-en-text-shadow: none;
+  --riff-ps-vi-text-shadow: none;
 
   display: block;
   width: 100%;
@@ -57,16 +93,10 @@
   width: 100%;
   margin: 0;
   padding: 12px 16px 14px;
-  border-bottom: 1px solid var(--riff-page-subtitle-border);
-  background: var(--riff-page-subtitle-bg);
-  color: var(--riff-page-subtitle-fg);
-  font-family:
-    "Roboto",
-    "YouTube Sans",
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+  border-bottom: 1px solid var(--riff-ps-border);
+  background: var(--riff-ps-bg);
+  color: var(--riff-ps-en-color);
+  font-family: var(--riff-ps-en-font-family);
   font-synthesis: none;
   text-align: center;
   text-rendering: optimizeLegibility;
@@ -78,21 +108,40 @@
   margin: 0;
   text-wrap: balance;
   overflow-wrap: break-word;
+  /*
+   * v1.17 presets rely on synthesis: Bangers ships only a 400 normal face,
+   * Nunito has no italic. The bar inherits `font-synthesis: none`, so opt the
+   * lines back in; default Roboto 500/400 normal renders as before when the
+   * matching faces exist.
+   */
+  font-synthesis: weight style;
 }
 
+/*
+ * Row base sizes are mirrored by PAGE_SUBTITLE_PREVIEW_BASE_PX (18/14, and
+ * 16/13 under 700px). The overlay sizes below are the live clamp that the
+ * preview only represents.
+ */
 .riff-page-subtitle__en {
-  font-size: 18px;
-  font-weight: 500;
+  color: var(--riff-ps-en-color);
+  font-family: var(--riff-ps-en-font-family);
+  font-size: calc(18px * var(--riff-ps-en-size-scale));
+  font-weight: var(--riff-ps-en-font-weight);
+  font-style: var(--riff-ps-en-font-style);
   line-height: 1.45;
   letter-spacing: 0.002em;
+  text-shadow: var(--riff-ps-en-text-shadow);
 }
 
 .riff-page-subtitle__vi {
   margin-top: 3px;
-  color: var(--riff-page-subtitle-muted);
-  font-size: 14px;
-  font-weight: 400;
+  color: var(--riff-ps-vi-color);
+  font-family: var(--riff-ps-vi-font-family);
+  font-size: calc(14px * var(--riff-ps-vi-size-scale));
+  font-weight: var(--riff-ps-vi-font-weight);
+  font-style: var(--riff-ps-vi-font-style);
   line-height: 1.4;
+  text-shadow: var(--riff-ps-vi-text-shadow);
 }
 
 @media (max-width: 700px) {
@@ -101,11 +150,11 @@
   }
 
   .riff-page-subtitle__en {
-    font-size: 16px;
+    font-size: calc(16px * var(--riff-ps-en-size-scale));
   }
 
   .riff-page-subtitle__vi {
-    font-size: 13px;
+    font-size: calc(13px * var(--riff-ps-vi-size-scale));
   }
 }
 
@@ -131,6 +180,12 @@
   --riff-page-subtitle-outline:
     0 0 1px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.85),
     0 2px 8px rgba(0, 0, 0, 0.6), 0 0 18px rgba(0, 0, 0, 0.4);
+  --riff-ps-bg: transparent;
+  --riff-ps-border: transparent;
+  --riff-ps-en-color: #fff;
+  --riff-ps-vi-color: #fff;
+  --riff-ps-en-text-shadow: var(--riff-page-subtitle-outline);
+  --riff-ps-vi-text-shadow: var(--riff-page-subtitle-outline);
 
   pointer-events: none;
 }
@@ -141,18 +196,21 @@
   width: 100%;
   padding: 0 7%;
   border-bottom: 0;
-  background: transparent;
-  color: #fff;
+  background: var(--riff-ps-bg);
+  color: var(--riff-ps-en-color);
   pointer-events: none;
 }
 
 :host([data-riff-page-subtitle-placement="in-video"]) .riff-page-subtitle__en {
   display: inline-block;
   max-width: 100%;
-  color: #fff;
-  font-size: clamp(18px, 1.65vw, 28px);
+  color: var(--riff-ps-en-color);
+  font-family: var(--riff-ps-en-font-family);
+  font-size: calc(clamp(18px, 1.65vw, 28px) * var(--riff-ps-en-size-scale));
+  font-weight: var(--riff-ps-en-font-weight);
+  font-style: var(--riff-ps-en-font-style);
   line-height: 1.35;
-  text-shadow: var(--riff-page-subtitle-outline);
+  text-shadow: var(--riff-ps-en-text-shadow);
   cursor: text;
   pointer-events: auto;
   user-select: text;
@@ -162,12 +220,15 @@
 :host([data-riff-page-subtitle-placement="in-video"]) .riff-page-subtitle__vi {
   display: block;
   margin-top: 3px;
-  color: #fff;
-  font-size: clamp(14px, 1.2vw, 20px);
-  font-weight: 400;
+  color: var(--riff-ps-vi-color);
+  font-family: var(--riff-ps-vi-font-family);
+  font-size: calc(clamp(14px, 1.2vw, 20px) * var(--riff-ps-vi-size-scale));
+  font-weight: var(--riff-ps-vi-font-weight);
+  font-style: var(--riff-ps-vi-font-style);
   line-height: 1.35;
-  opacity: 0.92;
-  text-shadow: var(--riff-page-subtitle-outline);
+  /* Mirrors PAGE_SUBTITLE_OVERLAY_VI_OPACITY; the row stays fully opaque. */
+  opacity: var(--riff-ps-vi-opacity, 0.92);
+  text-shadow: var(--riff-ps-vi-text-shadow);
   pointer-events: none;
 }
 

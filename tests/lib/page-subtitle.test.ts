@@ -19,6 +19,7 @@ import {
   samePageSubtitleSettings,
   type PageSubtitleSettings,
 } from '@/lib/page-subtitle';
+import { DEFAULT_PAGE_SUBTITLE_STYLE } from '@/lib/page-subtitle-style';
 import { DEFAULT_SETTINGS } from '@/lib/storage';
 
 const SETTINGS = pickPageSubtitleSettings({
@@ -48,6 +49,7 @@ describe('pickPageSubtitleSettings', () => {
       translationEnabled: true,
       translationSource: 'ai',
       preferVietnameseCaptions: true,
+      style: DEFAULT_PAGE_SUBTITLE_STYLE,
       lookup: {
         lookupEnabled: true,
         lookupSelection: true,
@@ -60,13 +62,33 @@ describe('pickPageSubtitleSettings', () => {
     });
   });
 
-  it('keeps the feature on by default and the translation source auto', () => {
+  it('copies the nested style instead of aliasing settings', () => {
+    const source = {
+      ...DEFAULT_SETTINGS,
+      pageSubtitleStyle: {
+        ...DEFAULT_PAGE_SUBTITLE_STYLE,
+        en: { ...DEFAULT_PAGE_SUBTITLE_STYLE.en, fontWeight: 700 },
+      },
+    };
+    const picked = pickPageSubtitleSettings(source);
+
+    expect(picked.style.en.fontWeight).toBe(700);
+    expect(picked.style).not.toBe(source.pageSubtitleStyle);
+    expect(picked.style.en).not.toBe(source.pageSubtitleStyle.en);
+    expect(picked.style.vi).not.toBe(source.pageSubtitleStyle.vi);
+    expect(picked.style.background).not.toBe(
+      source.pageSubtitleStyle.background,
+    );
+  });
+
+  it('keeps the feature on, below the video, with translation auto', () => {
     const defaults = pickPageSubtitleSettings(DEFAULT_SETTINGS);
     expect(defaults.enabled).toBe(true);
-    expect(defaults.inVideo).toBe(true);
+    expect(defaults.inVideo).toBe(false);
     expect(defaults.translationEnabled).toBe(false);
     expect(defaults.translationSource).toBe('auto');
     expect(defaults.preferVietnameseCaptions).toBe(true);
+    expect(defaults.style).toEqual(DEFAULT_PAGE_SUBTITLE_STYLE);
   });
 });
 
@@ -98,6 +120,40 @@ describe('samePageSubtitleSettings', () => {
       }),
     ).toBe(false);
   });
+
+  it('notices every nested style change', () => {
+    const nested = (
+      patch: Partial<typeof SETTINGS.style>,
+    ): PageSubtitleSettings => ({
+      ...SETTINGS,
+      style: { ...SETTINGS.style, ...patch },
+    });
+
+    expect(
+      samePageSubtitleSettings(
+        SETTINGS,
+        nested({
+          en: { ...SETTINGS.style.en, fontWeight: 700 },
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      samePageSubtitleSettings(
+        SETTINGS,
+        nested({
+          vi: { ...SETTINGS.style.vi, italic: true },
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      samePageSubtitleSettings(
+        SETTINGS,
+        nested({
+          background: { ...SETTINGS.style.background, mode: 'custom' },
+        }),
+      ),
+    ).toBe(false);
+  });
 });
 
 describe('isPageSubtitleSettings', () => {
@@ -122,6 +178,27 @@ describe('isPageSubtitleSettings', () => {
     const { inVideo: _inVideo, ...withoutPlacement } = SETTINGS;
     expect(isPageSubtitleSettings(withoutPlacement)).toBe(false);
     expect(isPageSubtitleSettings({ ...SETTINGS, inVideo: 'yes' })).toBe(false);
+    const { style: _style, ...withoutStyle } = SETTINGS;
+    expect(isPageSubtitleSettings(withoutStyle)).toBe(false);
+    expect(isPageSubtitleSettings({ ...SETTINGS, style: null })).toBe(false);
+    expect(
+      isPageSubtitleSettings({
+        ...SETTINGS,
+        style: {
+          ...SETTINGS.style,
+          en: { ...SETTINGS.style.en, fontFamily: 'comic' },
+        },
+      }),
+    ).toBe(false);
+    expect(
+      isPageSubtitleSettings({
+        ...SETTINGS,
+        style: {
+          ...SETTINGS.style,
+          background: { ...SETTINGS.style.background, mode: 'off' },
+        },
+      }),
+    ).toBe(false);
     expect(isPageSubtitleSettings({ ...SETTINGS, lookup: null })).toBe(false);
     expect(
       isPageSubtitleSettings({

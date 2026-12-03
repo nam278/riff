@@ -13,6 +13,7 @@ import { useDictation } from '@/features/dictation/hooks/useDictation';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
+import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
 import { useRiffSession } from '@/features/session/hooks/useRiffSession';
 import { useThemePreference } from '@/features/settings/hooks/useThemePreference';
@@ -38,20 +39,28 @@ import {
 import { useRiffStore } from './store';
 
 export function usePanelState() {
+  const [manualOpen, setManualOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const modePreference = usePracticeModePreference();
   const mode = modePreference.mode;
   const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
   const autoScrollPreference = useAutoScrollPreference();
   const pageSubtitlePreference = usePageSubtitlePreference();
+  const pageSubtitleStylePreference =
+    usePageSubtitleStylePreference(settingsOpen);
   const lookupPreference = useLookupPreference();
   const btwPreference = useBtwPreference();
   const session = useRiffSession(mode);
   useProgressPersistence();
   useAiTranslationCachePersistence();
-  const { theme, style: themeStyle, setTheme, setStyle } = useThemePreference();
+  const {
+    theme,
+    style: themeStyle,
+    resolved: resolvedTheme,
+    setTheme,
+    setStyle,
+  } = useThemePreference();
   const translationPreference = useTranslationPreference();
-  const [manualOpen, setManualOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const view = useRiffStore(
     useShallow((state) => ({
@@ -266,6 +275,7 @@ export function usePanelState() {
     modeCapabilities,
     autoScrollPreference,
     pageSubtitlePreference,
+    pageSubtitleStylePreference,
     lookupPreference,
     btw: {
       enabled: btwPreference.enabled,
@@ -278,6 +288,7 @@ export function usePanelState() {
     session,
     theme,
     themeStyle,
+    resolvedTheme,
     setTheme,
     setStyle,
     translationPreference,

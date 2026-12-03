@@ -19,6 +19,11 @@ import {
   samePageLookupSettings,
   type PageLookupSettings,
 } from './lookup-settings';
+import {
+  isPageSubtitleStyle,
+  samePageSubtitleStyle,
+  type PageSubtitleStyle,
+} from './page-subtitle-style';
 import type { Settings, ThemeMode, ThemeStyle } from './storage';
 import { isTransientTranscriptFailure } from './transcript-retry';
 import {
@@ -47,6 +52,8 @@ export type PageSubtitleSettings = {
   translationSource: TranslationSource;
   /** v1.14: use an existing VI track before YouTube auto-translation. */
   preferVietnameseCaptions: boolean;
+  /** v1.17: global EN/VI line styles plus the shared background. */
+  style: PageSubtitleStyle;
   /** Same lookup slice the page-wide overlay uses. */
   lookup: PageLookupSettings;
 };
@@ -63,6 +70,11 @@ export function pickPageSubtitleSettings(
     translationEnabled: settings.translationEnabled,
     translationSource: settings.translationSource,
     preferVietnameseCaptions: settings.preferVietnameseCaptions,
+    style: {
+      en: { ...settings.pageSubtitleStyle.en },
+      vi: { ...settings.pageSubtitleStyle.vi },
+      background: { ...settings.pageSubtitleStyle.background },
+    },
     lookup: pickPageLookupSettings(settings),
   };
 }
@@ -80,6 +92,7 @@ export function samePageSubtitleSettings(
     left.translationEnabled === right.translationEnabled &&
     left.translationSource === right.translationSource &&
     left.preferVietnameseCaptions === right.preferVietnameseCaptions &&
+    samePageSubtitleStyle(left.style, right.style) &&
     samePageLookupSettings(left.lookup, right.lookup)
   );
 }
@@ -101,6 +114,7 @@ export function isPageSubtitleSettings(
     typeof value.translationEnabled === 'boolean' &&
     isTranslationSource(value.translationSource) &&
     typeof value.preferVietnameseCaptions === 'boolean' &&
+    isPageSubtitleStyle(value.style) &&
     isPageLookupSettings(value.lookup)
   );
 }

@@ -7,6 +7,7 @@ function Slider({
   value,
   min = 0,
   max = 100,
+  "aria-label": ariaLabel,
   ...props
 }: SliderPrimitive.Root.Props) {
   const _values = Array.isArray(value)
@@ -14,6 +15,11 @@ function Slider({
     : Array.isArray(defaultValue)
       ? defaultValue
       : [min, max]
+
+  // The focusable element is the nested range input, not the root div, so a
+  // root aria-label would leave it unnamed. Forward it to every thumb instead.
+  const thumbLabel =
+    typeof ariaLabel === "string" && ariaLabel.length > 0 ? ariaLabel : null
 
   return (
     <SliderPrimitive.Root
@@ -39,6 +45,14 @@ function Slider({
         {Array.from({ length: _values.length }, (_, index) => (
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
+            getAriaLabel={
+              thumbLabel === null
+                ? undefined
+                : (thumbIndex) =>
+                    _values.length > 1
+                      ? `${thumbLabel} ${thumbIndex + 1}`
+                      : thumbLabel
+            }
             key={index}
             className="relative block size-5 shrink-0 rounded-full border-2 border-foreground bg-secondary shadow-[2px_2px_0_0_var(--foreground)] transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-3 focus-visible:ring-3 focus-visible:outline-hidden active:ring-3 disabled:pointer-events-none disabled:opacity-50"
           />

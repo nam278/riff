@@ -7,7 +7,7 @@ document_type: flow
 
 # Riff Drill Flow
 
-Luồng drill end-to-end của v1.6: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định nằm trong player như caption YouTube (tắt **Phụ đề trong video** để quay lại row dưới player), tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
+Luồng drill end-to-end của v1.17: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
 
 ```mermaid
 sequenceDiagram
@@ -170,13 +170,14 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 
 ### 1.9. Thanh phụ đề trên trang
 
-Khi `Settings.pageSubtitle` bật, content script `page-subtitle.content.tsx` tự chạy trên watch page — không cần panel mở. Nó xin settings slice từ background (`GET_PAGE_SUBTITLE_SETTINGS`, broadcast `PAGE_SUBTITLE_SETTINGS_CHANGED`), tự fetch caption qua `PAGE_SUBTITLE_TRANSCRIPT`, theo dõi `#movie_player video`, và dựng strip Shadow DOM với EN và (nếu bản dịch sẵn sàng) VI. `Settings.pageSubtitleInVideo` (mặc định bật) đặt host trong `#movie_player` như caption YouTube, cách đáy 64px, chữ trắng, bóng đen mềm; tắt thì host về first child của `#below` — row full-width ngay dưới player, trên tiêu đề.
+Khi `Settings.pageSubtitle` bật, content script `page-subtitle.content.tsx` tự chạy trên watch page — không cần panel mở. Nó xin settings slice từ background (`GET_PAGE_SUBTITLE_SETTINGS`, broadcast `PAGE_SUBTITLE_SETTINGS_CHANGED`), tự fetch caption qua `PAGE_SUBTITLE_TRANSCRIPT`, theo dõi `#movie_player video`, và dựng strip Shadow DOM với EN và (nếu bản dịch sẵn sàng) VI. `Settings.pageSubtitleInVideo` mặc định `false` cho profile mới/thiếu field: host là first child của `#below` — row full-width ngay dưới player, trên tiêu đề, theo theme YouTube. Bật **Phụ đề trong video** (opt-in) đưa host vào `#movie_player` như caption YouTube, cách đáy 64px, chữ trắng, bóng đen mềm; profile v1.16 đã lưu `true` giữ overlay, không bị migration lật. Cả hai toggle nằm trong **Cài đặt → Phụ đề**.
 
 - Xem/Luyện: câu theo player clock. Nghe chép: không có bar vì mode ẩn đáp án. Manual A/B/không transcript: không có câu nên bar ẩn.
 - Dịch: YouTube dùng track VI có sẵn nếu bật ưu tiên và có track, ngược lại map cue `tlang=vi`; on-device dùng `Translator` API trong trang; AI gửi `PAGE_SUBTITLE_TRANSLATE_AI` tới background (key/cache ở background, chỉ câu đang hiện); `Tự động` không chọn AI. Đổi câu nhanh được debounce 250ms.
-- Overlay: chữ EN/VI trắng, bóng đen mềm, không nền; host/bar `pointer-events: none`, chỉ dòng EN nhận chuột để bôi đen, vùng trống click xuyên qua play/pause; fullscreen vẫn thấy. Row dưới (khi tắt placement): theme sáng/tối của YouTube (`--yt-spec-*` + `<html dark>`), font Roboto/YouTube Sans, full-width; fullscreen ẩn vì host ngoài player.
+- Row dưới (mặc định): theme sáng/tối của YouTube (`--yt-spec-*` + `<html dark>`), EN text-primary, VI text-secondary, font Roboto/YouTube Sans, full-width, viền dưới 1px; fullscreen ẩn vì host ngoài player. Overlay (khi bật **Phụ đề trong video**): chữ trắng, bóng đen mềm, không nền; host/bar `pointer-events: none`, chỉ dòng EN nhận chuột để bôi đen, vùng trống click xuyên qua play/pause; fullscreen vẫn thấy.
 - Bôi đen/click đúp dòng EN mở card tra từ ngay trong bar; page-wide lookup bỏ qua gesture trong bar. Không click-to-seek, không điều khiển player.
-- Tắt **Phụ đề trên trang** hoặc **Phụ đề trong video** trong **Cài đặt → Học**, hoặc chuyển sang Nghe chép → broadcast làm content script remove/reparent bar; đóng panel không ảnh hưởng. Ad → bar ẩn, giữ script sống.
+- Style đọc từ `Settings.pageSubtitleStyle` (toàn cục): tab **Phụ đề** có preview **Trong video / Dưới video**, card EN/VI (font, weight, italic, màu, cỡ, shadow) và nền auto/custom; preview đổi ngay, page đổi sau debounce ~150ms. Custom background áp cả hai surface, chữ auto thành trắng, row mất viền; màu dòng đã chọn vẫn thắng. **Khôi phục mặc định** từng dòng / **Khôi phục tất cả** không đổi master/placement. Style giữ qua reload panel và đổi video.
+- Tắt **Phụ đề trên trang** hoặc **Phụ đề trong video** trong **Cài đặt → Phụ đề**, hoặc chuyển sang Nghe chép → broadcast làm content script remove/reparent bar; đóng panel không ảnh hưởng. Ad → bar ẩn, giữ script sống.
 - Đổi video SPA → content script clear + fetch lại; `matches: *://*.youtube.com/*` + gate `/watch` để bắt được navigation không reload.
 
 ## 2. Đường lui và trạng thái lỗi
