@@ -143,8 +143,8 @@ export function ManualAbPanel({
           </span>
         </div>
         <p className="text-sm leading-snug text-muted-foreground">
-          Tua video tới chỗ muốn luyện, đặt A (bắt đầu) và B (kết thúc). Riff cần dài ít
-          nhất 0,5 giây.
+          Tua video tới chỗ muốn luyện, đặt A (bắt đầu) và B (kết thúc). Đoạn
+          A/B cần dài ít nhất 0,5 giây.
         </p>
       </CardHeader>
 

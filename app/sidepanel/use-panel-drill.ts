@@ -7,13 +7,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
+  sampleStartAction,
   takeSelectionDecision,
   transitionPlayback,
 } from '@/features/drill/drill-playback-policy';
 import { useDrill } from '@/features/drill/hooks/useDrill';
 import { useDrillPlayback } from '@/features/drill/hooks/useDrillPlayback';
 import { useRecorder } from '@/features/drill/hooks/useRecorder';
-import { recorderErrorMessage, type Take } from '@/lib/recorder';
+import type { Take } from '@/lib/recorder';
 
 import { canStartRecording, canStartTake2, pickActiveTake, pruneTakeSelection } from './rules';
 import type { PanelState } from './use-panel-state';
@@ -98,38 +99,6 @@ export function usePanelDrill(state: PanelState) {
     resumePhase: drill.state.resumePhase,
   });
 
-  const recordHint = recorder.micBlocked
-    ? null
-    : recorder.stage === 'permission'
-      ? 'Đang chờ cấp quyền micro…'
-      : recorder.stage === 'waiting-pause'
-        ? 'Đang dừng video trước khi thu…'
-        : recorder.stage === 'arming'
-          ? 'Đang khởi động micro…'
-          : recorder.stage === 'saving'
-            ? 'Đang lưu bản ghi…'
-            : recorder.stage === 'recording'
-              ? 'Đang thu — bấm Dừng khi nói xong.'
-              : aba.running
-                ? aba.stage === 'original'
-                  ? 'Đang phát mẫu — đợi xong rồi thu.'
-                  : 'Đang phát bản ghi — đợi xong rồi thu.'
-                : drill.state.phase === 'recording' && !drill.state.recordingStarted
-                  ? 'Riff đã dừng — bấm Ghi âm để nói.'
-                  : drill.state.phase === 'take2'
-                    ? 'Lượt ghi thứ 2 — bấm Ghi âm.'
-                    : drill.state.phase === 'reviewing' && !drill.state.reviewed
-                      ? 'Nghe bản ghi rồi chọn Đạt hoặc Chưa.'
-                      : drill.state.phase === 'reviewing' && drill.state.reviewed
-                        ? 'Chọn Đạt nếu ổn, Chưa nếu muốn luyện lại.'
-                        : drill.state.phase === 'rated'
-                          ? drill.state.rating === 'good'
-                            ? 'Đạt — chọn Câu tiếp trong thẻ Bản ghi.'
-                            : 'Chưa — bấm Luyện lại trong thẻ Bản ghi.'
-                          : recorder.error
-                            ? recorderErrorMessage(recorder.error)
-                            : null;
-
   const ratingDisabled =
     controlsDisabled ||
     range === null ||
@@ -184,12 +153,7 @@ export function usePanelDrill(state: PanelState) {
     if (recorder.active || aba.running) {
       return;
     }
-    const startingFresh =
-      drill.state.phase === 'idle' ||
-      drill.state.phase === 'next' ||
-      drill.state.phase === 'rated' ||
-      drill.state.phase === 'error';
-    if (startingFresh && range) {
+    if (sampleStartAction(drill.state.phase) === 'reset' && range) {
       aba.cancel();
       clearTakes();
       drill.startRiff(range.id);
@@ -361,7 +325,6 @@ export function usePanelDrill(state: PanelState) {
     aba,
     activeTake,
     canRecord,
-    recordHint,
     ratingDisabled,
     handleSelectRiff,
     handleSelectTake,

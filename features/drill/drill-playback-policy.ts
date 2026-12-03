@@ -23,6 +23,30 @@ export function playbackDecision(
   return owner === requested ? 'ignore' : 'preempt';
 }
 
+import type { DrillPhase } from '../../lib/drill';
+
+/**
+ * `Nghe mẫu` must arm the machine before playing when the drill is not
+ * already in a played/running phase. Retry/next leave the machine on
+ * `listening` (silent), so without this reset their sample would finish
+ * without ever reaching `record`.
+ */
+export function sampleStartAction(phase: DrillPhase): 'reset' | 'play' {
+  switch (phase) {
+    case 'idle':
+    case 'next':
+    case 'listening':
+    case 'rated':
+    case 'error':
+      return 'reset';
+    case 'loop':
+    case 'recording':
+    case 'reviewing':
+    case 'take2':
+      return 'play';
+  }
+}
+
 export type RiffTransition = 'select' | 'retry' | 'next';
 
 /**

@@ -367,7 +367,7 @@ export function SettingsDialog({
                   </div>
                   <p className="text-[11px] leading-snug font-bold text-muted-foreground">
                     Click thường vẫn phát/chọn câu. Bật click đúp sẽ làm click
-                    chọn câu trễ khoảng 200ms để không phát riff trước khi card
+                    chọn câu trễ khoảng 200ms để không phát câu trước khi card
                     mở.
                   </p>
                   <PreferenceToggle

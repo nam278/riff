@@ -7,7 +7,7 @@ document_type: flow
 
 # Riff Drill Flow
 
-Luồng drill end-to-end của v1.17: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
+Luồng drill end-to-end của v1.18: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần; một **Guided drill card** sticky dẫn ba bước **Nghe mẫu → Nói lại → So sánh**, và Đạt/Luyện lại chỉ mở sau khi nghe active take. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
 
 ```mermaid
 sequenceDiagram
@@ -48,12 +48,12 @@ sequenceDiagram
     B->>C: route
     C->>Y: seek + play + rAF loop
     C-->>P: LOOP_PHASE playing/gap/done
-    U->>P: bấm Record (sau khi riff dứt)
+    U->>P: bấm Nói lại (sau khi mẫu dứt)
     P->>P: mic permission (nếu chưa có)
     P->>P: chờ video pause + 150ms
     P->>P: MediaRecorder take 1 (thu ngay)
-    P->>P: Nghe cặp (A/B/A) + take 2
-    U->>P: Đạt / Chưa
+    P->>P: Guided card: nghe riêng Bản của bạn / Nghe mẫu / Nghe lần lượt; take 2 tuỳ chọn
+    U->>P: Đạt / Luyện lại (sau khi nghe take)
     P->>S: progress:<videoId>
 ```
 
@@ -81,7 +81,7 @@ Content script (isolated) gọi MAIN-world để đọc `ytInitialPlayerResponse
 
 ### 1.3. Chọn riff và phát một lượt
 
-Side panel hiện danh sách riff (4–12 giây, target 4–8). Người dùng click một riff → gửi `PLAY_RIFF(startMs, endMs, rate, repeats: 1, gapMs: 0)`. Nút Ghi âm disabled với hint “Nghe mẫu trước” cho tới lượt phát đầu.
+Side panel hiện danh sách câu (4–12 giây, target 4–8). Người dùng click một câu → gửi `PLAY_RIFF(startMs, endMs, rate, repeats: 1, gapMs: 0)`. Guided card ở bước **Nghe mẫu**; **Nói lại** chỉ mở sau khi mẫu dứt (hoặc sau `LOOP_DONE`), với **Nghe lại** là hành động phụ.
 
 Content script:
 
@@ -127,7 +127,7 @@ Toggle **Bật /btw hỏi AI** trong **Cài đặt → AI**, mặc định tắt
 
 Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nên không bleed.
 
-- Lần đầu: nếu quyền mic `prompt`, mở `mic-permission.html`; user grant; đóng tab, chờ tab YouTube active lại, rồi thu ngay — không cần bấm Ghi âm lần nữa.
+- Lần đầu: nếu quyền mic `prompt`, mở `mic-permission.html`; user grant; đóng tab, chờ tab YouTube active lại, rồi thu ngay — không cần bấm Nói lại lần nữa.
 - Tắt `echoCancellation`, `noiseSuppression`, `autoGainControl`.
 - Đợi `pause` + 150ms; pre-warm stream; `MediaRecorder.start(1000)`; đợi `onstart` rồi thu ngay, không countdown.
 - Auto-stop `min(15s, max(6s, segmentDuration + 2s))`.
@@ -135,9 +135,16 @@ Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nê
 
 ### 1.6. So và đánh dấu
 
-Người dùng bấm “Nghe cặp” để chạy **A/B/A**: original → 0,4s → take → 0,4s → original. Hiện duration delta và một cue nghe (đuôi / trọng âm / nối).
+Thu xong, card sang bước **So sánh** và **không tự phát**. Người học chọn:
 
-Sau khi nghe A/B/A, người dùng chọn **Đạt** hoặc **Chưa**. Take 2 là tùy chọn: có thể chấm ngay sau take 1 đã review, hoặc ghi thêm take 2 rồi mới chấm.
+- **Bản của bạn** — phát riêng active take qua `<audio>`, không trộn với video.
+- **Nghe mẫu** — phát lại câu gốc một lượt.
+- **Nghe lần lượt** — A/B/A: original → 0,4s → take → 0,4s → original.
+- **Chip B1/B2** — chọn hoặc phát riêng từng take; take mới nhất là mặc định.
+
+Mỗi lệnh phát có **Dừng**; chỉ một nguồn audio tại một thời điểm. Nghe hết take trong **Bản của bạn** hoặc hết stage B của **Nghe lần lượt** mới mở **Đạt / Luyện lại**; đổi take reset khoá nghe. Card hiện duration delta và cue nghe (đuôi / trọng âm / nối); reason toggles nằm trong **Tuỳ chọn**.
+
+**Đạt** → **Câu tiếp** (không auto-play). **Luyện lại** → chấm `again`, sau đó **Luyện lại** reset về bước 1 (không auto-play). Take 2 là tuỳ chọn: **Ghi thêm bản 2** trong **Tuỳ chọn** khi take 1 đã nghe và chưa chấm.
 
 - `good` = chuyển câu; `again` = luyện lại; `new` = chưa đụng.
 - Danh sách chỉ hiện tag trạng thái **Luyện lại** / **Đạt** sau khi câu đã được chấm; **Mới** là mặc định nên không hiện, chỉ còn số thứ tự với màu trạng thái.
@@ -154,7 +161,7 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 - `playingSegmentId(segments, currentTime)` highlight câu đang phát; ở khoảng lặng giữ câu vừa đi qua.
 - Khi câu đang phát đổi, danh sách tự cuộn mượt để neo hàng ở giữa viewport; nếu hàng đã ở giữa thì không cuộn. Toggle **Tự cuộn** ở **Cài đặt → Học**, mặc định bật, lưu `Settings.autoScroll`; tắt thì danh sách đứng yên.
 - Bấm một câu → chọn câu + lưu progress, gửi `SEEK_TO { timeMs: startMs, play: true }`; content script dừng loop cũ (nếu còn), tua và phát. Không dùng `PLAY_RIFF`.
-- Ẩn transport, Ghi âm, Đạt/Chưa, A/B/A, manual A/B và take review; danh sách + thanh dịch vẫn hiện.
+- Ẩn Guided drill card, Ghi âm, Đạt/Luyện lại, A/B/A, manual A/B và take review; danh sách + thanh dịch vẫn hiện.
 - Không transcript → notice “Xem cần phụ đề”, gợi ý chuyển Luyện để dùng A/B.
 - Quay lại **Luyện**: video pause tại chỗ, giữ câu đang chọn, không tự phát riff.
 

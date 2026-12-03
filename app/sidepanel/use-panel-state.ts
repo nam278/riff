@@ -141,16 +141,6 @@ export function usePanelState() {
   );
   const practiced = countPracticed(view.progress, view.segments);
   const riffCount = view.segments?.length ?? 0;
-  const activeIndex = view.segments
-    ? view.segments.findIndex((segment) => segment.id === view.activeSegmentId)
-    : -1;
-  const rangeLabel = !range
-    ? 'Chưa chọn riff'
-    : range.source === 'manual'
-      ? 'A/B thủ công'
-      : activeIndex >= 0
-        ? `Câu ${activeIndex + 1}`
-        : 'Riff';
 
   const controlsDisabled =
     view.isAd || view.isLive || view.status === 'live-unsupported' || view.videoId === null;
@@ -302,7 +292,7 @@ export function usePanelState() {
     range,
     practiced,
     riffCount,
-    rangeLabel,
+    activeSegment,
     controlsDisabled,
     manualDisabled,
     watchSegmentId,

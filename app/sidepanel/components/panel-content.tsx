@@ -17,14 +17,12 @@ type PanelContentProps = {
   panel: PanelController;
   failureAlert: ReactNode;
   manualPanel: ReactNode;
-  takeReview: ReactNode;
 };
 
 export function PanelContent({
   panel,
   failureAlert,
   manualPanel,
-  takeReview,
 }: PanelContentProps) {
   const {
     autoScrollPreference,
@@ -112,7 +110,6 @@ export function PanelContent({
         <>
           {failureAlert}
           <div id="manual-ab-inline">{manualPanel}</div>
-          {takeReview}
         </>
       );
     }
@@ -209,7 +206,6 @@ export function PanelContent({
         ) : (
           <LoadingRiffs />
         )}
-        {modeCapabilities.drill ? takeReview : null}
       </>
     );
   })();
@@ -223,7 +219,7 @@ export function PanelContent({
             <AlertTitle className="text-sm font-black">Đang quảng cáo</AlertTitle>
             <AlertDescription className="text-sm">
               {modeCapabilities.drill
-                ? 'Loop tạm dừng. Panel sẽ chạy lại sau quảng cáo.'
+                ? 'Tạm dừng luyện. Panel sẽ chạy lại sau quảng cáo.'
                 : modeCapabilities.dictation
                   ? 'Video tiếp tục sau quảng cáo. Panel giữ nguyên câu đang nghe.'
                   : 'Video tiếp tục sau quảng cáo. Panel giữ nguyên câu đang xem.'}

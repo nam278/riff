@@ -7,7 +7,6 @@ import {
 } from '@/components/ui/alert';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { TakeReview } from '@/features/drill/components/TakeReview';
 import { cn } from '@/lib/utils';
 
 import { LiveManualAbPanel } from './components/live-manual-ab-panel';
@@ -23,10 +22,6 @@ type PanelViewProps = {
 
 export function PanelView({ panel }: PanelViewProps) {
   const {
-    aba,
-    activeTake,
-    cue,
-    drill,
     failureCopy,
     handleNudgePoint,
     handlePlayManual,
@@ -34,45 +29,9 @@ export function PanelView({ panel }: PanelViewProps) {
     handleSelectMark,
     handleSetPointA,
     handleSetPointB,
-    nextRiffId,
-    recorder,
-    riffDurationMs,
     session,
     view,
   } = panel;
-
-  const takeReview = (
-    <TakeReview
-      abaError={aba.error}
-      abaRunning={aba.running}
-      abaStage={aba.stage}
-      activeTakeId={activeTake?.id ?? null}
-      audioWarning={recorder.audioWarning}
-      cue={cue}
-      drillPhase={drill.state.phase}
-      nextAvailable={nextRiffId !== null}
-      onNext={panel.handleNext}
-      onOpenMicSettings={recorder.openSettings}
-      onPlayAba={() => {
-        void aba.playSequence();
-      }}
-      onRetry={panel.handleRetry}
-      onStopRecord={recorder.stop}
-      onTake2={panel.handleTake2}
-      rating={drill.state.rating}
-      recorder={{
-        stage: recorder.stage,
-        elapsedMs: recorder.elapsedMs,
-        autoStopMs: recorder.autoStopMs,
-        error: recorder.error,
-        micBlocked: recorder.micBlocked,
-      }}
-      reviewed={drill.state.reviewed}
-      riffDurationMs={riffDurationMs > 0 ? riffDurationMs : null}
-      takeNumber={drill.state.take}
-      takes={recorder.takes}
-    />
-  );
 
   const manualPanel = (
     <LiveManualAbPanel
@@ -115,7 +74,6 @@ export function PanelView({ panel }: PanelViewProps) {
           failureAlert={failureAlert}
           manualPanel={manualPanel}
           panel={panel}
-          takeReview={takeReview}
         />
         <PanelFooter panel={panel} />
         <PanelDialogs manualPanel={manualPanel} panel={panel} />
