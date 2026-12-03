@@ -25,10 +25,49 @@ import {
   isPageLookupEnabled,
   type PageLookupSettings,
 } from '@/lib/lookup-settings';
+import { PAGE_SUBTITLE_HOST_MOVED_EVENT } from '@/lib/page-subtitle';
 import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
+
+function canUseTopLayer(stack: HTMLElement): boolean {
+  return (
+    typeof stack.showPopover === 'function' &&
+    typeof stack.hidePopover === 'function'
+  );
+}
+
+function syncTopLayer(stack: HTMLElement, open: boolean): void {
+  if (!canUseTopLayer(stack)) {
+    return;
+  }
+  try {
+    const isOpen = stack.matches(':popover-open');
+    if (open && !isOpen) {
+      stack.showPopover();
+    } else if (!open && isOpen) {
+      stack.hidePopover();
+    }
+  } catch {
+    // Browsers that refuse the top layer keep the fixed max z-index rule.
+  }
+}
+
+function reshowTopLayer(stack: HTMLElement): void {
+  if (!canUseTopLayer(stack)) {
+    return;
+  }
+  try {
+    if (!stack.matches(':popover-open')) {
+      return;
+    }
+    stack.hidePopover();
+    stack.showPopover();
+  } catch {
+    // The fixed max z-index rule remains the fallback.
+  }
+}
 
 export function PageLookupOverlay({
   settings,
@@ -111,6 +150,17 @@ export function PageLookupOverlay({
     };
   }, [closeAll]);
 
+  useEffect(() => {
+    if (!topLayer) {
+      return;
+    }
+    // Moving the shadow host closes a showing popover without a `toggle`
+    // event, so the content script tells us to clear the invisible card.
+    window.addEventListener(PAGE_SUBTITLE_HOST_MOVED_EVENT, closeAll);
+    return () =>
+      window.removeEventListener(PAGE_SUBTITLE_HOST_MOVED_EVENT, closeAll);
+  }, [closeAll, topLayer]);
+
   const cardCount = lookup.cards.length;
   useLayoutEffect(() => {
     if (!topLayer) {
@@ -121,22 +171,7 @@ export function PageLookupOverlay({
       return;
     }
     stack.setAttribute('popover', 'manual');
-    if (
-      typeof stack.showPopover !== 'function' ||
-      typeof stack.hidePopover !== 'function'
-    ) {
-      return;
-    }
-    try {
-      const open = stack.matches(':popover-open');
-      if (cardCount > 0 && !open) {
-        stack.showPopover();
-      } else if (cardCount === 0 && open) {
-        stack.hidePopover();
-      }
-    } catch {
-      // Browsers that refuse the top layer keep the fixed max z-index rule.
-    }
+    syncTopLayer(stack, cardCount > 0);
   }, [cardCount, topLayer]);
 
   useEffect(() => {
@@ -144,22 +179,43 @@ export function PageLookupOverlay({
       return;
     }
     const keepAboveFullscreen = (): void => {
+      // Exiting fullscreen does not add an element above the popover.
+      if (document.fullscreenElement === null) {
+        return;
+      }
       const stack = stackRef.current;
-      if (
-        stack === null ||
-        typeof stack.showPopover !== 'function' ||
-        typeof stack.hidePopover !== 'function'
-      ) {
+      if (stack === null || !canUseTopLayer(stack)) {
         return;
       }
       try {
         if (!stack.matches(':popover-open')) {
           return;
         }
+        const root = stack.getRootNode();
+        const active =
+          root instanceof ShadowRoot
+            ? root.activeElement
+            : document.activeElement;
+        const selection =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement
+            ? active.selectionStart !== null && active.selectionEnd !== null
+              ? { start: active.selectionStart, end: active.selectionEnd }
+              : null
+            : null;
         // The Fullscreen API adds its element to the top layer after the
         // popover; re-showing the manual popover puts it back on top.
-        stack.hidePopover();
-        stack.showPopover();
+        reshowTopLayer(stack);
+        if (active instanceof HTMLElement && active.isConnected) {
+          active.focus({ preventScroll: true });
+          if (
+            selection !== null &&
+            (active instanceof HTMLInputElement ||
+              active instanceof HTMLTextAreaElement)
+          ) {
+            active.setSelectionRange(selection.start, selection.end);
+          }
+        }
       } catch {
         // The fixed max z-index rule remains the fallback.
       }

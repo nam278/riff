@@ -26,6 +26,14 @@ import {
   type TranslationSource,
 } from './translation';
 
+/**
+ * v1.16: moving a shadow host closes its showing popover without a `toggle`
+ * event. The page-subtitle host dispatches this after a real reparent so the
+ * lookup stack can clear a card that is no longer visible.
+ */
+export const PAGE_SUBTITLE_HOST_MOVED_EVENT =
+  'riff:page-subtitle-host-moved';
+
 export type PageSubtitleSettings = {
   /** `Settings.pageSubtitle`; the only on/off switch. */
   enabled: boolean;

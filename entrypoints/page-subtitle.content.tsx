@@ -36,6 +36,7 @@ import {
   pageSubtitleRetryDelayMs,
   pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
+  PAGE_SUBTITLE_HOST_MOVED_EVENT,
   type PageSubtitleSettings,
   type PageSubtitleTranscriptResponse,
 } from '@/lib/page-subtitle';
@@ -138,6 +139,15 @@ export default defineContentScript({
       currentVideoId() !== null;
 
     type SubtitlePlacement = 'in-video' | 'below';
+
+    /**
+     * Chrome closes a showing popover when its shadow host moves, without a
+     * `toggle` event. Tell the lookup stack so it clears the invisible card
+     * instead of keeping stale state.
+     */
+    const announceHostMove = (): void => {
+      window.dispatchEvent(new CustomEvent(PAGE_SUBTITLE_HOST_MOVED_EVENT));
+    };
 
     /**
      * v1.16: one source of truth for the strip's two homes. The attribute
@@ -258,11 +268,13 @@ export default defineContentScript({
       if (prepend) {
         if (target.firstElementChild !== ui.shadowHost) {
           target.prepend(ui.shadowHost);
+          announceHostMove();
         }
         return;
       }
       if (ui.shadowHost.parentElement !== target) {
         target.append(ui.shadowHost);
+        announceHostMove();
       }
     };
 
