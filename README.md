@@ -4,6 +4,8 @@ Luyện tiếng Anh bằng những đoạn lời nói thật, ngắn — ngay tr
 
 Extension Chrome: mở video → side panel lấy caption và chia câu → nghe một riff → ghi âm nhắc lại → so với bản gốc. Bật bản dịch EN–VI để hiểu nghĩa từng câu; chuyển sang **Xem** để phát liên tục như YouTube với transcript highlight và bấm câu để tua; chuyển sang **Nghe chép** để nghe từng câu và gõ lại, được chấm theo từ. Bôi đen một từ/cụm trong transcript hoặc trên bất kỳ trang web nào để tra nghĩa ngay tại chỗ. Phụ đề trên trang mặc định nằm dưới player; bật **Phụ đề trong video** trong Cài đặt → Phụ đề để đưa vào player như caption YouTube, đồng thời chỉnh được font/weight/italic/màu/cỡ/shadow cho EN và VI cùng nền.
 
+![Riff trên YouTube: phụ đề song ngữ dưới player, side panel transcript và câu đang luyện](store/assets/screenshot-hero.png)
+
 ## Chế độ
 
 - **Xem** — video phát liên tục bằng control của YouTube; side panel hiện transcript + bản dịch, highlight câu đang phát, tự cuộn theo câu (bật/tắt trong Cài đặt), bấm một câu để tua tới đó và phát tiếp. Không ghi âm, không tự lặp. Đây là chế độ mặc định.
@@ -21,6 +23,16 @@ Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự độ
 Transcript, bản ghi, tiến độ, bản dịch on-device/YouTube vẫn nằm trên máy — không tài khoản Riff, không backend. Ba đường text ra ngoài — tra từ, bản dịch AI và `/btw` — đều opt-in và có disclosure; prompt `/btw` tuỳ chỉnh cũng được gửi cùng request và chỉ lưu local. Nháp và kết quả Nghe chép chỉ nằm trong bộ nhớ panel, không lưu storage và không gửi đi; bản dịch/tra từ cho câu Nghe chép chỉ chạy sau khi kiểm tra hoặc xem đáp án, và ô tra từ cố định cùng `/btw` không xuất hiện trong mode này. Không có đường text ra ngoài thứ tư.
 
 Nói đuổi (shadowing đồng thời) vẫn ở roadmap.
+
+## Giao diện
+
+| **Luyện (repeat-after)** | **Nghe chép** |
+| --- | --- |
+| ![Phát một riff, ghi âm rồi so với bản gốc](store/assets/screenshot-drill.png) | ![Gõ lại câu đang nghe và chấm theo từng từ](store/assets/screenshot-dictation.png) |
+
+| **Phụ đề** | **Tra từ** |
+| --- | --- |
+| ![Chỉnh font, weight, màu, cỡ và shadow cho phụ đề EN/VI](store/assets/screenshot-style.png) | ![Tra nghĩa và bản dịch VI ngay trong video](store/assets/screenshot-lookup.png) |
 
 ## Yêu cầu
 
@@ -66,7 +78,7 @@ Bộ package để submit lên Chrome Web Store nằm trong [`store/`](store/) �
 - **Privacy policy:** [`store/privacy-policy.md`](store/privacy-policy.md); bản public: <https://nam278.github.io/riff/store/privacy-policy.html>.
 - **Privacy practices + quyền:** [`store/privacy-practices.md`](store/privacy-practices.md).
 - **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md).
-- **Assets:** 5 screenshot 1280×800, promo tile 440×280 và icon 128×128 trong [`store/assets/`](store/assets/).
+- **Assets:** 5 screenshot 1280×800 (dùng trong mục [Giao diện](#giao-diện) ở trên), promo tile 440×280 và icon 128×128 trong [`store/assets/`](store/assets/).
 
 Tạo package để upload:
 
@@ -75,7 +87,7 @@ pnpm zip
 # .output/riff-<version>-chrome.zip
 ```
 
-Package hiện tại là `1.17.0`; chưa submit lên store.
+Package hiện tại là `1.19.0`. Bản `1.17.0` đã submit Chrome Web Store và đang chờ duyệt; `1.18.0` và `1.19.0` sẽ submit sau khi bản trước được duyệt.
 
 ## License
 
