@@ -79,26 +79,18 @@ export function usePanelDrill(state: PanelState) {
   // Chrome can hide the side panel without unmounting it. Drill playback
   // (sample, take audio or A/B/A) must stop then; Xem keeps its continuous
   // video because the panel owns no drill playback there.
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.visibilityState !== 'hidden') {
-        return;
-      }
-      if (
-        hideStopAction({
-          drill: modeCapabilities.drill,
-          abaRunning: aba.running,
-          loopPhase: view.loopPhase,
-        }) === 'stop'
-      ) {
-        aba.cancel();
-        void session.stopRiff();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
+  const stopHiddenPlayback = useCallback(() => {
+    if (
+      document.visibilityState === 'hidden' &&
+      hideStopAction({
+        drill: modeCapabilities.drill,
+        abaRunning: aba.running,
+        loopPhase: view.loopPhase,
+      }) === 'stop'
+    ) {
+      aba.cancel();
+      void session.stopRiff();
+    }
   }, [
     aba.cancel,
     aba.running,
@@ -106,6 +98,21 @@ export function usePanelDrill(state: PanelState) {
     session.stopRiff,
     view.loopPhase,
   ]);
+
+  useEffect(() => {
+    document.addEventListener('visibilitychange', stopHiddenPlayback);
+    return () => {
+      document.removeEventListener('visibilitychange', stopHiddenPlayback);
+    };
+  }, [stopHiddenPlayback]);
+
+  // `playRiff`/`selectRiff` only report `playing` after the PLAY_RIFF
+  // round-trip. If the panel hides mid-request, the listener above saw `idle`
+  // and let the one-pass sample start unseen; watch the phase transition so a
+  // hidden panel always stops drill-owned playback.
+  useEffect(() => {
+    stopHiddenPlayback();
+  }, [stopHiddenPlayback]);
 
   const lastVideoIdRef = useRef(view.videoId);
   useEffect(() => {
