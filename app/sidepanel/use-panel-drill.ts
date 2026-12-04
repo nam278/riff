@@ -107,6 +107,30 @@ export function usePanelDrill(state: PanelState) {
     view.loopPhase,
   ]);
 
+  // `playRiff`/`selectRiff` only report `playing` after the PLAY_RIFF
+  // round-trip. If the panel hides mid-request, the handler above saw `idle`
+  // and let the one-pass sample start unseen; watch the phase transition so a
+  // hidden panel always stops drill-owned playback.
+  useEffect(() => {
+    if (
+      document.visibilityState === 'hidden' &&
+      hideStopAction({
+        drill: modeCapabilities.drill,
+        abaRunning: aba.running,
+        loopPhase: view.loopPhase,
+      }) === 'stop'
+    ) {
+      aba.cancel();
+      void session.stopRiff();
+    }
+  }, [
+    aba.cancel,
+    aba.running,
+    modeCapabilities.drill,
+    session.stopRiff,
+    view.loopPhase,
+  ]);
+
   const lastVideoIdRef = useRef(view.videoId);
   useEffect(() => {
     if (lastVideoIdRef.current === view.videoId) {
