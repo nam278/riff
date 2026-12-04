@@ -86,7 +86,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     );
   }
 
-  // Dictation owns its own card; no transport, recorder or rating footer.
+  // Xem has no transport, recorder or rating footer — only a playback hint.
   if (!modeCapabilities.drill) {
     return (
       <div className="shrink-0 border-t-2 border-foreground bg-card px-3 py-2">
