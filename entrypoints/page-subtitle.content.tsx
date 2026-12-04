@@ -29,6 +29,7 @@ import {
   PAGE_SUBTITLE_SETTINGS_REQUEST,
   isFinalPageSubtitleTranscriptFailure,
   isFinalPageSubtitleTranslationFailure,
+  isPageSubtitleAiBatchResponse,
   isPageSubtitleAiResponse,
   isPageSubtitleSettingsMessage,
   isPageSubtitleSettingsResponse,
@@ -36,16 +37,19 @@ import {
   pageSubtitleRetryDelayMs,
   pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
-  upcomingPageSubtitleSegments,
+  PAGE_SUBTITLE_AI_BATCH_MAX,
   PAGE_SUBTITLE_HOST_MOVED_EVENT,
   type PageSubtitleSettings,
   type PageSubtitleTranscriptResponse,
 } from '@/lib/page-subtitle';
 import { DEFAULT_SETTINGS } from '@/lib/storage';
 import {
+  nextAiContextTargets,
+  previousSegmentText,
   resolveTranslationSource,
   sharedTranslatorClient,
   translationForRange,
+  type AiTranslationContextTarget,
   type TranslatorAvailability,
 } from '@/lib/translation';
 import { hasAdStateClass } from '@/lib/youtube-dom';
@@ -60,8 +64,7 @@ const SETTINGS_RETRY_MS = 300;
 const SETTINGS_ATTEMPTS = 3;
 const ON_DEVICE_TTL_MS = 30_000;
 const TRANSLATION_DEBOUNCE_MS = 250;
-/** AI is the slowest source; warm the next three sentences after the active one. */
-const AI_PREFETCH_AHEAD = 3;
+/** AI is the slowest source; the batch guard owns how many rows can warm. */
 const AI_PREFETCH_DELAY_MS = 500;
 
 export default defineContentScript({
@@ -99,7 +102,7 @@ export default defineContentScript({
     let translationToken = 0;
     let prefetchTimer: number | null = null;
     let prefetchGeneration = 0;
-    let prefetchQueue: Segment[] = [];
+    let prefetchQueue: AiTranslationContextTarget[] = [];
     /** Changes when a new queue is installed; an old failure must not clear it. */
     let prefetchQueueToken = 0;
     let prefetchRunning = false;
@@ -697,15 +700,20 @@ export default defineContentScript({
     };
 
     /**
-     * One AI request per text, shared by the active sentence and its prefetch
-     * chain. The background owns the key and persistent cache; this map only
-     * stops a prefetch and a just-activated sentence from requesting twice.
+     * One AI request per context + text, shared by the active sentence and its
+     * prefetch chain. The background owns the key and persistent cache; this
+     * map only stops a prefetch and a just-activated sentence from requesting
+     * twice under the same context.
      */
     const translateWithAi = async (
-      segment: Segment,
+      segment: Pick<Segment, 'id' | 'text'>,
       videoId: string,
+      contextOverride?: string,
     ): Promise<string | null> => {
-      const pending = aiPending.get(segment.text);
+      const context =
+        contextOverride ?? previousSegmentText(segments ?? [], segment.id);
+      const pendingKey = `${context}\u0000${segment.text}`;
+      const pending = aiPending.get(pendingKey);
       if (pending !== undefined) {
         return pending;
       }
@@ -715,6 +723,7 @@ export default defineContentScript({
             type: 'PAGE_SUBTITLE_TRANSLATE_AI',
             videoId,
             text: segment.text,
+            context,
           });
           if (isPageSubtitleAiResponse(response) && response.ok) {
             return response.translation;
@@ -724,11 +733,11 @@ export default defineContentScript({
           return null;
         }
       })();
-      aiPending.set(segment.text, request);
+      aiPending.set(pendingKey, request);
       try {
         return await request;
       } finally {
-        aiPending.delete(segment.text);
+        aiPending.delete(pendingKey);
       }
     };
 
@@ -809,14 +818,34 @@ export default defineContentScript({
       }
     };
 
-    const translationCacheKey = (segment: Segment): string =>
+    const requestAiBatch = async (
+      videoId: string,
+      targets: readonly AiTranslationContextTarget[],
+    ): Promise<string[] | null> => {
+      try {
+        const response: unknown = await chrome.runtime.sendMessage({
+          type: 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH',
+          videoId,
+          targets: targets.map(({ text, context }) => ({ text, context })),
+        });
+        if (isPageSubtitleAiBatchResponse(response) && response.ok) {
+          return response.translations;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    };
+
+    const translationCacheKey = (
+      segment: Pick<Segment, 'id' | 'text'>,
+    ): string =>
       `${loadedVideoId ?? ''}|${segment.id}|${settings?.translationSource ?? ''}|${settings?.preferVietnameseCaptions ? 'native' : 'auto'}|${segment.text}`;
 
     /**
-     * Warm the queued AI translations one at a time so the strip can show VI as
-     * soon as the clock crosses into the next sentence. Sequential requests
-     * avoid a provider burst; a sentence change swaps the queue without
-     * discarding the request already in flight.
+     * Warm the next AI translations in one batch. The active sentence keeps
+     * its own single request; a failed or misaligned batch falls back to the
+     * sequential path so one bad response cannot blank several rows.
      */
     const runAiPrefetchQueue = async (generation: number): Promise<void> => {
       if (prefetchRunning) {
@@ -844,16 +873,15 @@ export default defineContentScript({
           }
 
           const queueToken = prefetchQueueToken;
-          const segment = prefetchQueue.shift();
-          if (segment === undefined) {
-            break;
-          }
-          const key = translationCacheKey(segment);
-          if (translationCache.has(key)) {
+          const batch = prefetchQueue.splice(0, PAGE_SUBTITLE_AI_BATCH_MAX);
+          const pending = batch.filter(
+            (target) => !translationCache.has(translationCacheKey(target)),
+          );
+          if (pending.length === 0) {
             continue;
           }
 
-          const result = await translateWithAi(segment, videoId);
+          const translations = await requestAiBatch(videoId, pending);
           if (generation !== prefetchGeneration) {
             return;
           }
@@ -861,16 +889,56 @@ export default defineContentScript({
             prefetchQueue = [];
             return;
           }
-          if (result === null) {
-            // A missing key or rate limit would fail the whole queue; stop and
-            // let the next active sentence retry instead of hammering it. If a
-            // sentence change already filled a newer queue, keep that one.
-            if (queueToken === prefetchQueueToken) {
-              prefetchQueue = [];
-            }
-            return;
+          if (
+            translations !== null &&
+            translations.length === pending.length
+          ) {
+            pending.forEach((target, index) => {
+              translationCache.set(
+                translationCacheKey(target),
+                translations[index]!,
+              );
+            });
+            continue;
           }
-          translationCache.set(key, result);
+
+          // Batch unavailable or misaligned: request the lines one by one,
+          // each with its own context so the v2 cache identity still matches.
+          for (const target of pending) {
+            if (
+              generation !== prefetchGeneration ||
+              settings === null ||
+              !settings.translationEnabled ||
+              settings.translationSource !== 'ai' ||
+              loadedVideoId !== videoId ||
+              currentVideoId() !== videoId
+            ) {
+              prefetchQueue = [];
+              return;
+            }
+            const result = await translateWithAi(
+              target,
+              videoId,
+              target.context,
+            );
+            if (generation !== prefetchGeneration) {
+              return;
+            }
+            if (loadedVideoId !== videoId || currentVideoId() !== videoId) {
+              prefetchQueue = [];
+              return;
+            }
+            if (result === null) {
+              // A missing key or rate limit would fail the whole queue; stop
+              // and let the next active sentence retry instead of hammering.
+              // If a sentence change already filled a newer queue, keep it.
+              if (queueToken === prefetchQueueToken) {
+                prefetchQueue = [];
+              }
+              return;
+            }
+            translationCache.set(translationCacheKey(target), result);
+          }
         }
       } finally {
         prefetchRunning = false;
@@ -911,10 +979,10 @@ export default defineContentScript({
           return;
         }
         prefetchQueueToken += 1;
-        prefetchQueue = upcomingPageSubtitleSegments(
+        prefetchQueue = nextAiContextTargets(
           segments,
           segment.id,
-          AI_PREFETCH_AHEAD,
+          PAGE_SUBTITLE_AI_BATCH_MAX,
         );
         void runAiPrefetchQueue(generation);
       }, AI_PREFETCH_DELAY_MS);

@@ -28,6 +28,7 @@ import { useSegmentTranslations } from '@/features/translation/hooks/useSegmentT
 import { useTranslationPreference } from '@/features/translation/hooks/useTranslationPreference';
 import { cueForText } from '@/lib/cues';
 import { PRACTICE_MODE_CAPABILITIES, playingSegmentId } from '@/lib/modes';
+import { previousSegmentText } from '@/lib/translation';
 
 import { usePracticeModePreference } from './hooks/usePracticeModePreference';
 import {
@@ -205,6 +206,14 @@ export function usePanelState() {
     translationSegment.text.trim().length > 0
       ? translationSegment.text
       : null;
+  // Nghe chép may hide the preceding sentence, so it must never leave the panel
+  // as context. The other modes can use the transcript's previous sentence.
+  const translationContext = modeCapabilities.dictation
+    ? ''
+    : previousSegmentText(
+        view.segments ?? [],
+        translationSegment?.id ?? null,
+      );
   const translationRange = translationSegment
     ? {
         startMs: translationSegment.startMs,
@@ -217,6 +226,7 @@ export function usePanelState() {
       (!modeCapabilities.dictation || dictationExposed),
     source: translationPreference.source,
     text: translationText,
+    context: translationContext,
     range: translationRange,
     videoId: view.videoId,
     tabId: view.tabId,

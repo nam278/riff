@@ -189,6 +189,89 @@ export function segmentTranslationsFromCues(
 }
 
 /**
+ * The English sentence immediately before `segmentId`, or an empty string at
+ * the start of the transcript. Panel and page-subtitle AI requests share this
+ * rule so a prefetched line keeps the same cache identity when it becomes
+ * active.
+ */
+export function previousSegmentText(
+  segments: readonly Pick<Segment, 'id' | 'text'>[],
+  segmentId: string | null,
+): string {
+  if (segmentId === null) {
+    return '';
+  }
+  const index = segments.findIndex((segment) => segment.id === segmentId);
+  if (index <= 0) {
+    return '';
+  }
+  return segments[index - 1]?.text.trim() ?? '';
+}
+
+export type AiTranslationContextTarget = {
+  id: string;
+  text: string;
+  /** Previous English sentence, or the active sentence for the first target. */
+  context: string;
+};
+
+/**
+ * How many upcoming sentences v1.19 warms in one AI batch. Shared by the
+ * panel planner and the page-subtitle request guard.
+ */
+export const AI_TRANSLATION_BATCH_MAX = 3;
+
+/**
+ * The next `count` non-empty sentences after the active one, each carrying the
+ * sentence before it. This is the single prefetch planner for the page
+ * subtitle and the side panel; it ignores unknown or empty active ids.
+ */
+export function nextAiContextTargets(
+  segments: readonly Pick<Segment, 'id' | 'text'>[],
+  activeId: string | null,
+  count = AI_TRANSLATION_BATCH_MAX,
+  skipIds: ReadonlySet<string> = new Set(),
+): AiTranslationContextTarget[] {
+  if (activeId === null) {
+    return [];
+  }
+  const limit = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  if (limit === 0) {
+    return [];
+  }
+  const activeIndex = segments.findIndex((segment) => segment.id === activeId);
+  if (activeIndex < 0) {
+    return [];
+  }
+
+  let context = segments[activeIndex]?.text.trim() ?? '';
+  const targets: AiTranslationContextTarget[] = [];
+  for (
+    let index = activeIndex + 1;
+    index < segments.length && targets.length < limit;
+    index += 1
+  ) {
+    const segment = segments[index];
+    if (segment === undefined) {
+      continue;
+    }
+    const text = segment.text.trim();
+    if (text.length === 0) {
+      continue;
+    }
+    if (skipIds.has(segment.id)) {
+      // Still advance context: the next target's previous sentence is this
+      // one even when another queue already owns its translation.
+      context = text;
+      continue;
+    }
+    targets.push({ id: segment.id, text: segment.text, context });
+    context = text;
+  }
+  return targets;
+}
+
+/**
  * Pick the visible rows that still need an on-device translation, in document
  * order. The active riff is the card's job, so it stays out of this queue.
  */

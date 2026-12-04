@@ -17,8 +17,10 @@ import {
   aiTranslationCacheKey,
   readAiTranslationCache,
   requestAiTranslation,
+  requestAiTranslationBatch,
   resetAiTranslationSessionCache,
   writeAiTranslationCache,
+  type AiTranslationBatchTarget,
 } from './ai-translation';
 
 const WRITE_DELAY_MS = 1000;
@@ -182,6 +184,8 @@ export async function translateWithAiCache(input: {
   apiKey: string;
   sessionId: string;
   text: string;
+  /** Immediately preceding English sentence, used for context only. */
+  context: string;
   signal?: AbortSignal;
   /** Skip persisting a result that became stale while the request was in flight. */
   shouldRecord?: () => boolean;
@@ -192,6 +196,7 @@ export async function translateWithAiCache(input: {
     modelId: input.model.id,
     effort: input.effort,
     text: input.text,
+    context: input.context,
   });
 
   // Session hits are free. On a miss, re-read the video's persistent document:
@@ -214,6 +219,7 @@ export async function translateWithAiCache(input: {
     apiKey: input.apiKey,
     sessionId: input.sessionId,
     text: input.text,
+    context: input.context,
     signal: input.signal,
   });
   if (
@@ -228,6 +234,125 @@ export async function translateWithAiCache(input: {
     );
   }
   return outcome.translation;
+}
+
+/**
+ * Batch counterpart of `translateWithAiCache`: one load, one request for the
+ * missing lines, one cache entry per sentence. When the caller opts in, a
+ * malformed/failed batch falls back to the sequential single path; the page
+ * subtitle leaves that off because its content script owns the fallback.
+ */
+export async function translateBatchWithAiCache(input: {
+  videoId: string;
+  provider: AiProvider;
+  model: AiModel;
+  effort: string;
+  apiKey: string;
+  sessionId: string;
+  targets: readonly AiTranslationBatchTarget[];
+  signal?: AbortSignal;
+  /**
+   * Fall back to per-sentence requests when the batch is invalid. The page
+   * subtitle leaves this off because its content script owns the sequential
+   * fallback; the panel opts in.
+   */
+  fallbackToSingles?: boolean;
+}): Promise<Array<string | null>> {
+  if (input.targets.length === 0) {
+    return [];
+  }
+
+  const generation = cacheGeneration;
+  const keys = input.targets.map((target) =>
+    aiTranslationCacheKey({
+      providerId: input.provider.id,
+      modelId: input.model.id,
+      effort: input.effort,
+      text: target.text,
+      context: target.context,
+    }),
+  );
+  const translations: Array<string | null> = keys.map(
+    (key) => readAiTranslationCache(key) ?? null,
+  );
+  if (translations.every((translation) => translation !== null)) {
+    return translations;
+  }
+
+  // One refresh covers every missing line: the panel and the background each
+  // own a session map, so the other context may have persisted entries.
+  await ensureAiTranslationCacheLoaded(input.videoId, { refresh: true });
+  const missing: number[] = [];
+  for (let index = 0; index < keys.length; index += 1) {
+    if (translations[index] !== null) {
+      continue;
+    }
+    const cached = readAiTranslationCache(keys[index]!);
+    if (cached !== undefined) {
+      translations[index] = cached;
+    } else {
+      missing.push(index);
+    }
+  }
+  if (missing.length === 0) {
+    return translations;
+  }
+
+  let batch: string[] | null = null;
+  try {
+    batch = await requestAiTranslationBatch({
+      provider: input.provider,
+      model: input.model,
+      effort: input.effort,
+      apiKey: input.apiKey,
+      sessionId: input.sessionId,
+      targets: missing.map((index) => input.targets[index]!),
+      signal: input.signal,
+    });
+  } catch {
+    batch = null;
+  }
+
+  if (batch !== null) {
+    for (let offset = 0; offset < missing.length; offset += 1) {
+      const translation = batch[offset];
+      if (translation === undefined) {
+        batch = null;
+        break;
+      }
+      translations[missing[offset]!] = translation;
+      recordAiTranslation(
+        input.videoId,
+        keys[missing[offset]!]!,
+        translation,
+        generation,
+      );
+    }
+    if (batch !== null) {
+      return translations;
+    }
+  }
+
+  if (input.fallbackToSingles !== true) {
+    return translations;
+  }
+
+  // The whole batch is invalid or the provider failed: fall back per line.
+  for (const index of missing) {
+    const target = input.targets[index]!;
+    translations[index] = await translateWithAiCache({
+      videoId: input.videoId,
+      provider: input.provider,
+      model: input.model,
+      effort: input.effort,
+      apiKey: input.apiKey,
+      sessionId: input.sessionId,
+      text: target.text,
+      context: target.context,
+      signal: input.signal,
+    });
+  }
+  return translations;
 }
 
 /**
