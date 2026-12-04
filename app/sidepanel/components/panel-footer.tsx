@@ -1,4 +1,5 @@
 import { GuidedDrillCard } from '@/features/drill/components/GuidedDrillCard';
+import { DictationCard } from '@/features/dictation/components/DictationCard';
 
 import type { PanelController } from '../use-panel-controller';
 
@@ -13,6 +14,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     activeTake,
     canRecord,
     controlsDisabled,
+    dictation,
     disabledReason,
     drill,
     handleNext,
@@ -35,11 +37,56 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     view,
   } = panel;
 
-  // Dictation owns its own card; no transport, recorder or rating footer.
+  // Nghe chép pins its input card at the bottom so the queue can scroll and
+  // auto-centre the current sentence without dragging the card away.
   if (modeCapabilities.dictation) {
-    return null;
+    const currentSegment = dictation.currentSegment;
+    if (!currentSegment) {
+      return null;
+    }
+    const translating =
+      translation.status === 'checking' ||
+      translation.status === 'downloading';
+    return (
+      <section
+        aria-label="Nghe chép câu này"
+        className="shrink-0 border-t-2 border-foreground bg-card/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="max-h-[60vh] overflow-y-auto overscroll-contain px-1 pb-1">
+          <DictationCard
+            canNext={dictation.canNext}
+            canPrevious={dictation.canPrevious}
+            currentIndex={dictation.currentIndex}
+            disabled={controlsDisabled}
+            draft={dictation.draft}
+            endMs={currentSegment.endMs}
+            entry={dictation.entry}
+            ignoreEdgeExtras={dictation.ignoreEdgeExtras}
+            onCheck={dictation.check}
+            onDraftChange={dictation.updateDraft}
+            onIgnoreEdgeExtrasChange={dictation.setIgnoreEdgeExtras}
+            onNext={dictation.next}
+            onPlay={dictation.play}
+            onPrevious={dictation.previous}
+            onRateChange={dictation.setRate}
+            onRetry={dictation.retry}
+            onReveal={dictation.reveal}
+            onSkip={dictation.skip}
+            rate={dictation.rate}
+            sentence={currentSegment.text}
+            skipped={dictation.skipped}
+            startMs={currentSegment.startMs}
+            total={dictation.total}
+            translating={translating}
+            translation={translation.translation}
+            wordCount={dictation.wordCount}
+          />
+        </div>
+      </section>
+    );
   }
 
+  // Dictation owns its own card; no transport, recorder or rating footer.
   if (!modeCapabilities.drill) {
     return (
       <div className="shrink-0 border-t-2 border-foreground bg-card px-3 py-2">
