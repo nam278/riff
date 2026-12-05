@@ -39,6 +39,7 @@ export function useRiffTranslation(
     view,
     translatedKeyRef,
     youtubeCues,
+    youtubeFallbackCues,
     youtubeTranslated: rawYoutubeTranslated,
     aiFallback: rawAiFallback,
     retry,
@@ -80,7 +81,8 @@ export function useRiffTranslation(
     aiFallback !== null &&
     (status === 'ready' ||
       status === 'checking' ||
-      status === 'downloading');
+      status === 'downloading' ||
+      status === 'downloadable');
   if (fallbackVisible) {
     if (activeSource === 'on-device') {
       hint = aiAutoFallbackHint(
@@ -115,6 +117,10 @@ export function useRiffTranslation(
     progress,
     failureReason,
     cues: youtubeCues?.videoId === videoId ? youtubeCues.segments : null,
+    fallbackCues:
+      youtubeFallbackCues?.videoId === videoId
+        ? youtubeFallbackCues.segments
+        : null,
     cuesTranslated:
       youtubeCues?.videoId === videoId ? youtubeCues.translated : null,
     youtubeTranslated,

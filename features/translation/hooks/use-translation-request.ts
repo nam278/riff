@@ -70,6 +70,14 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     /** `true` = `tlang=vi`, `false` = existing VI track. */
     translated: boolean;
   } | null>(null);
+  /**
+   * v1.21: `tlang=vi` fetched after a native VI track had no cue for the
+   * active riff. The list uses it for the native track's gaps.
+   */
+  const [youtubeFallbackCues, setYoutubeFallbackCues] = useState<{
+    videoId: string;
+    segments: Segment[];
+  } | null>(null);
   /** Provenance of the cue used by the active riff. */
   const [youtubeTranslated, setYoutubeTranslated] = useState<boolean | null>(
     null,
@@ -117,6 +125,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
       youtubeCuesKeyRef.current = cuesKey;
       youtubeFailureKeyRef.current = null;
       setYoutubeCues(null);
+      setYoutubeFallbackCues(null);
       setYoutubeTranslated(null);
     }
     const currentKey =
@@ -364,6 +373,13 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
                 videoId,
                 segments: retry.result.segments,
                 translated: true,
+              });
+            } else {
+              // Keep the native map primary; this tlang map only fills the
+              // native track's gaps in the riff list.
+              setYoutubeFallbackCues({
+                videoId,
+                segments: retry.result.segments,
               });
             }
             setYoutubeTranslated(true);
@@ -619,6 +635,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     view,
     translatedKeyRef,
     youtubeCues,
+    youtubeFallbackCues,
     youtubeTranslated,
     aiFallback,
     retry,

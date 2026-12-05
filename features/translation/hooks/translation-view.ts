@@ -45,6 +45,11 @@ export type UseRiffTranslationInput = {
 export type RiffTranslation = TranslationView & {
   /** The whole YouTube VI track, available once it loads. */
   cues: Segment[] | null;
+  /**
+   * v1.21: `tlang=vi` fetched when the native VI track had no cue for the
+   * active riff. The list uses it for the native track's gaps.
+   */
+  fallbackCues: Segment[] | null;
   /** Provenance of `cues`: `true` = `tlang=vi`, `false` = native VI. */
   cuesTranslated: boolean | null;
   /** YouTube only: `true` = `tlang=vi`, `false` = native VI, `null` = no YouTube. */

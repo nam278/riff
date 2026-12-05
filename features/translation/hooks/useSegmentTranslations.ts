@@ -21,6 +21,8 @@ import type { Segment } from '@/lib/messages';
 import {
   AI_TRANSLATION_BATCH_MAX,
   listUsesYoutubeCues,
+  listUsesYouTubeFallback,
+  mergeListTranslations,
   nextAiContextTargets,
   orderSegmentTranslationQueue,
   previousSegmentText,
@@ -59,6 +61,8 @@ type UseSegmentTranslationsInput = {
   activeId: string | null;
   visibleIds: readonly string[];
   youtubeCues: Segment[] | null;
+  /** v1.21: `tlang=vi` map for the gaps of a native VI track. */
+  youtubeFallbackCues: Segment[] | null;
   /** Provenance of `youtubeCues`: `true` = tlang, `false` = native VI. */
   youtubeCuesTranslated: boolean | null;
   /** The active riff's translation from the card; reused for its list row. */
@@ -114,6 +118,7 @@ export function useSegmentTranslations(
     activeId,
     visibleIds,
     youtubeCues,
+    youtubeFallbackCues,
     youtubeCuesTranslated,
     activeTranslation,
     ai,
@@ -180,15 +185,19 @@ export function useSegmentTranslations(
     (aiFellBack || aiRowsDisabled) &&
     youtubeCues !== null &&
     youtubeCuesTranslated !== false;
+  /** The native track had a gap and the `tlang` retry filled it. */
+  const tlangFallbackActive =
+    (aiFellBack || aiRowsDisabled) && youtubeFallbackCues !== null;
   /**
    * The active card is still resolving YouTube. Starting on-device rows now
    * would let Chrome's translation beat a `tlang=vi` map that is about to
-   * land.
+   * land. After AI fails, the card may be retrying `tlang=vi` for a native
+   * track's gap, so hold on-device until that retry settles too.
    */
   const youtubeUnsettled =
     autoPreferAi &&
-    youtubeCuesTranslated === null &&
-    activeStatus === 'checking';
+    activeStatus === 'checking' &&
+    (youtubeCuesTranslated === null || aiFellBack);
   const rowsUseAi =
     source === 'ai' ||
     (autoPreferAi && !nativeCheckPending && !aiFellBack && !aiRowsDisabled);
@@ -531,9 +540,10 @@ export function useSegmentTranslations(
     clearPrefetchBatch();
   }, [activeId, clearPrefetchBatch]);
 
-  // The YouTube cue map is the list's primary source only when the plan says
-  // so: native VI always, tlang only after AI failed. An explicit YouTube
-  // source keeps its no-fallback list behavior.
+  // The YouTube cue maps are the list's source only when the plan says so:
+  // native VI always, tlang only after AI failed. An explicit YouTube source
+  // keeps its no-fallback list behavior. A native track's gaps may use the
+  // secondary tlang map fetched by the active card.
   const youtubeListCues =
     enabled &&
     listUsesYoutubeCues(source, resolvedSource, youtubeCues !== null, {
@@ -543,12 +553,42 @@ export function useSegmentTranslations(
     })
       ? youtubeCues
       : null;
+  const youtubeFallbackListCues =
+    enabled &&
+    listUsesYouTubeFallback(source, youtubeFallbackCues !== null, {
+      preferAiOverOnDevice,
+      tlangActive: aiFellBack || aiRowsDisabled,
+    })
+      ? youtubeFallbackCues
+      : null;
   const youtubeTranslations = useMemo(() => {
     if (youtubeListCues === null) {
       return null;
     }
     return segmentTranslationsFromCues(segments, youtubeListCues);
   }, [segments, youtubeListCues]);
+  const youtubeFallbackTranslations = useMemo(() => {
+    if (youtubeFallbackListCues === null) {
+      return null;
+    }
+    return segmentTranslationsFromCues(segments, youtubeFallbackListCues);
+  }, [segments, youtubeFallbackListCues]);
+  /** Active coverage from either map, used to keep rows off the queue. */
+  const youtubeCoveredTranslations = useMemo(() => {
+    if (youtubeTranslations === null) {
+      return youtubeFallbackTranslations;
+    }
+    if (youtubeFallbackTranslations === null) {
+      return youtubeTranslations;
+    }
+    const merged = new Map(youtubeTranslations);
+    for (const [id, text] of youtubeFallbackTranslations) {
+      if (!merged.has(id)) {
+        merged.set(id, text);
+      }
+    }
+    return merged;
+  }, [youtubeFallbackTranslations, youtubeTranslations]);
 
   useEffect(() => {
     if (!enabled || !videoId || segments.length === 0) {
@@ -559,10 +599,11 @@ export function useSegmentTranslations(
       !youtubeUnsettled &&
       (resolvedSource === 'on-device' ||
         tlangPrimary ||
+        tlangFallbackActive ||
         aiRowsDisabled ||
         (source === 'auto' &&
           !autoPreferAi &&
-          youtubeTranslations !== null) ||
+          youtubeCoveredTranslations !== null) ||
         (aiFellBack && !tlangPrimary));
     if (!aiRows && !onDeviceRows) {
       return;
@@ -594,8 +635,8 @@ export function useSegmentTranslations(
     }
 
     const youtubeCovered =
-      youtubeTranslations !== null
-        ? new Set(youtubeTranslations.keys())
+      youtubeCoveredTranslations !== null
+        ? new Set(youtubeCoveredTranslations.keys())
         : null;
     const queue = orderSegmentTranslationQueue({
       segments,
@@ -650,11 +691,12 @@ export function useSegmentTranslations(
     rowsUseAi,
     segments,
     source,
+    tlangFallbackActive,
     tlangPrimary,
     translated,
     videoId,
     visibleIds,
-    youtubeTranslations,
+    youtubeCoveredTranslations,
     youtubeUnsettled,
   ]);
 
@@ -694,7 +736,9 @@ export function useSegmentTranslations(
       ...translatedRef.current.keys(),
       ...enqueuedRef.current,
       ...prefetchedRef.current,
-      ...(youtubeTranslations !== null ? youtubeTranslations.keys() : []),
+      ...(youtubeCoveredTranslations !== null
+        ? youtubeCoveredTranslations.keys()
+        : []),
     ]);
     const targets = nextAiContextTargets(
       segments,
@@ -831,7 +875,7 @@ export function useSegmentTranslations(
     segments,
     videoId,
     visibleIds,
-    youtubeTranslations,
+    youtubeCoveredTranslations,
   ]);
 
   return useMemo(() => {
@@ -839,24 +883,17 @@ export function useSegmentTranslations(
       return EMPTY;
     }
 
-    if (youtubeTranslations) {
-      if (source !== 'auto') {
-        const translations = new Map(youtubeTranslations);
-        if (activeId && activeTranslation) {
-          translations.set(activeId, activeTranslation);
-        }
-        return { translations, pending: EMPTY.pending };
-      }
-
-      // Auto keeps cue-backed rows on YouTube and fills only the gaps with the
-      // next source (AI, or on-device in v1.20 behavior). A native VI track
-      // wins over AI; a tlang map only fills rows AI has not translated.
-      const translations = new Map(translated);
-      for (const [id, text] of youtubeTranslations) {
-        if (youtubeCuesTranslated === false || !translations.has(id)) {
-          translations.set(id, text);
-        }
-      }
+    const hasYoutubeMaps =
+      youtubeTranslations !== null || youtubeFallbackTranslations !== null;
+    if (hasYoutubeMaps) {
+      const translations = mergeListTranslations({
+        source,
+        preferAiOverOnDevice: autoPreferAi,
+        rows: translated,
+        primary: youtubeTranslations,
+        primaryIsNative: youtubeCuesTranslated === false,
+        fallback: youtubeFallbackTranslations,
+      });
       if (activeId && activeTranslation) {
         translations.set(activeId, activeTranslation);
       }
@@ -892,11 +929,13 @@ export function useSegmentTranslations(
     activeId,
     activeStatus,
     activeTranslation,
+    autoPreferAi,
     enabled,
     pending,
     source,
     translated,
     youtubeCuesTranslated,
+    youtubeFallbackTranslations,
     youtubeTranslations,
   ]);
 }

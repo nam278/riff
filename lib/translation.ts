@@ -127,6 +127,72 @@ export function listUsesYoutubeCues(
 }
 
 /**
+ * v1.21: the secondary `tlang=vi` map fetched when a native VI track had a
+ * gap. It only becomes visible after AI failed, and only for `auto`.
+ */
+export function listUsesYouTubeFallback(
+  source: TranslationSource,
+  hasFallbackCues: boolean,
+  options: {
+    preferAiOverOnDevice?: boolean;
+    /** AI already failed for the active riff or the row queue. */
+    tlangActive?: boolean;
+  } = {},
+): boolean {
+  if (!hasFallbackCues) {
+    return false;
+  }
+  return (
+    source === 'auto' &&
+    options.preferAiOverOnDevice === true &&
+    options.tlangActive === true
+  );
+}
+
+/**
+ * v1.21: merge the list's active YouTube maps with AI/on-device rows.
+ * A native VI map wins outright; a `tlang=vi` map wins unless the learner
+ * asked for AI and the row already has an AI result; the secondary tlang map
+ * only fills the native map's gaps. Explicit non-auto sources keep their map.
+ */
+export function mergeListTranslations(input: {
+  source: TranslationSource;
+  preferAiOverOnDevice: boolean;
+  rows: ReadonlyMap<string, string>;
+  primary: ReadonlyMap<string, string> | null;
+  /** `true` when `primary` is a native VI track, `false` for `tlang=vi`. */
+  primaryIsNative: boolean;
+  fallback: ReadonlyMap<string, string> | null;
+}): Map<string, string> {
+  const merged = new Map(input.rows);
+  if (input.source !== 'auto') {
+    for (const [id, text] of input.primary ?? []) {
+      merged.set(id, text);
+    }
+    for (const [id, text] of input.fallback ?? []) {
+      if (!merged.has(id)) {
+        merged.set(id, text);
+      }
+    }
+    return merged;
+  }
+
+  const primaryWins =
+    input.primaryIsNative || !input.preferAiOverOnDevice;
+  for (const [id, text] of input.primary ?? []) {
+    if (primaryWins || !merged.has(id)) {
+      merged.set(id, text);
+    }
+  }
+  for (const [id, text] of input.fallback ?? []) {
+    if (!merged.has(id)) {
+      merged.set(id, text);
+    }
+  }
+  return merged;
+}
+
+/**
  * Panel hint naming the YouTube provenance. Native VI captions are the
  * learner's own track; `tlang=vi` is YouTube's machine translation.
  */

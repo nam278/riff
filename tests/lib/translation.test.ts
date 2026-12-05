@@ -7,6 +7,8 @@ import {
   allowsOnDeviceFallback,
   isTranslationSource,
   listUsesYoutubeCues,
+  listUsesYouTubeFallback,
+  mergeListTranslations,
   TRANSLATION_TARGET_LANG,
   YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
@@ -183,6 +185,39 @@ describe('translation source rules', () => {
     ).toBe(false);
   });
 
+  it('shows the secondary tlang map only after AI fails', () => {
+    expect(
+      listUsesYouTubeFallback('auto', true, {
+        preferAiOverOnDevice: true,
+        tlangActive: true,
+      }),
+    ).toBe(true);
+    expect(
+      listUsesYouTubeFallback('auto', true, {
+        preferAiOverOnDevice: true,
+        tlangActive: false,
+      }),
+    ).toBe(false);
+    expect(
+      listUsesYouTubeFallback('auto', true, {
+        preferAiOverOnDevice: false,
+        tlangActive: true,
+      }),
+    ).toBe(false);
+    expect(
+      listUsesYouTubeFallback('auto', false, {
+        preferAiOverOnDevice: true,
+        tlangActive: true,
+      }),
+    ).toBe(false);
+    expect(
+      listUsesYouTubeFallback('youtube', true, {
+        preferAiOverOnDevice: true,
+        tlangActive: true,
+      }),
+    ).toBe(false);
+  });
+
   it('remembers only dead-track failures, never per-riff gaps', () => {
     expect(shouldRememberYouTubeFailure('no-captions')).toBe(true);
     expect(shouldRememberYouTubeFailure('not-translatable')).toBe(true);
@@ -192,6 +227,74 @@ describe('translation source rules', () => {
     expect(shouldRememberYouTubeFailure('fetch-failed')).toBe(false);
     expect(shouldRememberYouTubeFailure('empty-track')).toBe(false);
     expect(shouldRememberYouTubeFailure('route-failed')).toBe(false);
+  });
+});
+
+describe('mergeListTranslations', () => {
+  const map = (entries: Record<string, string>) => new Map(Object.entries(entries));
+
+  it('uses the secondary tlang map for a native track gap after AI fails', () => {
+    const merged = mergeListTranslations({
+      source: 'auto',
+      preferAiOverOnDevice: true,
+      rows: map({ c: 'device c' }),
+      primary: map({ a: 'native a' }),
+      primaryIsNative: true,
+      fallback: map({ b: 'tlang b' }),
+    });
+    expect(Object.fromEntries(merged)).toEqual({
+      a: 'native a',
+      b: 'tlang b',
+      c: 'device c',
+    });
+  });
+
+  it('keeps an already-finished AI row over the fallback map', () => {
+    const merged = mergeListTranslations({
+      source: 'auto',
+      preferAiOverOnDevice: true,
+      rows: map({ b: 'ai b' }),
+      primary: map({ a: 'native a' }),
+      primaryIsNative: true,
+      fallback: map({ b: 'tlang b' }),
+    });
+    expect(merged.get('b')).toBe('ai b');
+  });
+
+  it('keeps a successful AI row over a tlang cue', () => {
+    const merged = mergeListTranslations({
+      source: 'auto',
+      preferAiOverOnDevice: true,
+      rows: map({ a: 'ai a' }),
+      primary: map({ a: 'tlang a' }),
+      primaryIsNative: false,
+      fallback: null,
+    });
+    expect(merged.get('a')).toBe('ai a');
+  });
+
+  it('keeps v1.20 tlang precedence when the AI preference is off', () => {
+    const merged = mergeListTranslations({
+      source: 'auto',
+      preferAiOverOnDevice: false,
+      rows: map({ a: 'device a' }),
+      primary: map({ a: 'tlang a' }),
+      primaryIsNative: false,
+      fallback: null,
+    });
+    expect(merged.get('a')).toBe('tlang a');
+  });
+
+  it('keeps native VI over an AI row', () => {
+    const merged = mergeListTranslations({
+      source: 'auto',
+      preferAiOverOnDevice: true,
+      rows: map({ a: 'ai a' }),
+      primary: map({ a: 'native a' }),
+      primaryIsNative: true,
+      fallback: null,
+    });
+    expect(merged.get('a')).toBe('native a');
   });
 });
 

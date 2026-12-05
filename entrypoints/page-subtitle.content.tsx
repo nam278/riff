@@ -35,6 +35,7 @@ import {
   isPageSubtitleSettingsResponse,
   isPageSubtitleTranscriptResponse,
   pageSubtitleAiPrefetchEligible,
+  pageSubtitleAiPrefetchTargets,
   pageSubtitleRetryDelayMs,
   pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
@@ -946,7 +947,6 @@ export default defineContentScript({
             settings === null ||
             !pageSubtitleAiPrefetchEligible(settings, {
               loaded: youtubeCues !== null,
-              translated: youtubeCuesTranslated,
             }) ||
             loadedVideoId !== videoId ||
             currentVideoId() !== videoId
@@ -993,7 +993,6 @@ export default defineContentScript({
               settings === null ||
               !pageSubtitleAiPrefetchEligible(settings, {
                 loaded: youtubeCues !== null,
-                translated: youtubeCuesTranslated,
               }) ||
               loadedVideoId !== videoId ||
               currentVideoId() !== videoId
@@ -1047,7 +1046,6 @@ export default defineContentScript({
         settings === null ||
         !pageSubtitleAiPrefetchEligible(settings, {
           loaded: youtubeCues !== null,
-          translated: youtubeCuesTranslated,
         })
       ) {
         return;
@@ -1061,17 +1059,22 @@ export default defineContentScript({
           settings === null ||
           !pageSubtitleAiPrefetchEligible(settings, {
             loaded: youtubeCues !== null,
-            translated: youtubeCuesTranslated,
           }) ||
           segments === null
         ) {
           return;
         }
         prefetchQueueToken += 1;
-        prefetchQueue = nextAiContextTargets(
+        prefetchQueue = pageSubtitleAiPrefetchTargets(
+          nextAiContextTargets(
+            segments,
+            segment.id,
+            PAGE_SUBTITLE_AI_BATCH_MAX,
+          ),
           segments,
-          segment.id,
-          PAGE_SUBTITLE_AI_BATCH_MAX,
+          // A loaded native track covers some upcoming sentences; do not warm
+          // AI for those. A tlang or failed track has no native coverage.
+          youtubeCuesTranslated === false ? youtubeCues : null,
         );
         void runAiPrefetchQueue(generation);
       }, AI_PREFETCH_DELAY_MS);

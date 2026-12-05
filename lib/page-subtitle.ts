@@ -9,6 +9,7 @@
  */
 
 import type {
+  Segment,
   TranscriptFailureReason,
   TranscriptResult,
 } from './messages';
@@ -29,6 +30,8 @@ import { isTransientTranscriptFailure } from './transcript-retry';
 import {
   AI_TRANSLATION_BATCH_MAX,
   isTranslationSource,
+  translationForRange,
+  type AiTranslationContextTarget,
   type TranslationSource,
 } from './translation';
 /**
@@ -87,9 +90,9 @@ export function pickPageSubtitleSettings(
 
 /**
  * v1.21: whether the strip may warm AI translations for upcoming sentences.
- * Explicit AI always may. `auto` may only when the AI preference is on and an
- * existing VI track is not the primary source. Until the VI track resolves we
- * wait, so a native track never causes wasted AI tokens.
+ * Explicit AI always may. `auto` may only when the AI preference is on and the
+ * VI track check has settled; a native track's covered sentences are filtered
+ * out by `pageSubtitleAiPrefetchTargets` so it never wastes tokens on them.
  */
 export function pageSubtitleAiPrefetchEligible(
   settings: Pick<
@@ -99,7 +102,7 @@ export function pageSubtitleAiPrefetchEligible(
     | 'preferAiOverOnDevice'
     | 'preferVietnameseCaptions'
   >,
-  cues: { loaded: boolean; translated: boolean | null },
+  cues: { loaded: boolean },
 ): boolean {
   if (!settings.translationEnabled) {
     return false;
@@ -116,10 +119,32 @@ export function pageSubtitleAiPrefetchEligible(
   if (!settings.preferVietnameseCaptions) {
     return true;
   }
-  if (cues.translated === false) {
-    return false;
-  }
   return cues.loaded;
+}
+
+/**
+ * v1.21: drop prefetch targets that a native VI track already covers. The
+ * panel does the same per row; this keeps the strip from spending AI tokens on
+ * sentences whose native translation will win.
+ */
+export function pageSubtitleAiPrefetchTargets(
+  targets: readonly AiTranslationContextTarget[],
+  segments: readonly Pick<Segment, 'id' | 'startMs' | 'endMs'>[],
+  nativeCues: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[] | null,
+): AiTranslationContextTarget[] {
+  if (nativeCues === null) {
+    return [...targets];
+  }
+  const byId = new Map(segments.map((segment) => [segment.id, segment]));
+  return targets.filter((target) => {
+    const segment = byId.get(target.id);
+    if (segment === undefined) {
+      return true;
+    }
+    return (
+      translationForRange(nativeCues, segment.startMs, segment.endMs) === null
+    );
+  });
 }
 
 export function samePageSubtitleSettings(

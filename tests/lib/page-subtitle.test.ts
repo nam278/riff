@@ -17,6 +17,7 @@ import {
   isPageSubtitleTranscriptResponse,
   pageSubtitleRetryDelayMs,
   pageSubtitleAiPrefetchEligible,
+  pageSubtitleAiPrefetchTargets,
   pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
   samePageSubtitleSettings,
@@ -53,7 +54,7 @@ describe('pageSubtitleAiPrefetchEligible', () => {
     expect(
       pageSubtitleAiPrefetchEligible(
         { ...autoAi, translationSource: 'ai', preferAiOverOnDevice: false },
-        { loaded: false, translated: null },
+        { loaded: false },
       ),
     ).toBe(true);
   });
@@ -62,49 +63,26 @@ describe('pageSubtitleAiPrefetchEligible', () => {
     expect(
       pageSubtitleAiPrefetchEligible(
         { ...autoAi, preferAiOverOnDevice: false },
-        { loaded: true, translated: true },
+        { loaded: true },
       ),
     ).toBe(false);
   });
 
-  it('never prefetches while a native VI track wins', () => {
-    expect(
-      pageSubtitleAiPrefetchEligible(autoAi, {
-        loaded: true,
-        translated: false,
-      }),
-    ).toBe(false);
+  it('is eligible once a native VI track has settled; targets are filtered', () => {
+    expect(pageSubtitleAiPrefetchEligible(autoAi, { loaded: true })).toBe(true);
   });
 
   it('waits for the VI track before warming AI', () => {
-    expect(
-      pageSubtitleAiPrefetchEligible(autoAi, {
-        loaded: false,
-        translated: null,
-      }),
-    ).toBe(false);
-  });
-
-  it('prefetches once the track is tlang or absent', () => {
-    expect(
-      pageSubtitleAiPrefetchEligible(autoAi, {
-        loaded: true,
-        translated: true,
-      }),
-    ).toBe(true);
-    expect(
-      pageSubtitleAiPrefetchEligible(autoAi, {
-        loaded: true,
-        translated: null,
-      }),
-    ).toBe(true);
+    expect(pageSubtitleAiPrefetchEligible(autoAi, { loaded: false })).toBe(
+      false,
+    );
   });
 
   it('prefetches without a native preference', () => {
     expect(
       pageSubtitleAiPrefetchEligible(
         { ...autoAi, preferVietnameseCaptions: false },
-        { loaded: false, translated: null },
+        { loaded: false },
       ),
     ).toBe(true);
   });
@@ -113,9 +91,36 @@ describe('pageSubtitleAiPrefetchEligible', () => {
     expect(
       pageSubtitleAiPrefetchEligible(
         { ...autoAi, translationEnabled: false },
-        { loaded: false, translated: null },
+        { loaded: false },
       ),
     ).toBe(false);
+  });
+});
+
+describe('pageSubtitleAiPrefetchTargets', () => {
+  const segments = [
+    { id: 'a', startMs: 0, endMs: 2000, text: 'A' },
+    { id: 'b', startMs: 2000, endMs: 4000, text: 'B' },
+    { id: 'c', startMs: 4000, endMs: 6000, text: 'C' },
+  ];
+  const targets = [
+    { id: 'a', text: 'A', context: '' },
+    { id: 'b', text: 'B', context: 'A' },
+    { id: 'c', text: 'C', context: 'B' },
+  ];
+
+  it('drops targets a native VI track already covers', () => {
+    expect(
+      pageSubtitleAiPrefetchTargets(targets, segments, [
+        { startMs: 0, endMs: 1000, text: 'A vi' },
+      ]),
+    ).toEqual([targets[1], targets[2]]);
+  });
+
+  it('keeps every target when there is no native track', () => {
+    expect(pageSubtitleAiPrefetchTargets(targets, segments, null)).toEqual(
+      targets,
+    );
   });
 });
 

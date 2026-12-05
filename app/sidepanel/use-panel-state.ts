@@ -264,6 +264,9 @@ export function usePanelState() {
       : (displayActiveSegment?.id ?? null),
     visibleIds: modeCapabilities.dictation ? [] : visibleIds,
     youtubeCues: modeCapabilities.dictation ? null : translation.cues,
+    youtubeFallbackCues: modeCapabilities.dictation
+      ? null
+      : translation.fallbackCues,
     youtubeCuesTranslated: modeCapabilities.dictation
       ? null
       : translation.cuesTranslated,
