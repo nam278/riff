@@ -26,6 +26,7 @@ import {
   isInPagePanelSettingsMessage,
   isInPagePanelSettingsResponse,
   reduceInPagePanelHost,
+  resolveInPagePanelHostTheme,
   type InPagePanelHostEvent,
   type InPagePanelHostState,
   type InPagePanelSettings,
@@ -56,6 +57,7 @@ export default defineContentScript({
     document.querySelector(`[${HOST_ATTRIBUTE}]`)?.remove();
 
     let state: InPagePanelHostState = createInPagePanelHostState();
+    let lastSettings: InPagePanelSettings | null = null;
     let width = DEFAULT_IN_PAGE_PANEL_WIDTH;
     let host: HostElements | null = null;
     let dragging: {
@@ -66,6 +68,7 @@ export default defineContentScript({
     let pendingWidth: number | null = null;
     let widthTimer: number | null = null;
     let lastHref = location.href;
+    const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
     const applyWidth = (next: number): void => {
       width = clampInPagePanelWidth(next);
@@ -74,6 +77,27 @@ export default defineContentScript({
         `${width}px`,
       );
       host?.handle.setAttribute('aria-valuenow', String(width));
+    };
+
+    // The host chrome lives outside the iframe, so it cannot inherit the app's
+    // tokens. Mirror the extension theme onto the gutter/bar instead of
+    // keeping the old hardcoded dark strip next to a light panel.
+    const applyHostTheme = (): void => {
+      if (host === null || lastSettings === null) {
+        return;
+      }
+      const theme = resolveInPagePanelHostTheme(
+        lastSettings.theme,
+        lastSettings.themeStyle,
+        darkQuery.matches,
+      );
+      const { container } = host;
+      container.dataset.riffTheme = theme.mode;
+      container.dataset.riffThemeStyle = theme.style;
+      container.style.setProperty('--riff-host-bg', theme.background);
+      container.style.setProperty('--riff-host-fg', theme.foreground);
+      container.style.setProperty('--riff-host-accent', theme.accent);
+      container.style.setProperty('--riff-host-shadow', theme.shadow);
     };
 
     const sendWidth = (value: number): void => {
@@ -251,6 +275,7 @@ export default defineContentScript({
       (document.body ?? document.documentElement).append(container);
       host = { container, iframe, handle };
       applyWidth(width);
+      applyHostTheme();
 
       // An explicit open is a user action; hand keyboard focus to the panel.
       window.requestAnimationFrame(() => {
@@ -280,6 +305,7 @@ export default defineContentScript({
     };
 
     const applySettings = (next: InPagePanelSettings): void => {
+      lastSettings = next;
       // A broadcast can arrive mid-drag (the worker echoes our own debounced
       // width); the pointer owns the visual width until it is released.
       if (dragging === null) {
@@ -292,6 +318,7 @@ export default defineContentScript({
         return;
       }
 
+      applyHostTheme();
       reduce({ type: 'surface-change', surface: next.surface });
       if (!state.mounted) {
         destroy();
@@ -307,6 +334,7 @@ export default defineContentScript({
       if (next === null) {
         return { ok: false, error: 'settings-unavailable' };
       }
+      lastSettings = next;
       width = next.width;
 
       const decision = decideInPagePanelMount({
@@ -374,6 +402,8 @@ export default defineContentScript({
     chrome.runtime.onMessage.addListener(handleRuntimeMessage);
     document.addEventListener('yt-navigate-finish', handleNavigate);
     document.addEventListener('yt-page-data-updated', handleNavigate);
+    const handleSystemTheme = (): void => applyHostTheme();
+    darkQuery.addEventListener('change', handleSystemTheme);
     // `yt-navigate-finish` covers normal SPA moves; the poll catches anything
     // YouTube dispatches late or not at all. Ads keep the same URL.
     const navigationPoll = window.setInterval(
@@ -386,6 +416,7 @@ export default defineContentScript({
       chrome.runtime.onMessage.removeListener(handleRuntimeMessage);
       document.removeEventListener('yt-navigate-finish', handleNavigate);
       document.removeEventListener('yt-page-data-updated', handleNavigate);
+      darkQuery.removeEventListener('change', handleSystemTheme);
       state = createInPagePanelHostState();
       destroy();
     });
@@ -394,6 +425,10 @@ export default defineContentScript({
 
 const HOST_STYLES = `
 :host {
+  --riff-host-bg: #0f0f0f;
+  --riff-host-fg: #fff;
+  --riff-host-accent: #3ea6ff;
+  --riff-host-shadow: rgba(0, 0, 0, 0.35);
   position: fixed !important;
   top: 0 !important;
   right: 0 !important;
@@ -407,10 +442,10 @@ const HOST_STYLES = `
   flex-direction: column !important;
   box-sizing: border-box !important;
   padding-left: 8px !important;
-  background: #0f0f0f !important;
-  color: #fff !important;
+  background: var(--riff-host-bg) !important;
+  color: var(--riff-host-fg) !important;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif !important;
-  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.35) !important;
+  box-shadow: -8px 0 24px var(--riff-host-shadow) !important;
 }
 .bar {
   flex: 0 0 32px;
@@ -445,11 +480,11 @@ const HOST_STYLES = `
   cursor: pointer;
 }
 .close:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--riff-host-fg) 14%, transparent);
 }
 .close:focus-visible,
 .handle:focus-visible {
-  outline: 2px solid #3ea6ff;
+  outline: 2px solid var(--riff-host-accent);
   outline-offset: 2px;
 }
 iframe {
@@ -467,7 +502,7 @@ iframe {
   width: 8px;
   cursor: ew-resize;
   touch-action: none;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--riff-host-fg) 8%, transparent);
 }
 .handle::after {
   content: "";
@@ -478,11 +513,11 @@ iframe {
   height: 48px;
   transform: translateY(-50%);
   border-radius: 1px;
-  background: rgba(255, 255, 255, 0.35);
+  background: color-mix(in srgb, var(--riff-host-fg) 38%, transparent);
 }
 .handle:hover::after,
 .handle:focus-visible::after {
-  background: #3ea6ff;
+  background: var(--riff-host-accent);
 }
 `;
 
