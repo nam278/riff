@@ -3,7 +3,17 @@
  * Pure helpers so Vitest can pin the copy without rendering React.
  */
 
-import type { AiFailureKind, AiModel, AiUsageMeter } from '@/lib/ai';
+import type {
+  AiFailureKind,
+  AiModel,
+  AiUsageMeter,
+  ManualEndpointError,
+} from '@/lib/ai';
+
+export type ManualEndpointSaveError =
+  | ManualEndpointError
+  | 'permission'
+  | 'failed';
 
 export function aiFailureCopy(
   kind: AiFailureKind,
@@ -110,4 +120,28 @@ export function usageMeterCopy(meter: AiUsageMeter): string {
   const reset = usageResetCopy(meter.resetsAt);
   const used = `${meter.percent}%`;
   return reset === null ? used : `${used} · ${reset}`;
+}
+
+/** Actionable copy for a rejected manual endpoint or origin permission. */
+export function manualEndpointErrorCopy(
+  error: ManualEndpointSaveError | null,
+): string | null {
+  switch (error) {
+    case 'empty':
+      return 'Nhập Base URL của endpoint OpenAI-compatible.';
+    case 'invalid':
+      return 'URL không hợp lệ. Ví dụ: https://api.example.com/v1';
+    case 'insecure':
+      return 'Dùng HTTPS; HTTP chỉ được với localhost hoặc 127.0.0.1.';
+    case 'credentials':
+      return 'Bỏ username/password khỏi URL; dùng ô API key bên dưới.';
+    case 'query':
+      return 'Bỏ query string/hash khỏi Base URL.';
+    case 'permission':
+      return 'Chưa được cấp quyền tới origin này — endpoint chưa được lưu.';
+    case 'failed':
+      return 'Không lưu được endpoint. Thử lại.';
+    default:
+      return null;
+  }
 }

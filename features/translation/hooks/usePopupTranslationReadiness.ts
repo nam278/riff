@@ -9,9 +9,17 @@
 
 import { useEffect, useState } from 'react';
 
-import { OPENCODE_GO_PROVIDER, getAiProvider } from '@/lib/ai';
+import {
+  MANUAL_AI_PROVIDER,
+  OPENCODE_GO_PROVIDER,
+  resolveAiProvider,
+} from '@/lib/ai';
 import type { TranscriptResult } from '@/lib/messages';
-import { INDEX_KEY, getRiffStorage } from '@/lib/storage';
+import {
+  INDEX_KEY,
+  getRiffStorage,
+  isAiKeyStorageKey,
+} from '@/lib/storage';
 import {
   sharedTranslatorClient,
   type TranslationSource,
@@ -153,14 +161,30 @@ async function readAiState(): Promise<PopupAiState> {
   try {
     const storage = getRiffStorage();
     const index = await storage.getIndex();
-    const provider =
-      getAiProvider(index.settings.aiProvider) ?? OPENCODE_GO_PROVIDER;
+    const provider = resolveAiProvider(index.settings);
+
+    if (provider.id === MANUAL_AI_PROVIDER.id) {
+      const configured =
+        provider.chatBaseUrl.length > 0 &&
+        index.settings.aiModel.trim().length > 0;
+      return {
+        configured,
+        providerLabel: provider.label,
+        missing: configured ? null : 'config',
+      };
+    }
+
     const key = await storage.getAiKey(provider.id);
-    return { configured: key !== null, providerLabel: provider.label };
+    return {
+      configured: key !== null,
+      providerLabel: provider.label,
+      missing: key === null ? 'key' : null,
+    };
   } catch {
     return {
       configured: false,
       providerLabel: OPENCODE_GO_PROVIDER.label,
+      missing: 'key',
     };
   }
 }
@@ -177,7 +201,7 @@ async function readOnDeviceState(): Promise<PopupOnDeviceState> {
   }
 }
 
-function aiProviderOf(value: unknown): string | null {
+function aiConfigOf(value: unknown): string | null {
   if (value === null || typeof value !== 'object') {
     return null;
   }
@@ -185,8 +209,17 @@ function aiProviderOf(value: unknown): string | null {
   if (settings === null || typeof settings !== 'object') {
     return null;
   }
-  const provider = (settings as { aiProvider?: unknown }).aiProvider;
-  return typeof provider === 'string' ? provider : null;
+  const ai = settings as {
+    aiProvider?: unknown;
+    aiModel?: unknown;
+    aiManualBaseUrl?: unknown;
+  };
+  if (typeof ai.aiProvider !== 'string') {
+    return null;
+  }
+  return [ai.aiProvider, String(ai.aiModel), String(ai.aiManualBaseUrl)].join(
+    '|',
+  );
 }
 
 export function usePopupTranslationReadiness(
@@ -215,14 +248,14 @@ export function usePopupTranslationReadiness(
       if (areaName !== 'local') {
         return;
       }
-      if (Object.keys(changes).some((key) => key.startsWith('ai:key:'))) {
+      if (Object.keys(changes).some((key) => isAiKeyStorageKey(key))) {
         setRevision((value) => value + 1);
         return;
       }
       const change = changes[INDEX_KEY];
       if (
         change !== undefined &&
-        aiProviderOf(change.newValue) !== aiProviderOf(change.oldValue)
+        aiConfigOf(change.newValue) !== aiConfigOf(change.oldValue)
       ) {
         setRevision((value) => value + 1);
       }

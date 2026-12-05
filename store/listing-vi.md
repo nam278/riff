@@ -34,7 +34,7 @@ Tuỳ chỉnh phụ đề
 • Không tài khoản Riff, không server Riff, không analytics, không quảng cáo.
 • Settings, video đã lưu, tiến độ và transcript nằm trong Chrome local storage.
 • Panel in-page là iframe extension của Riff trên youtube.com; trang không đọc được nội dung panel.
-• Chỉ có ba đường gửi text ra ngoài: tra từ, dịch AI và /btw. AI dùng key OpenCode Go của bạn và chỉ gửi khi bạn chọn.
+• Chỉ có ba đường gửi text ra ngoài: tra từ, dịch AI và /btw. AI dùng key OpenCode Go hoặc endpoint OpenAI-compatible bạn tự cấu hình, và chỉ gửi khi bạn chọn.
 
 Riff miễn phí, mã nguồn mở (MIT), chạy trên Chrome 114+ tại youtube.com. Cần video có phụ đề tiếng Anh; video không có phụ đề vẫn luyện được thủ công bằng điểm A/B.
 ```

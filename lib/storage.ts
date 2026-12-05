@@ -152,6 +152,8 @@ export type Settings = {
   aiModel: string;
   /** Selected reasoning effort; empty when the model has none. */
   aiEffort: string;
+  /** v1.27 manual provider base URL; empty until the learner saves one. */
+  aiManualBaseUrl: string;
   /** v1.8 `/btw` chat from the lookup input; off by default. */
   aiBtwEnabled: boolean;
   /** v1.9 custom `/btw` system prompt; empty uses the built-in default. */
@@ -204,6 +206,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiProvider: DEFAULT_AI_PROVIDER_ID,
   aiModel: DEFAULT_AI_MODEL_ID,
   aiEffort: DEFAULT_AI_EFFORT,
+  aiManualBaseUrl: '',
   aiBtwEnabled: false,
   aiBtwSystemPrompt: '',
   practiceMode: 'watch',
@@ -514,6 +517,8 @@ const settingsSchema = z
     aiProvider: z.string().min(1).default(DEFAULT_AI_PROVIDER_ID),
     aiModel: z.string().default(DEFAULT_AI_MODEL_ID),
     aiEffort: z.string().default(DEFAULT_AI_EFFORT),
+    // Optional so pre-v1.27 indexes start with no manual endpoint.
+    aiManualBaseUrl: z.string().default(''),
     // Optional so indexes written before v1.8 default `/btw` off.
     aiBtwEnabled: z.boolean().default(false),
     // Optional so indexes written before v1.9 use the built-in prompt.

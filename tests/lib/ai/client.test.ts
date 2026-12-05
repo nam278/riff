@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   AiError,
+  MANUAL_AI_PROVIDER,
   OPENCODE_GO_PROVIDER,
   aiFailureKind,
   buildAiChatRequest,
@@ -312,6 +313,59 @@ describe('complete', () => {
       messages: [{ role: 'user', content: 'hello' }],
       stream: false,
       reasoning_effort: 'low',
+    });
+  });
+
+  it('allows an empty key for a manual provider and omits Authorization', async () => {
+    const fetchMock = vi.fn<AiFetch>().mockResolvedValue(
+      jsonResponse({ choices: [{ message: { content: 'xin chào' } }] }),
+    );
+    const provider = {
+      ...MANUAL_AI_PROVIDER,
+      chatBaseUrl: 'https://api.example.com/v1',
+    };
+    const manual = manualAiModel(provider, 'local-model')!;
+
+    await complete(
+      provider,
+      {
+        apiKey: '',
+        model: manual,
+        messages: [{ role: 'user', content: 'hello' }],
+      },
+      fetchMock,
+    );
+
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('https://api.example.com/v1/chat/completions');
+    expect(init?.headers).not.toHaveProperty('Authorization');
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty(
+      'reasoning_effort',
+    );
+  });
+
+  it('sends a Bearer key for a manual provider when one is configured', async () => {
+    const fetchMock = vi.fn<AiFetch>().mockResolvedValue(
+      jsonResponse({ choices: [{ message: { content: 'ok' } }] }),
+    );
+    const provider = {
+      ...MANUAL_AI_PROVIDER,
+      chatBaseUrl: 'http://localhost:1234/v1',
+    };
+
+    await complete(
+      provider,
+      {
+        apiKey: ' local-key ',
+        model: manualAiModel(provider, 'local-model')!,
+        messages: [{ role: 'user', content: 'hello' }],
+      },
+      fetchMock,
+    );
+
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    expect(init?.headers).toMatchObject({
+      Authorization: 'Bearer local-key',
     });
   });
 

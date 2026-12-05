@@ -25,12 +25,49 @@ export const OPENCODE_GO_PROVIDER: AiProvider = {
   requiresKey: true,
 };
 
-export const AI_PROVIDERS: readonly AiProvider[] = [OPENCODE_GO_PROVIDER];
+/**
+ * Learner-configured OpenAI-compatible endpoint (issue #94). The base URL is
+ * not a preset value: `resolveAiProvider` fills it from settings, and the
+ * catalog/usage endpoints stay absent. The key is optional for local servers.
+ */
+export const MANUAL_AI_PROVIDER: AiProvider = {
+  id: 'manual',
+  label: 'Tự cấu hình (OpenAI-compatible)',
+  modelsUrl: '',
+  chatBaseUrl: '',
+  requiresKey: false,
+  note:
+    'Text chỉ đi tới endpoint bạn cấu hình; key (nếu có) gửi dạng Bearer và chỉ lưu trên máy.',
+};
+
+export const AI_PROVIDERS: readonly AiProvider[] = [
+  OPENCODE_GO_PROVIDER,
+  MANUAL_AI_PROVIDER,
+];
 
 export const DEFAULT_AI_PROVIDER_ID = OPENCODE_GO_PROVIDER.id;
 
 export function getAiProvider(providerId: string): AiProvider | null {
   return AI_PROVIDERS.find((provider) => provider.id === providerId) ?? null;
+}
+
+export type AiProviderSettings = {
+  aiProvider: string;
+  aiManualBaseUrl?: string;
+};
+
+/**
+ * Resolve the stored provider id, injecting the manual base URL. Unknown ids
+ * keep falling back to OpenCode Go so a stale profile still has a provider.
+ */
+export function resolveAiProvider(settings: AiProviderSettings): AiProvider {
+  if (settings.aiProvider === MANUAL_AI_PROVIDER.id) {
+    return {
+      ...MANUAL_AI_PROVIDER,
+      chatBaseUrl: settings.aiManualBaseUrl?.trim() ?? '',
+    };
+  }
+  return getAiProvider(settings.aiProvider) ?? OPENCODE_GO_PROVIDER;
 }
 
 /**
@@ -84,6 +121,32 @@ export function manualAiModel(
     inputPrice: null,
     outputPrice: null,
   };
+}
+
+/**
+ * Request config for the manual provider. Unlike the catalog path there is no
+ * effort or model lookup: the learner's Model ID and base URL are the config,
+ * and the key may be empty for a local server.
+ */
+export function manualAiRequestConfig(
+  provider: AiProvider,
+  modelId: string,
+  apiKey: string | null,
+): {
+  provider: AiProvider;
+  model: AiModel;
+  effort: '';
+  apiKey: string;
+} | null {
+  if (provider.id !== MANUAL_AI_PROVIDER.id) {
+    return null;
+  }
+  const baseUrl = provider.chatBaseUrl.trim();
+  const model = manualAiModel({ ...provider, chatBaseUrl: baseUrl }, modelId);
+  if (baseUrl.length === 0 || model === null) {
+    return null;
+  }
+  return { provider: { ...provider, chatBaseUrl: baseUrl }, model, effort: '', apiKey: apiKey ?? '' };
 }
 
 /**

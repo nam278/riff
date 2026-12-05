@@ -133,7 +133,7 @@ export function aiTranslationFailureCopy(
   providerLabel: string = 'AI',
 ): string {
   if (kind === 'not-configured') {
-    return `Chưa có API key ${providerLabel}. Mở Cài đặt → AI để thêm key.`;
+    return `Chưa cấu hình ${providerLabel}. Thêm API key hoặc nhập Base URL + Model ID trong Cài đặt → AI.`;
   }
   return aiFailureCopy(kind, providerLabel);
 }
@@ -179,6 +179,8 @@ export function aiTranslationCacheKey(input: {
   providerId: string;
   modelId: string;
   effort: string;
+  /** Manual providers can reuse a model id on a different host. */
+  providerBaseUrl?: string;
   text: string;
   context: string;
 }): string {
@@ -186,6 +188,7 @@ export function aiTranslationCacheKey(input: {
     input.providerId,
     input.modelId,
     input.effort,
+    input.providerBaseUrl ?? '',
     fnv1a(
       normalizeCacheText(input.context) +
         CACHE_CONTEXT_SEPARATOR +
@@ -218,6 +221,7 @@ export async function requestAiTranslation(
     providerId: input.provider.id,
     modelId: input.model.id,
     effort: input.effort,
+    providerBaseUrl: input.provider.chatBaseUrl,
     text: input.text,
     context: input.context,
   });

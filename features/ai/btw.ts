@@ -87,7 +87,7 @@ export function btwFailureCopy(
   providerLabel: string = 'AI',
 ): string {
   if (kind === 'not-configured') {
-    return `Chưa có API key ${providerLabel}. Mở Cài đặt → AI để thêm key.`;
+    return `Chưa cấu hình ${providerLabel}. Thêm API key hoặc nhập Base URL + Model ID trong Cài đặt → AI.`;
   }
   return aiFailureCopy(kind, providerLabel);
 }

@@ -21,8 +21,16 @@ function input(
   };
 }
 
-const AI = { configured: true, providerLabel: 'OpenCode Go' };
-const NO_AI = { configured: false, providerLabel: 'OpenCode Go' };
+const AI = {
+  configured: true,
+  providerLabel: 'OpenCode Go',
+  missing: null,
+};
+const NO_AI = {
+  configured: false,
+  providerLabel: 'OpenCode Go',
+  missing: 'key' as const,
+};
 
 describe('popupTranslationReadiness', () => {
   it('starts with a checking row for the selected source', () => {
@@ -133,6 +141,26 @@ describe('popupTranslationReadiness', () => {
       hint:
         'Chưa có API key OpenCode Go. Thêm ở tab AI để dùng nguồn này.',
       action: null,
+    });
+  });
+
+  it('asks for the endpoint instead of a key for the manual provider', () => {
+    const status = popupTranslationReadiness(
+      input({
+        source: 'ai',
+        ai: {
+          configured: false,
+          providerLabel: 'Tự cấu hình (OpenAI-compatible)',
+          missing: 'config',
+        },
+        youtube: null,
+      }),
+    );
+
+    expect(status).toMatchObject({
+      status: 'error',
+      label: 'Chưa cấu hình AI',
+      hint: 'Nhập Base URL và Model ID ở tab AI để dùng nguồn này.',
     });
   });
 

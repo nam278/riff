@@ -41,6 +41,8 @@ export type PopupOnDeviceState =
 export type PopupAiState = {
   configured: boolean;
   providerLabel: string;
+  /** What the learner must fix when `configured` is false. */
+  missing: 'key' | 'config' | null;
 };
 
 export type PopupTranslationReadinessInput = {
@@ -129,10 +131,13 @@ export function popupTranslationReadiness(
   if (input.source === 'ai') {
     const ai = input.ai;
     if (ai === null || !ai.configured) {
+      const missingConfig = ai?.missing === 'config';
       return status(input, {
         status: 'error',
-        label: 'Thiếu API key',
-        hint: `Chưa có API key ${ai?.providerLabel ?? 'AI'}. Thêm ở tab AI để dùng nguồn này.`,
+        label: missingConfig ? 'Chưa cấu hình AI' : 'Thiếu API key',
+        hint: missingConfig
+          ? 'Nhập Base URL và Model ID ở tab AI để dùng nguồn này.'
+          : `Chưa có API key ${ai?.providerLabel ?? 'AI'}. Thêm ở tab AI để dùng nguồn này.`,
       });
     }
     return status(input, {

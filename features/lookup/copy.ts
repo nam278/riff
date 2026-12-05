@@ -19,7 +19,7 @@ export function lookupGlossHintCopy(
 ): string {
   switch (hint) {
     case 'ai-missing-key':
-      return 'Chưa có API key AI. Thêm trong Cài đặt → AI, hoặc tải gói on-device trong Cài đặt → Dịch.';
+      return 'AI chưa sẵn sàng: kiểm tra API key, Base URL và Model ID trong Cài đặt → AI, hoặc tải gói on-device trong Cài đặt → Dịch.';
     case 'ai-failed':
       return 'AI không dịch được. Kiểm tra Cài đặt → AI, hoặc dùng on-device.';
     case 'on-device-unavailable':
@@ -36,7 +36,7 @@ export function lookupGlossFallbackCopy(
   hint: LookupGlossHint | null,
 ): string | null {
   if (hint === 'ai-missing-key') {
-    return 'AI chưa có key — đang dùng bản dịch on-device.';
+    return 'AI chưa sẵn sàng — đang dùng bản dịch on-device.';
   }
   if (hint === 'ai-failed') {
     return 'AI không dịch được — đang dùng bản dịch on-device.';

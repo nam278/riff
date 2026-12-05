@@ -24,8 +24,9 @@ Riff uses `chrome.storage.local` (and `localStorage` for the theme mirror) to st
 - saved videos, progress, riff status, and loop marks;
 - cached transcripts (up to 7 days) and the current video/transcript state used by
   the open panel;
-- your own OpenCode Go API key, if you add one, in the extension's trusted local
-  storage;
+- your own AI credentials, if you add them, in the extension's trusted local
+  storage: the OpenCode Go API key and, for a custom OpenAI-compatible endpoint,
+  its Base URL and optional API key;
 - AI translation cache (up to 30 days, capped at 50 videos and 2,000 entries per
   video).
 
@@ -48,18 +49,21 @@ for the features you use:
   AI. Lookup never downloads a language pack and never calls AI silently. The
   page-wide lookup is optional; it is enabled by default and can be turned off in
   **Settings → Tra từ**. Lookup results are cached in the page/panel session only.
-- **AI translation (optional).** When you choose the AI source and configure an
-  OpenCode Go key, the active riff or current sentence is sent to OpenCode Go
-  (`opencode.ai`) with your key, together with the immediately preceding
-  sentence as context. In the panel and on the page subtitle, up to 3 upcoming
-  sentences are translated ahead of time in one batch request to reduce latency.
-  The key is stored locally and sent
-  only to OpenCode Go; it is not sent to Riff. AI translations are cached locally
-  per video.
+- **AI translation (optional).** When you choose the AI source and configure a
+  provider, the active riff or current sentence is sent to that provider,
+  together with the immediately preceding sentence as context. The provider is
+  either OpenCode Go (`opencode.ai`) with your key, or a custom
+  OpenAI-compatible endpoint you save in Settings (Base URL + Model ID, API key
+  optional), reachable only after you grant that origin. In the panel and on the
+  page subtitle, up to 3 upcoming sentences are translated ahead of time in one
+  batch request to reduce latency. Credentials are stored locally and sent only
+  to the provider you configured; they are not sent to Riff. AI translations are
+  cached locally per video.
 - **`/btw` chat (optional).** When enabled and configured, your question, the
   context you choose (current sentence or full transcript, truncated), and an
-  optional custom system prompt are sent to OpenCode Go. Chat history stays in the
-  panel's memory and is not stored.
+  optional custom system prompt are sent to the configured AI provider (OpenCode
+  Go or your custom endpoint). Chat history stays in the panel's memory and is
+  not stored.
 - **On-device translation and speech.** Translation through Chrome's Translator API
   and pronunciation through the browser's speech synthesis stay on your device,
   subject to Chrome's implementation. YouTube translation reuses YouTube's caption
@@ -82,7 +86,12 @@ security, legal compliance, or with your consent.
   trang**. This adds no host permission and no outbound data path.
 - **`youtube.com`** — read captions and player state and show the subtitle strip.
 - **`dictionaryapi.dev`** — look up English definitions for text you select.
-- **`opencode.ai`** — AI translation and `/btw` with your own key.
+- **`opencode.ai`** — AI translation, lookup gloss and `/btw` with your own key.
+- **Custom OpenAI-compatible endpoint (optional)** — declared through
+  `optional_host_permissions` for HTTPS hosts and local HTTP (`localhost`,
+  `127.0.0.1`). Riff asks for one origin when you press **Lưu endpoint**; the
+  permission is not granted until you approve it, and requests go only to that
+  saved origin.
 - **Content script on all sites** — optional page-wide lookup. It reacts only to
   your text selection when the feature is enabled and does not read or modify page
   content otherwise. Turn it off in **Settings → Tra từ**.
@@ -91,9 +100,10 @@ security, legal compliance, or with your consent.
 
 ## Third parties
 
-YouTube (Google), `dictionaryapi.dev`, and OpenCode Go have their own privacy
-policies. Riff does not control them. If you use AI features, your text and key are
-processed by OpenCode Go under your account.
+YouTube (Google), `dictionaryapi.dev`, and your configured AI provider have their
+own privacy policies. Riff does not control them. If you use AI features, your
+text and credentials are processed by that provider (OpenCode Go under your
+account, or the endpoint you chose) to return the result you requested.
 
 ## Children
 
@@ -122,5 +132,5 @@ requirements.
 Riff không có tài khoản hay server Riff. Dữ liệu học tập (settings, video đã lưu,
 progress, cache, API key) nằm trên máy. Riff chỉ gửi text ra ngoài khi bạn chủ động
 dùng: tra từ (`dictionaryapi.dev`; nghĩa VI chạy on-device hoặc qua AI khi bật),
-dịch AI hoặc `/btw` (OpenCode Go bằng key của bạn). Không analytics, không quảng cáo, không bán dữ liệu. Tra từ toàn trang
+dịch AI hoặc `/btw` (OpenCode Go bằng key của bạn, hoặc endpoint OpenAI-compatible bạn tự cấu hình và cấp quyền). Không analytics, không quảng cáo, không bán dữ liệu. Tra từ toàn trang
 bật mặc định và có thể tắt trong **Cài đặt → Tra từ**.

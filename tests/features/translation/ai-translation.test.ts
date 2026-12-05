@@ -167,7 +167,7 @@ describe('AI translation cache key', () => {
     });
 
     expect(key).toBe(
-      `opencode-go|deepseek-v4.1-flash|low|${fnv1a('\u0000the quick brown fox')}`,
+      `opencode-go|deepseek-v4.1-flash|low||${fnv1a('\u0000the quick brown fox')}`,
     );
     expect(
       aiTranslationCacheKey({

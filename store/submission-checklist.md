@@ -99,8 +99,9 @@ Use `store/privacy-practices.md` for the exact wording.
    mic-permission page and never leaves the device.
 3. Select a word in the transcript or the subtitle row to open lookup. It is on
    by default and can be disabled in **Cài đặt → Tra từ**.
-4. AI translation and `/btw` need a reviewer-supplied OpenCode Go key; they are
-   optional for the core test.
+4. AI translation and `/btw` need a configured provider (a reviewer-supplied
+   OpenCode Go key, or any OpenAI-compatible endpoint with Base URL + Model ID);
+   they are optional for the core test.
 5. No account, login, payment or invite code.
 
 ## 6. Privacy policy URL (live)

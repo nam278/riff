@@ -16,6 +16,7 @@ import {
   createDefaultIndex,
   createRiffStorage,
   getRiffStorage,
+  isAiKeyStorageKey,
   isTranscriptFresh,
   progressKey,
   segmentId,
@@ -738,6 +739,21 @@ describe('index migration', () => {
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
   });
 
+  it('persists the manual AI base URL in settings', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    expect((await storage.getIndex()).settings.aiManualBaseUrl).toBe('');
+
+    await storage.updateSettings({
+      aiManualBaseUrl: 'https://api.example.com/v1',
+    });
+
+    await expect(storage.getIndex()).resolves.toMatchObject({
+      settings: { aiManualBaseUrl: 'https://api.example.com/v1' },
+    });
+  });
+
   it('stores the AI key per provider outside the index', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
@@ -746,6 +762,8 @@ describe('index migration', () => {
     await expect(storage.getAiKey('opencode-go')).resolves.toBe('sk-test');
     await expect(storage.getAiKey('other')).resolves.toBeNull();
     expect(area.data.get(aiKey('opencode-go'))).toBe('sk-test');
+    expect(isAiKeyStorageKey(aiKey('manual'))).toBe(true);
+    expect(isAiKeyStorageKey(INDEX_KEY)).toBe(false);
     expect((await storage.getIndex()).settings).not.toHaveProperty('aiKey');
 
     await storage.setAiKey('opencode-go', '   ');

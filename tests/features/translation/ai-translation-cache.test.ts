@@ -75,6 +75,7 @@ const REQUEST_KEY = aiTranslationCacheKey({
   providerId: provider.id,
   modelId: model.id,
   effort: 'low',
+  providerBaseUrl: provider.chatBaseUrl,
   text: 'hello',
   context: '',
 });
@@ -89,6 +90,7 @@ function translateInput(overrides: {
     provider,
     model,
     effort: 'low',
+      providerBaseUrl: provider.chatBaseUrl,
     apiKey: 'secret',
     sessionId: 'session',
     text: overrides.text ?? 'hello',
@@ -102,6 +104,7 @@ function keyFor(text: string, context = ''): string {
     providerId: provider.id,
     modelId: model.id,
     effort: 'low',
+    providerBaseUrl: provider.chatBaseUrl,
     text,
     context,
   });
@@ -116,6 +119,7 @@ function batchInput(
     provider,
     model,
     effort: 'low',
+      providerBaseUrl: provider.chatBaseUrl,
     apiKey: 'secret',
     sessionId: 'session',
     targets,
@@ -219,6 +223,7 @@ describe('AI translation persistent cache', () => {
       providerId: provider.id,
       modelId: model.id,
       effort: 'low',
+      providerBaseUrl: provider.chatBaseUrl,
       text: 'world',
       context: '',
     });
@@ -354,6 +359,7 @@ describe('AI translation persistent cache', () => {
           providerId: provider.id,
           modelId: model.id,
           effort: 'low',
+      providerBaseUrl: provider.chatBaseUrl,
           text: input.text,
           context: input.context,
         }),
