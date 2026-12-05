@@ -14,7 +14,7 @@ import {
   createAiSessionId,
   listModels,
   MANUAL_AI_PROVIDER,
-  manualAiModel,
+  manualAiRequestConfig,
   OPENCODE_GO_PROVIDER,
   resolveAiEffort,
   resolveAiModel,
@@ -207,16 +207,11 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       }
 
       if (provider.id === MANUAL_AI_PROVIDER.id) {
-        const model = manualAiModel(provider, index.settings.aiModel);
-        if (provider.chatBaseUrl.length === 0 || model === null) {
-          return null;
-        }
-        return {
+        return manualAiRequestConfig(
           provider,
-          model,
-          effort: '',
-          apiKey: apiKey ?? '',
-        };
+          index.settings.aiModel,
+          apiKey,
+        );
       }
 
       // The catalog gives the model's real base URL and effort list. Wait for

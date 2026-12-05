@@ -499,7 +499,7 @@ type AiTranslationCache = {
   version: 1;
   updatedAt: number;
   entries: Record<
-    string, // provider|model|effort|fnv1a(context + separator + text)
+    string, // provider|model|effort|baseUrl|fnv1a(context + separator + text)
     { translation: string; at: number }
   >;
 };
@@ -729,7 +729,7 @@ riff/
 | `lib/translation.ts` | resolve Auto/On-device/YouTube/AI theo availability; `translationForRange` overlap/không overlap/ngưỡng 500ms; copy lỗi; cache key + retry predicate |
 | `lib/ai/client.ts` | parse catalog `type: chat` + output text; effort/base URL/giá; thêm `none` cho model tắt được thinking; build chat request + `reasoning_effort` (kể cả `none`, bỏ khi model không khai báo); extract text/usage; map 401/402/403/404/429/5xx/network/abort |
 | `lib/ai/manual-endpoint.ts` | normalize Base URL HTTPS/localhost, bỏ `/chat/completions`, từ chối credential/query, sinh origin + Chrome permission pattern không port |
-| `features/translation/ai-translation.ts` | prompt EN→VI + context câu trước; chuẩn hoá output; cache key `provider\|model\|effort\|fnv1a(context + separator + text)`; empty result → `null`; session cache |
+| `features/translation/ai-translation.ts` | prompt EN→VI + context câu trước; chuẩn hoá output; cache key `provider\|model\|effort\|baseUrl\|fnv1a(context + separator + text)`; empty result → `null`; session cache |
 | `features/translation/ai-translation-cache.ts` | seed mỗi context + refresh khi session miss; load cũ bị sequence/generation loại; debounce rows + flush active ngay; clear/delete tăng generation và chặn write cũ; session cache không bị stale; helper request→cache dùng chung cho active + rows |
 | `lib/drill.ts` | select→listen→loop→record→review→rate→next; `TAKE_HEARD` mở khoá `RATE`/`TAKE_2`; `TAKE_READY`/`TAKE_SELECTED` reset; cancel giữa; video change; take 2; mic denied/granted |
 | `lib/drill-steps.ts` | phase + range → step; `choose-riff` khi thiếu range; `rated` vẫn ở bước So sánh; context `Câu N/M`/A/B; range summary; status ưu tiên thu → phát → blocked → copy từng bước |

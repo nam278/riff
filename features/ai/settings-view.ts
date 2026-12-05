@@ -44,3 +44,38 @@ export function resolveAiSelection(input: {
     input.models.find((candidate) => candidate.id === modelId) ?? null;
   return { modelId, effort: pickEffortFor(model, input.effort) };
 }
+
+export type AiSettingsView = {
+  /** Catalog select, refresh, prices and catalog errors. */
+  showCatalog: boolean;
+  /** Free-text model ID for manual providers or an empty/failed catalog. */
+  showModelIdInput: boolean;
+  /** OpenCode usage/quota card. */
+  showUsage: boolean;
+  /** Reasoning-effort controls; manual providers never advertise efforts. */
+  showEffort: boolean;
+};
+
+export function aiSettingsView(input: {
+  isManual: boolean;
+  modelsStatus: 'idle' | 'loading' | 'ready' | 'error';
+  modelCount: number;
+  effortCount: number;
+}): AiSettingsView {
+  if (input.isManual) {
+    return {
+      showCatalog: false,
+      showModelIdInput: true,
+      showUsage: false,
+      showEffort: false,
+    };
+  }
+  return {
+    showCatalog: true,
+    showModelIdInput:
+      input.modelsStatus === 'error' ||
+      (input.modelsStatus === 'ready' && input.modelCount === 0),
+    showUsage: true,
+    showEffort: input.effortCount > 0,
+  };
+}

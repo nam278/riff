@@ -5,6 +5,7 @@ import {
   MANUAL_AI_PROVIDER,
   OPENCODE_GO_PROVIDER,
   manualAiModel,
+  manualAiRequestConfig,
   resolveAiProvider,
 } from '@/lib/ai';
 
@@ -39,6 +40,41 @@ describe('resolveAiProvider', () => {
     expect(resolveAiProvider({ aiProvider: 'retired' }).id).toBe(
       OPENCODE_GO_PROVIDER.id,
     );
+  });
+
+  it('builds a manual request with an optional key and no effort', () => {
+    const provider = resolveAiProvider({
+      aiProvider: 'manual',
+      aiManualBaseUrl: 'https://api.example.com/v1',
+    });
+
+    expect(manualAiRequestConfig(provider, ' local-model ', '')).toMatchObject({
+      provider: { chatBaseUrl: 'https://api.example.com/v1' },
+      model: { id: 'local-model', efforts: [] },
+      effort: '',
+      apiKey: '',
+    });
+    expect(manualAiRequestConfig(provider, 'local-model', ' key ')).toMatchObject({
+      apiKey: ' key ',
+    });
+  });
+
+  it('refuses a manual request without an endpoint or model', () => {
+    const provider = resolveAiProvider({ aiProvider: 'manual' });
+    expect(manualAiRequestConfig(provider, 'model', null)).toBeNull();
+    expect(
+      manualAiRequestConfig(
+        resolveAiProvider({
+          aiProvider: 'manual',
+          aiManualBaseUrl: 'https://api.example.com/v1',
+        }),
+        '   ',
+        null,
+      ),
+    ).toBeNull();
+    expect(
+      manualAiRequestConfig(OPENCODE_GO_PROVIDER, 'model', null),
+    ).toBeNull();
   });
 
   it('builds a manual model with no effort capability', () => {

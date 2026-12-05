@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveAiSelection } from '@/features/ai/settings-view';
+import {
+  aiSettingsView,
+  resolveAiSelection,
+} from '@/features/ai/settings-view';
 import type { AiModel } from '@/lib/ai';
 
 function model(overrides: Partial<AiModel> = {}): AiModel {
@@ -91,5 +94,52 @@ describe('resolveAiSelection', () => {
     expect(
       resolveAiSelection({ models: [fallback], modelId: '', effort: '' }),
     ).toEqual({ modelId: 'another-model', effort: 'high' });
+  });
+});
+
+describe('aiSettingsView', () => {
+  it('hides catalog, usage and effort for the manual provider', () => {
+    expect(
+      aiSettingsView({
+        isManual: true,
+        modelsStatus: 'ready',
+        modelCount: 0,
+        effortCount: 0,
+      }),
+    ).toEqual({
+      showCatalog: false,
+      showModelIdInput: true,
+      showUsage: false,
+      showEffort: false,
+    });
+  });
+
+  it('shows the catalog and usage for OpenCode with models', () => {
+    expect(
+      aiSettingsView({
+        isManual: false,
+        modelsStatus: 'ready',
+        modelCount: 3,
+        effortCount: 4,
+      }),
+    ).toEqual({
+      showCatalog: true,
+      showModelIdInput: false,
+      showUsage: true,
+      showEffort: true,
+    });
+  });
+
+  it('offers a manual model ID when the catalog is empty or failed', () => {
+    for (const modelsStatus of ['ready', 'error'] as const) {
+      expect(
+        aiSettingsView({
+          isManual: false,
+          modelsStatus,
+          modelCount: 0,
+          effortCount: 0,
+        }),
+      ).toMatchObject({ showModelIdInput: true, showCatalog: true });
+    }
   });
 });

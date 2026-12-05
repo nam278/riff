@@ -124,6 +124,32 @@ export function manualAiModel(
 }
 
 /**
+ * Request config for the manual provider. Unlike the catalog path there is no
+ * effort or model lookup: the learner's Model ID and base URL are the config,
+ * and the key may be empty for a local server.
+ */
+export function manualAiRequestConfig(
+  provider: AiProvider,
+  modelId: string,
+  apiKey: string | null,
+): {
+  provider: AiProvider;
+  model: AiModel;
+  effort: '';
+  apiKey: string;
+} | null {
+  if (provider.id !== MANUAL_AI_PROVIDER.id) {
+    return null;
+  }
+  const baseUrl = provider.chatBaseUrl.trim();
+  const model = manualAiModel({ ...provider, chatBaseUrl: baseUrl }, modelId);
+  if (baseUrl.length === 0 || model === null) {
+    return null;
+  }
+  return { provider: { ...provider, chatBaseUrl: baseUrl }, model, effort: '', apiKey: apiKey ?? '' };
+}
+
+/**
  * Resolve the stored model id against the live catalog, keeping a manual model
  * usable when the catalog is unavailable.
  */

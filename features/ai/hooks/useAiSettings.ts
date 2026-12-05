@@ -364,14 +364,23 @@ export function useAiSettings(): AiSettingsController {
           return { ok: false, reason: 'permission' };
         }
 
-        const previous = manualBaseUrl;
-        await getRiffStorage().updateSettings({
+        const storage = getRiffStorage();
+        // Compare against storage, not this hook's state: the popup and the
+        // side panel can both be mounted, and the other surface may have
+        // saved a newer endpoint.
+        const index = await storage.getIndex();
+        const changed =
+          index.settings.aiManualBaseUrl !== normalized.endpoint.baseUrl;
+        if (changed) {
+          // Remove the old credential before exposing the new host. If the
+          // settings write then fails the key is gone, but a concurrent
+          // reader can never pair the new URL with the old key.
+          await storage.setAiKey(MANUAL_AI_PROVIDER.id, null);
+        }
+        await storage.updateSettings({
           aiManualBaseUrl: normalized.endpoint.baseUrl,
         });
-        if (previous !== normalized.endpoint.baseUrl) {
-          // A credential saved for the old host must never travel to the new
-          // one; the endpoint change is a deliberate reset.
-          await getRiffStorage().setAiKey(MANUAL_AI_PROVIDER.id, null);
+        if (changed) {
           setKeyConfigured(false);
         }
         setManualBaseUrl(normalized.endpoint.baseUrl);
@@ -383,7 +392,7 @@ export function useAiSettings(): AiSettingsController {
         setManualSaveBusy(false);
       }
     },
-    [manualBaseUrl],
+    [],
   );
 
   const refreshModels = useCallback(() => {

@@ -26,6 +26,7 @@ import {
   usageMeterCopy,
   usageMeterLabel,
 } from '../copy';
+import { aiSettingsView } from '../settings-view';
 import { useAiSettings } from '../hooks/useAiSettings';
 
 const PROVIDER_ITEMS = AI_PROVIDERS.map((provider) => ({
@@ -98,10 +99,12 @@ export function AiSettingsSection({
     ai.modelsStatus === 'ready' &&
     ai.modelId.trim().length > 0 &&
     !ai.models.some((model) => model.id === ai.modelId);
-  const showManualInput =
-    !ai.isManual &&
-    (ai.modelsStatus === 'error' ||
-      (ai.modelsStatus === 'ready' && ai.models.length === 0));
+  const view = aiSettingsView({
+    isManual: ai.isManual,
+    modelsStatus: ai.modelsStatus,
+    modelCount: ai.models.length,
+    effortCount: efforts.length,
+  });
   const usageMeters = METERS.flatMap((key) => {
     const meter = ai.usage?.[key] ?? null;
     return meter === null ? [] : [{ key, meter }];
@@ -325,7 +328,7 @@ export function AiSettingsSection({
           <Label className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
             Model
           </Label>
-          {!ai.isManual && ai.modelsStatus === 'ready' ? (
+          {view.showCatalog && ai.modelsStatus === 'ready' ? (
             <Button
               aria-label="Tải lại danh sách model"
               onClick={ai.refreshModels}
@@ -435,7 +438,7 @@ export function AiSettingsSection({
           </p>
         ) : null}
 
-        {showManualInput ? (
+        {view.showModelIdInput ? (
           <div className="flex items-center gap-1">
             <Input
               aria-label="Model ID thủ công"
@@ -467,7 +470,7 @@ export function AiSettingsSection({
         ) : null}
       </div>
 
-      {efforts.length > 0 ? (
+      {view.showEffort ? (
         <div className="flex flex-col gap-1.5">
           <Label className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
             Mức suy luận
@@ -501,7 +504,7 @@ export function AiSettingsSection({
         </div>
       ) : null}
 
-      {!ai.isManual ? (
+      {view.showUsage ? (
       <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-black tracking-[0.08em] uppercase">

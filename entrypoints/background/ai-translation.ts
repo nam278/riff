@@ -19,7 +19,7 @@ import {
   createAiSessionId,
   listModels,
   MANUAL_AI_PROVIDER,
-  manualAiModel,
+  manualAiRequestConfig,
   resolveAiEffort,
   resolveAiModel,
   resolveAiProvider,
@@ -82,16 +82,7 @@ async function resolvePageSubtitleAiConfig(): Promise<PageSubtitleAiConfig | nul
   }
 
   if (provider.id === MANUAL_AI_PROVIDER.id) {
-    const model = manualAiModel(provider, index.settings.aiModel);
-    if (provider.chatBaseUrl.length === 0 || model === null) {
-      return null;
-    }
-    return {
-      provider,
-      model,
-      effort: '',
-      apiKey: apiKey ?? '',
-    };
+    return manualAiRequestConfig(provider, index.settings.aiModel, apiKey);
   }
 
   const models = await readCatalog(provider);
