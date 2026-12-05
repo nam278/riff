@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 
 import { OPENCODE_GO_PROVIDER, getAiProvider } from '@/lib/ai';
 import type { TranscriptResult } from '@/lib/messages';
-import { getRiffStorage } from '@/lib/storage';
+import { INDEX_KEY, getRiffStorage } from '@/lib/storage';
 import {
   sharedTranslatorClient,
   type TranslationSource,
@@ -33,7 +33,7 @@ import {
   type PopupYouTubeState,
 } from '../popup-translation-readiness';
 
-export type PopupTranslationReadinessInput = {
+export type PopupTranslationReadinessPrefs = {
   enabled: boolean;
   source: TranslationSource;
   preferVietnameseCaptions: boolean;
@@ -171,12 +171,62 @@ async function readOnDeviceState(): Promise<PopupOnDeviceState> {
   }
 }
 
+function aiProviderOf(value: unknown): string | null {
+  if (value === null || typeof value !== 'object') {
+    return null;
+  }
+  const settings = (value as { settings?: unknown }).settings;
+  if (settings === null || typeof settings !== 'object') {
+    return null;
+  }
+  const provider = (settings as { aiProvider?: unknown }).aiProvider;
+  return typeof provider === 'string' ? provider : null;
+}
+
 export function usePopupTranslationReadiness(
-  input: PopupTranslationReadinessInput,
+  input: PopupTranslationReadinessPrefs,
 ): PopupTranslationStatus | null {
   const [snapshot, setSnapshot] = useState<PopupTranslationStatus | null>(() =>
     input.enabled ? checkingPopupTranslationStatus(input.source) : null,
   );
+  const [revision, setRevision] = useState(0);
+
+  // Saving or deleting the key in the popup's own AI tab must refresh the
+  // Dịch status; the key lives outside the settings snapshot the effect
+  // reads, so watch storage directly.
+  useEffect(() => {
+    if (
+      typeof chrome === 'undefined' ||
+      chrome.storage?.onChanged === undefined
+    ) {
+      return;
+    }
+
+    const listener = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string,
+    ) => {
+      if (areaName !== 'local') {
+        return;
+      }
+      if (Object.keys(changes).some((key) => key.startsWith('ai:key:'))) {
+        setRevision((value) => value + 1);
+        return;
+      }
+      const change = changes[INDEX_KEY];
+      if (
+        change !== undefined &&
+        aiProviderOf(change.newValue) !== aiProviderOf(change.oldValue)
+      ) {
+        setRevision((value) => value + 1);
+      }
+    };
+
+    chrome.storage.onChanged.addListener(listener);
+    return () => {
+      chrome.storage.onChanged.removeListener(listener);
+    };
+  }, []);
 
   useEffect(() => {
     if (!input.enabled) {
@@ -252,6 +302,7 @@ export function usePopupTranslationReadiness(
     input.source,
     input.preferVietnameseCaptions,
     input.preferAiOverOnDevice,
+    revision,
   ]);
 
   return snapshot;
