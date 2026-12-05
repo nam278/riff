@@ -11,6 +11,7 @@ import type { SettingsSectionsProps } from '@/features/settings/settings-types';
 import { useAutoScrollPreference } from '@/features/transcript/hooks/useAutoScrollPreference';
 import { clearPersistentAiTranslationCache } from '@/features/translation/ai-translation-cache';
 import { useTranslationPreference } from '@/features/translation/hooks/useTranslationPreference';
+import { useSharedTranslationStatus } from '@/features/translation/hooks/useTranslationStatusBridge';
 
 const SIDE_PANEL_UNSUPPORTED =
   'Cần Chrome 116 trở lên để mở side panel từ popup.';
@@ -28,6 +29,7 @@ export function usePopupController() {
   const pageSubtitle = usePageSubtitlePreference();
   const pageSubtitleStyle = usePageSubtitleStylePreference(true);
   const translation = useTranslationPreference();
+  const sharedTranslation = useSharedTranslationStatus();
   const lookup = useLookupPreference();
   const btw = useBtwPreference();
   const [sidePanelError, setSidePanelError] = useState<string | null>(null);
@@ -74,7 +76,10 @@ export function usePopupController() {
     onPageSubtitleInVideoChange: pageSubtitle.setInVideo,
     pageSubtitleStyle: pageSubtitleStyle.style,
     onPageSubtitleStyleChange: pageSubtitleStyle.setStyle,
-    translation: popupTranslationSettings(translation),
+    translation: popupTranslationSettings(translation, sharedTranslation.status, {
+      download: sharedTranslation.download,
+      retry: sharedTranslation.retry,
+    }),
     lookup,
     btw,
     onClearAiCache: clearAiCache,
