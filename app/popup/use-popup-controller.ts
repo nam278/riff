@@ -100,9 +100,22 @@ export function usePopupController() {
 
       const plan = planSidePanelOpen(activeTab);
       void (async () => {
+        // Open while the click gesture is still live. Writing the surface and
+        // closing the host first spends the activation; a failed open would
+        // then leave the in-page panel gone with only a generic error.
+        try {
+          await chrome.sidePanel.open({ windowId });
+        } catch {
+          setSurfaceError(SIDE_PANEL_FAILED);
+          return;
+        }
+
         try {
           await getRiffStorage().updateSettings(plan.patch);
         } catch {
+          // The side panel opened but the old surface still owns the drill.
+          // Close it again when Chrome 141+ allows and keep the error visible.
+          closeChromeSidePanelBestEffort();
           setSurfaceError(SURFACE_WRITE_FAILED);
           return;
         }
@@ -110,13 +123,7 @@ export function usePopupController() {
         // The broadcast from the write is the other half of the handoff. Await
         // the explicit close so the host is gone before this panel polls.
         await sendRouteMessage(plan.close);
-
-        try {
-          await chrome.sidePanel.open({ windowId });
-          window.close();
-        } catch {
-          setSurfaceError(SIDE_PANEL_FAILED);
-        }
+        window.close();
       })();
     });
   }, [activeTab]);
