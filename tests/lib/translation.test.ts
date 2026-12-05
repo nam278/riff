@@ -4,7 +4,9 @@ import {
   DEFAULT_TRANSLATION_SOURCE,
   TRANSLATION_SOURCE_LANG,
   activeSourceFor,
+  allowsOnDeviceFallback,
   isTranslationSource,
+  listUsesYoutubeCues,
   TRANSLATION_TARGET_LANG,
   YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
@@ -12,10 +14,11 @@ import {
   onDeviceStatusCopy,
   orderSegmentTranslationQueue,
   previousSegmentText,
+  primaryTranslationSource,
   readOnDeviceTranslation,
   readTranslatorPort,
-  resolveTranslationSource,
   segmentTranslationsFromCues,
+  shouldRememberYouTubeFailure,
   shouldRetryYouTubeTranslation,
   translationForRange,
   translationSourceLabel,
@@ -127,20 +130,39 @@ describe('translation source rules', () => {
     expect(translationSourceLabel('ai')).toBe('AI');
   });
 
-  it('lets auto use on-device only when the model is ready', () => {
-    expect(resolveTranslationSource('auto', 'available')).toBe('on-device');
-    expect(resolveTranslationSource('auto', 'downloadable')).toBe('youtube');
-    expect(resolveTranslationSource('auto', 'downloading')).toBe('youtube');
-    expect(resolveTranslationSource('auto', 'unavailable')).toBe('youtube');
-    expect(resolveTranslationSource('auto', 'unsupported')).toBe('youtube');
+  it('starts auto on YouTube and keeps explicit sources direct', () => {
+    expect(primaryTranslationSource('auto')).toBe('youtube');
+    expect(primaryTranslationSource('on-device')).toBe('on-device');
+    expect(primaryTranslationSource('youtube')).toBe('youtube');
+    expect(primaryTranslationSource('ai')).toBe('ai');
   });
 
-  it('honours an explicit source without starting a download in auto', () => {
-    expect(resolveTranslationSource('on-device', 'downloadable')).toBe(
-      'on-device',
-    );
-    expect(resolveTranslationSource('youtube', 'available')).toBe('youtube');
-    expect(resolveTranslationSource('ai', 'unsupported')).toBe('ai');
+  it('allows the on-device fallback only for auto', () => {
+    expect(allowsOnDeviceFallback('auto')).toBe(true);
+    expect(allowsOnDeviceFallback('on-device')).toBe(false);
+    expect(allowsOnDeviceFallback('youtube')).toBe(false);
+    expect(allowsOnDeviceFallback('ai')).toBe(false);
+  });
+
+  it('keeps auto list cues while explicit YouTube needs its own resolve', () => {
+    expect(listUsesYoutubeCues('auto', 'youtube', true)).toBe(true);
+    expect(listUsesYoutubeCues('auto', 'on-device', true)).toBe(true);
+    expect(listUsesYoutubeCues('auto', 'on-device', false)).toBe(false);
+    expect(listUsesYoutubeCues('youtube', 'youtube', true)).toBe(true);
+    expect(listUsesYoutubeCues('youtube', 'youtube', false)).toBe(false);
+    expect(listUsesYoutubeCues('on-device', 'on-device', true)).toBe(false);
+    expect(listUsesYoutubeCues('ai', 'ai', true)).toBe(false);
+  });
+
+  it('remembers only dead-track failures, never per-riff gaps', () => {
+    expect(shouldRememberYouTubeFailure('no-captions')).toBe(true);
+    expect(shouldRememberYouTubeFailure('not-translatable')).toBe(true);
+    expect(shouldRememberYouTubeFailure('login-required')).toBe(true);
+    expect(shouldRememberYouTubeFailure('parse-failed')).toBe(false);
+    expect(shouldRememberYouTubeFailure('missing')).toBe(false);
+    expect(shouldRememberYouTubeFailure('fetch-failed')).toBe(false);
+    expect(shouldRememberYouTubeFailure('empty-track')).toBe(false);
+    expect(shouldRememberYouTubeFailure('route-failed')).toBe(false);
   });
 });
 

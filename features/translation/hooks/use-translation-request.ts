@@ -9,14 +9,14 @@ import { aiFailureKind, isAiAbortError } from '@/lib/ai';
 import type { Segment, TranscriptResult } from '@/lib/messages';
 import {
   activeSourceFor,
+  allowsOnDeviceFallback,
+  primaryTranslationSource,
   readOnDeviceTranslation,
-  resolveTranslationSource,
   sharedTranslatorClient,
+  shouldRememberYouTubeFailure,
   translationForRange,
   writeOnDeviceTranslation,
-  type TranslatorAvailability,
   type TranslatorClient,
-  type ResolvedTranslationSource,
 } from '@/lib/translation';
 
 import {
@@ -67,6 +67,12 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
   const youtubeCacheRef = useRef(
     new Map<string, Extract<TranscriptResult, { ok: true }>>(),
   );
+  /**
+   * The video/source/preference key whose YouTube attempt failed in `auto`.
+   * Reusing the memo keeps every riff from refetching a missing/blocked track
+   * before the on-device fallback. Retry or a key change clears it.
+   */
+  const youtubeFailureKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const request = ++requestRef.current;
@@ -90,6 +96,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     const cuesKey = `${videoId}|${source}|${preferVietnameseCaptions}`;
     if (youtubeCuesKeyRef.current !== cuesKey) {
       youtubeCuesKeyRef.current = cuesKey;
+      youtubeFailureKeyRef.current = null;
       setYoutubeCues(null);
     }
     const currentKey =
@@ -106,24 +113,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     });
 
     void (async () => {
-      let activeSource: ResolvedTranslationSource;
-      let availability: TranslatorAvailability | 'unsupported' | null = null;
-
-      if (source === 'youtube') {
-        activeSource = 'youtube';
-      } else if (source === 'on-device') {
-        activeSource = 'on-device';
-      } else if (source === 'ai') {
-        activeSource = 'ai';
-      } else if (!local) {
-        activeSource = 'youtube';
-      } else {
-        availability = await local.availability();
-        if (!isCurrent()) {
-          return;
-        }
-        activeSource = resolveTranslationSource('auto', availability);
-      }
+      const activeSource = primaryTranslationSource(source);
 
       if (!isCurrent()) {
         return;
@@ -134,57 +124,70 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
           setView((previous) => ({ ...previous, activeSource: 'youtube' }));
         }
 
-        const outcome = await loadYouTubeTranslation({
-          videoId,
-          tabId,
-          cache: youtubeCacheRef.current,
-          isCurrent,
-          preferNativeVi: preferVietnameseCaptions,
-        });
-        if (!isCurrent() || outcome === null) {
-          return;
-        }
-        if (outcome.kind === 'failure') {
-          setView({
-            status:
-              outcome.reason === 'not-translatable'
-                ? 'not-translatable'
-                : 'error',
-            activeSource: 'youtube',
-            translation: null,
-            progress: null,
-            failureReason: outcome.reason,
+        // `auto` remembers a dead-track failure so every riff does not
+        // refetch it before the on-device fallback. A per-riff `missing` cue
+        // and transient transport errors stay retryable on the next riff.
+        if (youtubeFailureKeyRef.current !== cuesKey) {
+          const outcome = await loadYouTubeTranslation({
+            videoId,
+            tabId,
+            cache: youtubeCacheRef.current,
+            isCurrent,
+            preferNativeVi: preferVietnameseCaptions,
           });
-          return;
+          if (!isCurrent() || outcome === null) {
+            return;
+          }
+          if (outcome.kind === 'failure') {
+            if (!allowsOnDeviceFallback(source)) {
+              setView({
+                status:
+                  outcome.reason === 'not-translatable'
+                    ? 'not-translatable'
+                    : 'error',
+                activeSource: 'youtube',
+                translation: null,
+                progress: null,
+                failureReason: outcome.reason,
+              });
+              return;
+            }
+            if (shouldRememberYouTubeFailure(outcome.reason)) {
+              youtubeFailureKeyRef.current = cuesKey;
+            }
+          } else {
+            const translated = translationForRange(
+              outcome.result.segments,
+              rangeStart,
+              rangeEnd,
+            );
+            // One fetch already carries every cue; the riff list reuses it.
+            setYoutubeCues({ videoId, segments: outcome.result.segments });
+            if (translated) {
+              youtubeFailureKeyRef.current = null;
+              translatedKeyRef.current = currentKey;
+              setView({
+                status: 'ready',
+                activeSource: 'youtube',
+                translation: translated,
+                progress: null,
+                failureReason: null,
+              });
+              return;
+            }
+            if (!allowsOnDeviceFallback(source)) {
+              setView({
+                status: 'missing',
+                activeSource: 'youtube',
+                translation: null,
+                progress: null,
+                failureReason: 'missing',
+              });
+              return;
+            }
+          }
         }
-
-        const translated = translationForRange(
-          outcome.result.segments,
-          rangeStart,
-          rangeEnd,
-        );
-        // One fetch already carries every cue; the riff list reuses it.
-        setYoutubeCues({ videoId, segments: outcome.result.segments });
-        if (!translated) {
-          setView({
-            status: 'missing',
-            activeSource: 'youtube',
-            translation: null,
-            progress: null,
-            failureReason: 'missing',
-          });
-          return;
-        }
-
-        translatedKeyRef.current = currentKey;
-        setView({
-          status: 'ready',
-          activeSource: 'youtube',
-          translation: translated,
-          progress: null,
-          failureReason: null,
-        });
-        return;
+        // `auto` only: fall through to the on-device fallback.
       }
 
       if (activeSource === 'ai') {
@@ -313,8 +316,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
         }
       };
 
-      const localAvailability =
-        availability ?? (await local.availability());
+      const localAvailability = await local.availability();
       if (!isCurrent()) {
         return;
       }
@@ -401,7 +403,11 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
 
   const download = useCallback(() => {
     const currentText = normalizeText(text);
-    if (!enabled || currentText === null || source !== 'on-device') {
+    if (
+      !enabled ||
+      currentText === null ||
+      (source !== 'on-device' && !allowsOnDeviceFallback(source))
+    ) {
       return;
     }
     const client = clientRef.current;
@@ -475,6 +481,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
   }, [enabled, source, text, videoId, rangeStart, rangeEnd]);
 
   const retry = useCallback(() => {
+    youtubeFailureKeyRef.current = null;
     setRetryCount((count) => count + 1);
   }, []);
 
