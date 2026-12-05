@@ -1,0 +1,53 @@
+import { PanelRight } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import { SettingsContent } from '@/features/settings/components/SettingsContent';
+
+import { usePopupController } from './use-popup-controller';
+
+export default function App() {
+  const popup = usePopupController();
+  const { sections, tabs } = popup;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
+      <header className="shrink-0 border-b-2 border-foreground px-3 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="comic-title text-2xl leading-none">RIFF!</h1>
+            <p className="mt-0.5 text-[10px] font-bold text-muted-foreground">
+              Cài đặt nhanh — lưu ngay trên máy.
+            </p>
+          </div>
+          <Button
+            className="shrink-0"
+            onClick={popup.openSidePanel}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <PanelRight aria-hidden="true" />
+            Mở side panel
+          </Button>
+        </div>
+        {popup.sidePanelError !== null ? (
+          <p
+            className="mt-2 rounded-md border-2 border-foreground/30 bg-destructive/15 px-2 py-1 text-[10px] leading-snug font-bold text-destructive"
+            role="alert"
+          >
+            {popup.sidePanelError}
+          </p>
+        ) : null}
+      </header>
+
+      <main className="flex min-h-0 flex-1 flex-col px-3 py-2.5">
+        <SettingsContent
+          {...sections}
+          onSelectTab={tabs.selectTab}
+          tab={tabs.tab}
+          visitedTabs={tabs.visitedTabs}
+        />
+      </main>
+    </div>
+  );
+}

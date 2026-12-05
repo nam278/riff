@@ -57,10 +57,11 @@ let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
 let settingsBroadcastChain: Promise<void> = Promise.resolve();
 
 export default defineBackground(() => {
-  // Open the side panel when the toolbar icon is clicked. The MV3 worker can
-  // be killed at any time, so this only registers browser-level behavior.
+  // The toolbar icon owns the settings popup (v1.22), so it must not also
+  // toggle the side panel. Keep the behavior explicitly off so a value stored
+  // by an older build cannot steal the action click.
   chrome.sidePanel
-    .setPanelBehavior({ openPanelOnActionClick: true })
+    .setPanelBehavior({ openPanelOnActionClick: false })
     .catch((error: unknown) =>
       console.error('Failed to set side panel behavior', error),
     );
