@@ -200,6 +200,7 @@ async function fetchCaptionResult(
     thumbnailUrl: details.thumbnailUrl,
     track: candidate.selection.kind,
     lang: candidate.translateTo ?? candidate.selection.track.languageCode,
+    translated: candidate.translateTo === 'vi',
     format: parsed.format,
     segments: parsed.segments,
     parserVersion: PARSER_VERSION,

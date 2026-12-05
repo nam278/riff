@@ -126,7 +126,9 @@ export function usePanelState() {
     enabled:
       (!modeCapabilities.dictation || dictationExposed) &&
       ((translationPreference.enabled &&
-        translationPreference.source === 'ai') ||
+        (translationPreference.source === 'ai' ||
+          (translationPreference.source === 'auto' &&
+            translationPreference.preferAiOverOnDevice))) ||
         (!modeCapabilities.dictation && btwPreference.enabled)),
   });
 
@@ -233,6 +235,7 @@ export function usePanelState() {
     ai: aiConfig,
     preferVietnameseCaptions:
       translationPreference.preferVietnameseCaptions,
+    preferAiOverOnDevice: translationPreference.preferAiOverOnDevice,
   });
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
   const handleVisibleChange = useCallback((ids: string[]) => {
@@ -247,9 +250,13 @@ export function usePanelState() {
   const segmentTranslations = useSegmentTranslations({
     enabled: translationPreference.enabled && !modeCapabilities.dictation,
     source: translationPreference.source,
+    preferAiOverOnDevice: translationPreference.preferAiOverOnDevice,
+    preferVietnameseCaptions:
+      translationPreference.preferVietnameseCaptions,
     resolvedSource: translation.activeSource,
     activeStatus: translation.status,
     activeFailure: translation.failureReason,
+    activeAiFallback: translation.aiFallback,
     videoId: view.videoId,
     segments: modeCapabilities.dictation ? [] : (view.segments ?? []),
     activeId: modeCapabilities.dictation
@@ -257,9 +264,17 @@ export function usePanelState() {
       : (displayActiveSegment?.id ?? null),
     visibleIds: modeCapabilities.dictation ? [] : visibleIds,
     youtubeCues: modeCapabilities.dictation ? null : translation.cues,
+    youtubeFallbackCues: modeCapabilities.dictation
+      ? null
+      : translation.fallbackCues,
+    youtubeCuesTranslated: modeCapabilities.dictation
+      ? null
+      : translation.cuesTranslated,
     activeTranslation: modeCapabilities.dictation
       ? null
       : translation.translation,
+    ensureYoutubeFallback: translation.ensureYoutubeFallback,
+    youtubeFallbackPending: translation.youtubeFallbackPending,
     ai: aiConfig,
   });
   const riffDurationMs = range ? range.endMs - range.startMs : 0;

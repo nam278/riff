@@ -138,6 +138,21 @@ export function aiTranslationFailureCopy(
   return aiFailureCopy(kind, providerLabel);
 }
 
+/**
+ * `auto` with `preferAiOverOnDevice` keeps going after AI fails. The panel
+ * must say why it is showing the next source instead of AI.
+ */
+export function aiAutoFallbackHint(
+  kind: AiFailureKind,
+  providerLabel: string,
+  next: 'youtube' | 'on-device',
+): string {
+  const reason = aiTranslationFailureCopy(kind, providerLabel);
+  return next === 'on-device'
+    ? `${reason} Đang dịch trên máy.`
+    : `${reason} Đang dùng bản dịch YouTube.`;
+}
+
 function normalizeCacheText(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }

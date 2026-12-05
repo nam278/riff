@@ -1,11 +1,11 @@
 /**
  * Lazy per-segment translations for the riff list (issue #22).
  *
- * YouTube cues come from the active card's single `tlang=vi` fetch, so every
- * riff can show Vietnamese without scrolling. On-device and AI translations are
- * queued for the rows currently in view (the active riff stays the card's job),
- * one at a time, and cached for the panel session so scrolling back never
- * re-translates.
+ * YouTube's VI track covers every riff it maps. With `preferAiOverOnDevice`,
+ * an existing VI track stays primary, AI fills the rows the track cannot cover,
+ * and `tlang=vi`/on-device are fallbacks. Explicit on-device and AI sources keep
+ * their own queues. Rows currently in view are queued one at a time and cached
+ * for the panel session.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -20,7 +20,10 @@ import {
 import type { Segment } from '@/lib/messages';
 import {
   AI_TRANSLATION_BATCH_MAX,
+  listNeedsTlangForNativeGaps,
   listUsesYoutubeCues,
+  listUsesYouTubeFallback,
+  mergeListTranslations,
   nextAiContextTargets,
   orderSegmentTranslationQueue,
   previousSegmentText,
@@ -43,18 +46,32 @@ import {
 type UseSegmentTranslationsInput = {
   enabled: boolean;
   source: TranslationSource;
+  /** v1.21: `auto` uses AI before `tlang=vi` and on-device. */
+  preferAiOverOnDevice: boolean;
+  /** v1.21: wait for the native VI check before warming AI rows. */
+  preferVietnameseCaptions: boolean;
   /** What the active card actually resolved: on-device, YouTube or AI. */
   resolvedSource: ResolvedTranslationSource | null;
   activeStatus: RiffTranslationStatus;
   /** Why the active card failed; fatal AI failures also stop row requests. */
   activeFailure: TranslationFailure | null;
+  /** AI failure that made `auto` fall through to the next source. */
+  activeAiFallback: AiFailureKind | null;
   videoId: string | null;
   segments: Segment[];
   activeId: string | null;
   visibleIds: readonly string[];
   youtubeCues: Segment[] | null;
+  /** v1.21: `tlang=vi` map for the gaps of a native VI track. */
+  youtubeFallbackCues: Segment[] | null;
+  /** Provenance of `youtubeCues`: `true` = tlang, `false` = native VI. */
+  youtubeCuesTranslated: boolean | null;
   /** The active riff's translation from the card; reused for its list row. */
   activeTranslation: string | null;
+  /** v1.21: lazily fetch `tlang=vi` when native-track gaps need it. */
+  ensureYoutubeFallback: () => Promise<void> | null;
+  /** The lazy `tlang=vi` fetch is in flight; hold on-device rows. */
+  youtubeFallbackPending: boolean;
   ai: AiConfig;
 };
 
@@ -87,21 +104,30 @@ type QueueItem = {
   context: string;
 };
 
+type DrainMode = 'ai' | 'ai-then-on-device' | 'on-device';
+
 export function useSegmentTranslations(
   input: UseSegmentTranslationsInput,
 ): SegmentTranslations {
   const {
     enabled,
     source,
+    preferAiOverOnDevice,
+    preferVietnameseCaptions,
     resolvedSource,
     activeStatus,
     activeFailure,
+    activeAiFallback,
     videoId,
     segments,
     activeId,
     visibleIds,
     youtubeCues,
+    youtubeFallbackCues,
+    youtubeCuesTranslated,
     activeTranslation,
+    ensureYoutubeFallback,
+    youtubeFallbackPending,
     ai,
   } = input;
 
@@ -109,12 +135,14 @@ export function useSegmentTranslations(
   if (clientRef.current === undefined) {
     clientRef.current = sharedTranslatorClient();
   }
-  const resolvedSourceRef = useRef(resolvedSource);
-  resolvedSourceRef.current = resolvedSource;
   const aiRef = useRef(ai);
   aiRef.current = ai;
   const videoIdRef = useRef(videoId);
   videoIdRef.current = videoId;
+  const rowsUseAiRef = useRef(false);
+  const drainModeRef = useRef<DrainMode>('on-device');
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
 
   const [translated, setTranslated] = useState<ReadonlyMap<string, string>>(
     new Map(),
@@ -129,6 +157,10 @@ export function useSegmentTranslations(
   const enqueuedRef = useRef(new Set<string>());
   const failedRef = useRef(new Set<string>());
   const fatalRef = useRef(false);
+  /** `auto` only: a fatal AI answer disables AI rows, not on-device fallback. */
+  const [aiRowsDisabled, setAiRowsDisabled] = useState(false);
+  /** Same-commit gate while the lazy tlang request starts. */
+  const fallbackFetchingRef = useRef(false);
   const drainingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   /** AI rows requested by the current prefetch batch (in flight only). */
@@ -137,6 +169,56 @@ export function useSegmentTranslations(
   const prefetchIdsRef = useRef<readonly string[]>([]);
   /** `${generation}:${activeId}` so one batch runs per active riff. */
   const prefetchAttemptRef = useRef<string | null>(null);
+
+  const autoPreferAi = source === 'auto' && preferAiOverOnDevice;
+  /**
+   * The active card is still resolving whether the video has a native VI
+   * track. Starting AI rows now could spend tokens on sentences the native
+   * track will win a moment later.
+   */
+  const nativeCheckPending =
+    autoPreferAi &&
+    preferVietnameseCaptions &&
+    youtubeCuesTranslated === null &&
+    resolvedSource !== 'ai' &&
+    resolvedSource !== 'on-device' &&
+    (activeStatus === 'checking' || activeStatus === 'off');
+  /** AI already failed for the active riff; rows stop retrying it this time. */
+  const aiFellBack = autoPreferAi && activeAiFallback !== null;
+  /**
+   * A tlang map is only primary after AI failed for the active riff or the
+   * row queue. Before that it stays invisible so AI keeps the precedence the
+   * learner asked for.
+   */
+  const tlangPrimary =
+    (aiFellBack || aiRowsDisabled) &&
+    youtubeCues !== null &&
+    youtubeCuesTranslated !== false;
+  /** The native track had a gap and the `tlang` retry filled it. */
+  const tlangFallbackActive =
+    (aiFellBack || aiRowsDisabled) && youtubeFallbackCues !== null;
+  /**
+   * The active card is still resolving YouTube. Starting on-device rows now
+   * would let Chrome's translation beat a `tlang=vi` map that is about to
+   * land. After AI fails, the card may be retrying `tlang=vi` for a native
+   * track's gap, so hold on-device until that retry settles too.
+   */
+  const youtubeUnsettled =
+    autoPreferAi &&
+    activeStatus === 'checking' &&
+    (youtubeCuesTranslated === null || aiFellBack);
+  const rowsUseAi =
+    source === 'ai' ||
+    (autoPreferAi && !nativeCheckPending && !aiFellBack && !aiRowsDisabled);
+
+  rowsUseAiRef.current = rowsUseAi;
+  drainModeRef.current =
+    rowsUseAi && source === 'auto'
+      ? 'ai-then-on-device'
+      : rowsUseAi
+        ? 'ai'
+        : 'on-device';
+
   /**
    * Abort the in-flight batch and release its rows immediately. A batch that
    * was aborted or replaced has not delivered translations, so its ids must
@@ -150,7 +232,8 @@ export function useSegmentTranslations(
     }
     prefetchIdsRef.current = [];
   }, []);
-  const aiRevision = source === 'ai' ? ai.revision : 0;
+  const aiRevision =
+    source === 'ai' || autoPreferAi ? ai.revision : 0;
 
   // A new video/toggle/source/AI config invalidates rows still waiting. The
   // shared session cache is keyed by config + text, so completed rows survive.
@@ -160,6 +243,7 @@ export function useSegmentTranslations(
     enqueuedRef.current.clear();
     failedRef.current.clear();
     fatalRef.current = false;
+    setAiRowsDisabled(false);
     abortRef.current?.abort();
     abortRef.current = null;
     clearPrefetchBatch();
@@ -167,7 +251,15 @@ export function useSegmentTranslations(
     prefetchAttemptRef.current = null;
     setTranslated(new Map());
     setPending(new Set());
-  }, [aiRevision, clearPrefetchBatch, enabled, source, videoId]);
+  }, [
+    aiRevision,
+    clearPrefetchBatch,
+    enabled,
+    preferAiOverOnDevice,
+    preferVietnameseCaptions,
+    source,
+    videoId,
+  ]);
 
   // Unmount must not leave a prefetch batch running for a closed panel. The
   // attempt marker resets too so StrictMode's remount starts a fresh batch.
@@ -179,18 +271,20 @@ export function useSegmentTranslations(
     [clearPrefetchBatch],
   );
 
-  // A successful active retry means the provider is reachable again; let the
-  // rows retry instead of staying English until the next config change.
+  // A successful active AI retry means the provider is reachable again; let
+  // the rows retry instead of staying English until the next config change. A
+  // native YouTube or on-device result says nothing about the failed AI rows.
   const previousActiveStatusRef = useRef(activeStatus);
   useEffect(() => {
     if (previousActiveStatusRef.current !== 'ready' && activeStatus === 'ready') {
       fatalRef.current = false;
-      // A successful active retry means the provider is reachable again; let
-      // rows that failed under the previous fatal state retry too.
       failedRef.current.clear();
+      if (resolvedSource === 'ai') {
+        setAiRowsDisabled(false);
+      }
     }
     previousActiveStatusRef.current = activeStatus;
-  }, [activeStatus]);
+  }, [activeStatus, resolvedSource]);
 
   // Seed the active card's result into the list so switching riffs never
   // re-translates the old one.
@@ -227,121 +321,27 @@ export function useSegmentTranslations(
     drainingRef.current = true;
     void (async () => {
       let controller: AbortController | null = null;
-      try {
-        if (resolvedSourceRef.current === 'ai') {
-          if (fatalRef.current) {
-            return;
-          }
-          const generation = generationRef.current;
-          controller = new AbortController();
-          // Register before the first await: switching source, disabling
-          // translation or deleting the key must abort this drain even while
-          // the catalog request is still pending.
-          abortRef.current = controller;
-          const stale = () =>
-            controller?.signal.aborted === true ||
-            generation !== generationRef.current ||
-            resolvedSourceRef.current !== 'ai';
 
-          const config = await aiRef.current.getRequestConfig();
-          if (stale()) {
-            return;
+      const setItemPending = (id: string, active: boolean) => {
+        setPending((previous) => {
+          if (active === previous.has(id)) {
+            return previous;
           }
-          if (!config) {
-            queueRef.current = [];
-            enqueuedRef.current.clear();
-            return;
+          const next = new Set(previous);
+          if (active) {
+            next.add(id);
+          } else {
+            next.delete(id);
           }
+          return next;
+        });
+      };
 
-          const activeVideoId = videoIdRef.current;
-          if (activeVideoId === null) {
-            queueRef.current = [];
-            enqueuedRef.current.clear();
-            return;
-          }
-
-          while (queueRef.current.length > 0) {
-            const itemGeneration = generationRef.current;
-            const item = queueRef.current.shift();
-            if (!item) {
-              break;
-            }
-            enqueuedRef.current.delete(item.id);
-            if (stale() || itemGeneration !== generationRef.current) {
-              break;
-            }
-            if (failedRef.current.has(item.id)) {
-              continue;
-            }
-
-            setPending((previous) => {
-              if (previous.has(item.id)) {
-                return previous;
-              }
-              const next = new Set(previous);
-              next.add(item.id);
-              return next;
-            });
-            try {
-              const translation = await translateWithAiCache({
-                videoId: activeVideoId,
-                provider: config.provider,
-                model: config.model,
-                effort: config.effort,
-                apiKey: config.apiKey,
-                sessionId: aiRef.current.sessionId,
-                text: item.text,
-                context: item.context,
-                signal: controller.signal,
-                shouldRecord: () => !stale(),
-              });
-              if (stale() || itemGeneration !== generationRef.current) {
-                break;
-              }
-              if (translation === null) {
-                failedRef.current.add(item.id);
-                continue;
-              }
-              setTranslated((previous) => {
-                const next = new Map(previous);
-                next.set(item.id, translation);
-                return next;
-              });
-            } catch (error) {
-              if (
-                stale() ||
-                itemGeneration !== generationRef.current ||
-                isAiAbortError(error)
-              ) {
-                break;
-              }
-              failedRef.current.add(item.id);
-              if (AI_FATAL.has(aiFailureKind(error))) {
-                fatalRef.current = true;
-                queueRef.current = [];
-                enqueuedRef.current.clear();
-                clearPrefetchBatch();
-                break;
-              }
-            } finally {
-              setPending((previous) => {
-                if (!previous.has(item.id)) {
-                  return previous;
-                }
-                const next = new Set(previous);
-                next.delete(item.id);
-                return next;
-              });
-            }
-          }
-          return;
-        }
-
+      const runOnDevice = async (): Promise<void> => {
         const client = clientRef.current;
         if (!client) {
           return;
         }
-
         const availability = await client.availability();
         if (availability !== 'available') {
           // The card owns the download/retry flow. Drop the queue so a later
@@ -351,14 +351,19 @@ export function useSegmentTranslations(
           return;
         }
 
-        while (queueRef.current.length > 0) {
-          const generation = generationRef.current;
+        const runGeneration = generationRef.current;
+        while (true) {
           const item = queueRef.current.shift();
           if (!item) {
             break;
           }
           enqueuedRef.current.delete(item.id);
-          if (generation !== generationRef.current) {
+          if (runGeneration !== generationRef.current) {
+            break;
+          }
+          // Rows moved back to AI while this queue was waiting; let the next
+          // drain handle them instead of translating twice.
+          if (rowsUseAiRef.current) {
             break;
           }
 
@@ -375,17 +380,10 @@ export function useSegmentTranslations(
             continue;
           }
 
-          setPending((previous) => {
-            if (previous.has(item.id)) {
-              return previous;
-            }
-            const next = new Set(previous);
-            next.add(item.id);
-            return next;
-          });
+          setItemPending(item.id, true);
           try {
             const text = await client.translate(item.text);
-            if (generation !== generationRef.current) {
+            if (runGeneration !== generationRef.current) {
               break;
             }
             writeOnDeviceTranslation(item.text, text);
@@ -397,14 +395,135 @@ export function useSegmentTranslations(
           } catch {
             // Keep the row in English; the active card owns error and retry.
           } finally {
-            setPending((previous) => {
-              if (!previous.has(item.id)) {
-                return previous;
-              }
-              const next = new Set(previous);
-              next.delete(item.id);
-              return next;
+            setItemPending(item.id, false);
+          }
+        }
+      };
+
+      try {
+        const generation = generationRef.current;
+        const mode = drainModeRef.current;
+
+        if (mode === 'on-device') {
+          await runOnDevice();
+          return;
+        }
+
+        if (fatalRef.current) {
+          return;
+        }
+
+        const config = await aiRef.current.getRequestConfig();
+        if (generation !== generationRef.current) {
+          return;
+        }
+        if (!config) {
+          queueRef.current = [];
+          enqueuedRef.current.clear();
+          if (mode === 'ai-then-on-device') {
+            // Re-plan on the next render: a `tlang=vi` map may already be
+            // loaded and must beat on-device. Without one, the queue effect
+            // enqueues the visible rows for on-device.
+            setAiRowsDisabled(true);
+          }
+          return;
+        }
+
+        controller = new AbortController();
+        // Register before the first request: switching source, disabling
+        // translation or deleting the key must abort this drain even while a
+        // catalog request is still pending.
+        abortRef.current = controller;
+        const stale = () =>
+          controller?.signal.aborted === true ||
+          generation !== generationRef.current ||
+          !rowsUseAiRef.current;
+
+        const activeVideoId = videoIdRef.current;
+        if (activeVideoId === null || stale()) {
+          queueRef.current = [];
+          enqueuedRef.current.clear();
+          return;
+        }
+
+        while (queueRef.current.length > 0) {
+          const itemGeneration = generationRef.current;
+          const item = queueRef.current.shift();
+          if (!item) {
+            break;
+          }
+          enqueuedRef.current.delete(item.id);
+          if (stale() || itemGeneration !== generationRef.current) {
+            break;
+          }
+          if (failedRef.current.has(item.id)) {
+            continue;
+          }
+
+          setItemPending(item.id, true);
+          try {
+            const translation = await translateWithAiCache({
+              videoId: activeVideoId,
+              provider: config.provider,
+              model: config.model,
+              effort: config.effort,
+              apiKey: config.apiKey,
+              sessionId: aiRef.current.sessionId,
+              text: item.text,
+              context: item.context,
+              signal: controller.signal,
+              shouldRecord: () => !stale(),
             });
+            if (stale() || itemGeneration !== generationRef.current) {
+              break;
+            }
+            if (translation !== null) {
+              setTranslated((previous) => {
+                const next = new Map(previous);
+                next.set(item.id, translation);
+                return next;
+              });
+              continue;
+            }
+            if (mode === 'ai') {
+              failedRef.current.add(item.id);
+              continue;
+            }
+            // `auto`: one empty answer disables AI for this generation. Drop
+            // the queue so the next render can prefer a `tlang=vi` map before
+            // falling back to on-device.
+            setAiRowsDisabled(true);
+            queueRef.current = [];
+            enqueuedRef.current.clear();
+            return;
+          } catch (error) {
+            if (
+              stale() ||
+              itemGeneration !== generationRef.current ||
+              isAiAbortError(error)
+            ) {
+              break;
+            }
+            if (mode === 'ai') {
+              failedRef.current.add(item.id);
+              if (AI_FATAL.has(aiFailureKind(error))) {
+                fatalRef.current = true;
+                queueRef.current = [];
+                enqueuedRef.current.clear();
+                clearPrefetchBatch();
+                break;
+              }
+              continue;
+            }
+            // `auto`: AI is not usable for the rest of this generation. Drop
+            // the queue so the next render can prefer a `tlang=vi` map before
+            // falling back to on-device.
+            setAiRowsDisabled(true);
+            queueRef.current = [];
+            enqueuedRef.current.clear();
+            return;
+          } finally {
+            setItemPending(item.id, false);
           }
         }
       } finally {
@@ -430,12 +549,26 @@ export function useSegmentTranslations(
     clearPrefetchBatch();
   }, [activeId, clearPrefetchBatch]);
 
-  // `auto` keeps the YouTube cue map as the list's primary source and only
-  // queues cue-missing rows for the on-device fallback. An explicit YouTube
-  // source keeps its no-fallback list behavior.
+  // The YouTube cue maps are the list's source only when the plan says so:
+  // native VI always, tlang only after AI failed. An explicit YouTube source
+  // keeps its no-fallback list behavior. A native track's gaps may use the
+  // secondary tlang map fetched by the active card.
   const youtubeListCues =
-    enabled && listUsesYoutubeCues(source, resolvedSource, youtubeCues !== null)
+    enabled &&
+    listUsesYoutubeCues(source, resolvedSource, youtubeCues !== null, {
+      preferAiOverOnDevice,
+      youtubeTranslated: youtubeCuesTranslated,
+      tlangPrimary,
+    })
       ? youtubeCues
+      : null;
+  const youtubeFallbackListCues =
+    enabled &&
+    listUsesYouTubeFallback(source, youtubeFallbackCues !== null, {
+      preferAiOverOnDevice,
+      tlangActive: aiFellBack || aiRowsDisabled,
+    })
+      ? youtubeFallbackCues
       : null;
   const youtubeTranslations = useMemo(() => {
     if (youtubeListCues === null) {
@@ -443,15 +576,79 @@ export function useSegmentTranslations(
     }
     return segmentTranslationsFromCues(segments, youtubeListCues);
   }, [segments, youtubeListCues]);
+  const youtubeFallbackTranslations = useMemo(() => {
+    if (youtubeFallbackListCues === null) {
+      return null;
+    }
+    return segmentTranslationsFromCues(segments, youtubeFallbackListCues);
+  }, [segments, youtubeFallbackListCues]);
+  /** Active coverage from either map, used to keep rows off the queue. */
+  const youtubeCoveredTranslations = useMemo(() => {
+    if (youtubeTranslations === null) {
+      return youtubeFallbackTranslations;
+    }
+    if (youtubeFallbackTranslations === null) {
+      return youtubeTranslations;
+    }
+    const merged = new Map(youtubeTranslations);
+    for (const [id, text] of youtubeFallbackTranslations) {
+      if (!merged.has(id)) {
+        merged.set(id, text);
+      }
+    }
+    return merged;
+  }, [youtubeFallbackTranslations, youtubeTranslations]);
+
+  /**
+   * v1.21: the active riff may be native-covered while other visible rows are
+   * gaps. When AI cannot run for those gaps, fetch the `tlang=vi` map once and
+   * hold on-device until it settles.
+   */
+  const hasVisibleNativeGap =
+    enabled &&
+    listNeedsTlangForNativeGaps({
+      source,
+      preferAiOverOnDevice,
+      nativeTrack:
+        youtubeCuesTranslated === null ? null : youtubeCuesTranslated === false,
+      fallbackLoaded: youtubeFallbackCues !== null,
+      aiRowsDisabled,
+      activeAiFellBack: aiFellBack,
+      hasUncoveredVisibleRow:
+        youtubeTranslations !== null &&
+        visibleIds.some((id) => !youtubeTranslations.has(id)),
+    });
+  useEffect(() => {
+    if (!hasVisibleNativeGap || youtubeFallbackPending) {
+      return;
+    }
+    const running = ensureYoutubeFallback();
+    if (running === null) {
+      return;
+    }
+    fallbackFetchingRef.current = true;
+    void running.finally(() => {
+      fallbackFetchingRef.current = false;
+    });
+  }, [ensureYoutubeFallback, hasVisibleNativeGap, youtubeFallbackPending]);
 
   useEffect(() => {
     if (!enabled || !videoId || segments.length === 0) {
       return;
     }
-    const aiRows = resolvedSource === 'ai';
+    const aiRows = rowsUseAi;
     const onDeviceRows =
-      resolvedSource === 'on-device' ||
-      (source === 'auto' && youtubeTranslations !== null);
+      !fallbackFetchingRef.current &&
+      !youtubeFallbackPending &&
+      !youtubeUnsettled &&
+      (resolvedSource === 'on-device' ||
+        tlangPrimary ||
+        tlangFallbackActive ||
+        aiRowsDisabled ||
+        (source === 'auto' &&
+          !autoPreferAi &&
+          youtubeCoveredTranslations !== null) ||
+        (aiFellBack && !tlangPrimary));
     if (!aiRows && !onDeviceRows) {
       return;
     }
@@ -463,7 +660,7 @@ export function useSegmentTranslations(
       activeFailure !== null &&
       isAiFailureKind(activeFailure) &&
       AI_FATAL.has(activeFailure);
-    if (fatalRef.current || activeFatal) {
+    if ((fatalRef.current && !autoPreferAi) || activeFatal) {
       return;
     }
     if (
@@ -482,8 +679,8 @@ export function useSegmentTranslations(
     }
 
     const youtubeCovered =
-      source === 'auto' && youtubeTranslations !== null
-        ? new Set(youtubeTranslations.keys())
+      youtubeCoveredTranslations !== null
+        ? new Set(youtubeCoveredTranslations.keys())
         : null;
     const queue = orderSegmentTranslationQueue({
       segments,
@@ -504,10 +701,9 @@ export function useSegmentTranslations(
       .filter((item) => !failedRef.current.has(item.id));
 
     for (const item of queue) {
-      const cached =
-        resolvedSource === 'ai'
-          ? undefined
-          : readOnDeviceTranslation(item.text);
+      const cached = rowsUseAi
+        ? undefined
+        : readOnDeviceTranslation(item.text);
       if (cached !== undefined) {
         setTranslated((previous) => {
           if (previous.get(item.id) === cached) {
@@ -530,15 +726,23 @@ export function useSegmentTranslations(
     activeFailure,
     activeId,
     activeStatus,
+    aiRowsDisabled,
+    autoPreferAi,
+    aiFellBack,
     drain,
     enabled,
     resolvedSource,
+    rowsUseAi,
     segments,
     source,
+    tlangFallbackActive,
+    tlangPrimary,
     translated,
     videoId,
     visibleIds,
-    youtubeTranslations,
+    youtubeCoveredTranslations,
+    youtubeFallbackPending,
+    youtubeUnsettled,
   ]);
 
   // After the active riff settles, warm the next three AI rows in one batch,
@@ -546,17 +750,16 @@ export function useSegmentTranslations(
   // above; a failed batch falls back per sentence and still stops on a fatal
   // provider failure.
   useEffect(() => {
-    if (!enabled || !videoId || !activeId) {
+    if (!enabled || !videoId || !activeId || !rowsUseAi) {
+      clearPrefetchBatch();
       return;
     }
-    if (resolvedSource !== 'ai' || activeStatus === 'checking') {
+    if (resolvedSource === 'ai' && activeStatus === 'checking') {
       return;
     }
     const activeFatal =
-      activeFailure !== null &&
-      isAiFailureKind(activeFailure) &&
-      AI_FATAL.has(activeFailure);
-    if (fatalRef.current || activeFatal) {
+      activeAiFallback !== null && AI_FATAL.has(activeAiFallback);
+    if ((fatalRef.current && !autoPreferAi) || activeFatal) {
       clearPrefetchBatch();
       return;
     }
@@ -578,6 +781,9 @@ export function useSegmentTranslations(
       ...translatedRef.current.keys(),
       ...enqueuedRef.current,
       ...prefetchedRef.current,
+      ...(youtubeCoveredTranslations !== null
+        ? youtubeCoveredTranslations.keys()
+        : []),
     ]);
     const targets = nextAiContextTargets(
       segments,
@@ -620,7 +826,7 @@ export function useSegmentTranslations(
     const stale = () =>
       controller.signal.aborted ||
       generation !== generationRef.current ||
-      resolvedSourceRef.current !== 'ai' ||
+      !rowsUseAiRef.current ||
       videoIdRef.current !== videoId;
 
     void (async () => {
@@ -684,11 +890,15 @@ export function useSegmentTranslations(
           return;
         }
         if (isAiFailureKind(error) && AI_FATAL.has(aiFailureKind(error))) {
-          // The retry path clears fatalRef; the next ready active riff warms
-          // its rows again.
-          fatalRef.current = true;
-          queueRef.current = [];
-          enqueuedRef.current.clear();
+          // Explicit AI stops all rows. `auto` keeps the queue and falls back
+          // to tlang/on-device instead of leaving the list English.
+          if (autoPreferAi) {
+            setAiRowsDisabled(true);
+          } else {
+            fatalRef.current = true;
+            queueRef.current = [];
+            enqueuedRef.current.clear();
+          }
           releaseAttempt();
           clearPrefetchBatch();
         }
@@ -699,15 +909,18 @@ export function useSegmentTranslations(
       }
     })();
   }, [
-    activeFailure,
     activeId,
+    activeAiFallback,
     activeStatus,
+    autoPreferAi,
     clearPrefetchBatch,
     enabled,
     resolvedSource,
+    rowsUseAi,
     segments,
     videoId,
     visibleIds,
+    youtubeCoveredTranslations,
   ]);
 
   return useMemo(() => {
@@ -715,26 +928,25 @@ export function useSegmentTranslations(
       return EMPTY;
     }
 
-    if (youtubeTranslations) {
-      if (source !== 'auto') {
-        const translations = new Map(youtubeTranslations);
-        if (activeId && activeTranslation) {
-          translations.set(activeId, activeTranslation);
-        }
-        return { translations, pending: EMPTY.pending };
-      }
-
-      // Auto keeps cue-backed rows on YouTube and fills only the gaps with the
-      // on-device fallback.
-      const translations = new Map(translated);
-      for (const [id, text] of youtubeTranslations) {
-        translations.set(id, text);
-      }
+    const hasYoutubeMaps =
+      youtubeTranslations !== null || youtubeFallbackTranslations !== null;
+    if (hasYoutubeMaps) {
+      const translations = mergeListTranslations({
+        source,
+        preferAiOverOnDevice: autoPreferAi,
+        rows: translated,
+        primary: youtubeTranslations,
+        primaryIsNative: youtubeCuesTranslated === false,
+        fallback: youtubeFallbackTranslations,
+      });
       if (activeId && activeTranslation) {
         translations.set(activeId, activeTranslation);
       }
       let pendingView: ReadonlySet<string> = pending;
-      if (
+      if (source !== 'auto') {
+        // Explicit YouTube keeps its old render path: no cue-pending row.
+        pendingView = EMPTY.pending;
+      } else if (
         activeId &&
         !translations.has(activeId) &&
         (activeStatus === 'checking' || activeStatus === 'downloading')
@@ -765,10 +977,13 @@ export function useSegmentTranslations(
     activeId,
     activeStatus,
     activeTranslation,
+    autoPreferAi,
     enabled,
     pending,
     source,
     translated,
+    youtubeCuesTranslated,
+    youtubeFallbackTranslations,
     youtubeTranslations,
   ]);
 }

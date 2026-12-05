@@ -130,6 +130,8 @@ export type Settings = {
   translationSource: TranslationSource;
   /** Prefer an existing Vietnamese caption track over YouTube auto-translation. */
   preferVietnameseCaptions: boolean;
+  /** v1.21: `auto` tries AI after YouTube and before on-device. */
+  preferAiOverOnDevice: boolean;
   /** Shared AI provider id; OpenCode Go is the first preset. */
   aiProvider: string;
   /** Selected AI model id for the provider catalog. */
@@ -180,6 +182,7 @@ export const DEFAULT_SETTINGS: Settings = {
   translationEnabled: false,
   translationSource: DEFAULT_TRANSLATION_SOURCE,
   preferVietnameseCaptions: true,
+  preferAiOverOnDevice: false,
   aiProvider: DEFAULT_AI_PROVIDER_ID,
   aiModel: DEFAULT_AI_MODEL_ID,
   aiEffort: DEFAULT_AI_EFFORT,
@@ -472,6 +475,8 @@ const settingsSchema = z
       .default('auto'),
     // Optional so indexes written before v1.14 prefer native VI captions.
     preferVietnameseCaptions: z.boolean().default(true),
+    // Optional so indexes written before v1.21 keep AI out of auto.
+    preferAiOverOnDevice: z.boolean().default(false),
     // Optional so indexes written before the AI adapter default to Go.
     aiProvider: z.string().min(1).default(DEFAULT_AI_PROVIDER_ID),
     aiModel: z.string().default(DEFAULT_AI_MODEL_ID),

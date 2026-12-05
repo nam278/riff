@@ -69,8 +69,8 @@ export function translationSourceLabel(source: TranslationSource): string {
 /**
  * The first source a preference asks for. `auto` starts with YouTube: the
  * native VI track when `preferVietnameseCaptions` is on, otherwise
- * `tlang=vi`. Callers fall back to on-device only when that YouTube fetch
- * fails or the riff has no matching cue; explicit sources never fall back.
+ * `tlang=vi`. With `preferAiOverOnDevice`, `auto` then tries AI before
+ * `tlang=vi` and on-device; explicit sources never fall back.
  */
 export function primaryTranslationSource(
   source: TranslationSource,
@@ -87,28 +87,147 @@ export function primaryTranslationSource(
   }
 }
 
-/** Only `auto` may fall back from YouTube to on-device. */
+/** Only `auto` may fall back to another source. */
 export function allowsOnDeviceFallback(source: TranslationSource): boolean {
   return source === 'auto';
 }
 
 /**
- * The riff list keeps showing the YouTube cue map whenever it exists for
- * `auto`, even when the active card fell back to on-device for a cue gap.
- * Explicit YouTube only uses the map its own request resolved.
+ * The riff list keeps showing the YouTube cue map whenever it is the primary
+ * source for `auto`, even when the active card fell back for a cue gap.
+ * With `preferAiOverOnDevice`, an existing VI track still wins; a `tlang=vi`
+ * map is only primary once AI could not run. Explicit YouTube only uses the
+ * map its own request resolved.
  */
 export function listUsesYoutubeCues(
   source: TranslationSource,
   resolvedSource: ResolvedTranslationSource | null,
   hasCues: boolean,
+  options: {
+    preferAiOverOnDevice?: boolean;
+    /** `true` = `tlang=vi`, `false` = native VI track, `null` = unknown. */
+    youtubeTranslated?: boolean | null;
+    /** AI already failed for the active riff, so `tlang=vi` is next. */
+    tlangPrimary?: boolean;
+  } = {},
 ): boolean {
   if (!hasCues) {
     return false;
   }
   if (source === 'auto') {
+    if (options.preferAiOverOnDevice === true) {
+      if (options.youtubeTranslated === false) {
+        return true;
+      }
+      return options.tlangPrimary === true;
+    }
     return true;
   }
   return source === 'youtube' && resolvedSource === 'youtube';
+}
+
+/**
+ * v1.21: the secondary `tlang=vi` map fetched when a native VI track had a
+ * gap. It only becomes visible after AI failed, and only for `auto`.
+ */
+export function listUsesYouTubeFallback(
+  source: TranslationSource,
+  hasFallbackCues: boolean,
+  options: {
+    preferAiOverOnDevice?: boolean;
+    /** AI already failed for the active riff or the row queue. */
+    tlangActive?: boolean;
+  } = {},
+): boolean {
+  if (!hasFallbackCues) {
+    return false;
+  }
+  return (
+    source === 'auto' &&
+    options.preferAiOverOnDevice === true &&
+    options.tlangActive === true
+  );
+}
+
+/**
+ * v1.21: merge the list's active YouTube maps with AI/on-device rows.
+ * A native VI map wins outright; a `tlang=vi` map wins unless the learner
+ * asked for AI and the row already has an AI result; the secondary tlang map
+ * only fills the native map's gaps. Explicit non-auto sources keep their map.
+ */
+export function mergeListTranslations(input: {
+  source: TranslationSource;
+  preferAiOverOnDevice: boolean;
+  rows: ReadonlyMap<string, string>;
+  primary: ReadonlyMap<string, string> | null;
+  /** `true` when `primary` is a native VI track, `false` for `tlang=vi`. */
+  primaryIsNative: boolean;
+  fallback: ReadonlyMap<string, string> | null;
+}): Map<string, string> {
+  const merged = new Map(input.rows);
+  if (input.source !== 'auto') {
+    for (const [id, text] of input.primary ?? []) {
+      merged.set(id, text);
+    }
+    for (const [id, text] of input.fallback ?? []) {
+      if (!merged.has(id)) {
+        merged.set(id, text);
+      }
+    }
+    return merged;
+  }
+
+  const primaryWins =
+    input.primaryIsNative || !input.preferAiOverOnDevice;
+  for (const [id, text] of input.primary ?? []) {
+    if (primaryWins || !merged.has(id)) {
+      merged.set(id, text);
+    }
+  }
+  for (const [id, text] of input.fallback ?? []) {
+    if (!merged.has(id)) {
+      merged.set(id, text);
+    }
+  }
+  return merged;
+}
+
+/**
+ * v1.21: whether the list should fetch the secondary `tlang=vi` map for a
+ * native track's visible gaps. The active card only fetches it when its own
+ * riff is uncovered, so a native-covered active riff needs this lazy path to
+ * keep the promised native → AI → tlang → on-device order. The fetch is
+ * worthwhile once AI cannot serve those gaps and no tlang map is loaded yet.
+ */
+export function listNeedsTlangForNativeGaps(input: {
+  source: TranslationSource;
+  preferAiOverOnDevice: boolean;
+  /** `true` = native VI track, `false` = `tlang=vi`, `null` = unresolved. */
+  nativeTrack: boolean | null;
+  fallbackLoaded: boolean;
+  aiRowsDisabled: boolean;
+  activeAiFellBack: boolean;
+  hasUncoveredVisibleRow: boolean;
+}): boolean {
+  return (
+    input.source === 'auto' &&
+    input.preferAiOverOnDevice &&
+    input.nativeTrack === true &&
+    !input.fallbackLoaded &&
+    input.aiRowsDisabled &&
+    !input.activeAiFellBack &&
+    input.hasUncoveredVisibleRow
+  );
+}
+
+/**
+ * Panel hint naming the YouTube provenance. Native VI captions are the
+ * learner's own track; `tlang=vi` is YouTube's machine translation.
+ */
+export function youtubeProvenanceHint(translated: boolean): string {
+  return translated
+    ? 'YouTube tự dịch từ phụ đề tiếng Anh (tlang=vi).'
+    : 'Đang dùng phụ đề tiếng Việt có sẵn của video.';
 }
 
 const PENDING_SOURCE: Record<

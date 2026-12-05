@@ -79,11 +79,15 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           label: translation.label,
           preferVietnameseCaptions:
             translationPreference.preferVietnameseCaptions,
+          preferAiOverOnDevice:
+            translationPreference.preferAiOverOnDevice,
           progress: translation.progress,
           retry: translation.retry,
           setEnabled: translationPreference.setEnabled,
           setPreferVietnameseCaptions:
             translationPreference.setPreferVietnameseCaptions,
+          setPreferAiOverOnDevice:
+            translationPreference.setPreferAiOverOnDevice,
           setSource: translationPreference.setSource,
           source: translationPreference.source,
           status: translation.status,

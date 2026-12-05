@@ -635,6 +635,37 @@ describe('index migration', () => {
     ).toBe(false);
   });
 
+  it('defaults the auto AI preference off for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.preferAiOverOnDevice;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.preferAiOverOnDevice).toBe(false);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the auto AI preference', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ preferAiOverOnDevice: true });
+
+    expect(
+      (await storage.getIndex()).settings.preferAiOverOnDevice,
+    ).toBe(true);
+  });
+
   it('persists the translation toggle and source', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);

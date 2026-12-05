@@ -254,6 +254,7 @@ async function fetchTrackTranscript(
       selection,
       parsed,
       lang: translateTo,
+      translated: translateTo === 'vi',
     });
   } finally {
     window.clearTimeout(timeoutId);
@@ -271,6 +272,8 @@ export function createTranscriptResult(input: {
   parsed: Extract<ParsedTranscript, { ok: true }>;
   /** Override for translated captions; defaults to the English track language. */
   lang?: string;
+  /** True when the cues are YouTube's `tlang` auto-translation. */
+  translated?: boolean;
 }): TranscriptResult {
   return {
     ok: true,
@@ -281,6 +284,7 @@ export function createTranscriptResult(input: {
     thumbnailUrl: input.thumbnailUrl,
     track: input.selection.kind,
     lang: input.lang ?? input.selection.track.languageCode,
+    translated: input.translated ?? false,
     format: input.parsed.format,
     segments: input.parsed.segments,
     parserVersion: PARSER_VERSION,

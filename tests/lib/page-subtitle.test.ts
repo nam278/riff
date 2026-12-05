@@ -16,6 +16,8 @@ import {
   isPageSubtitleTranscriptRequest,
   isPageSubtitleTranscriptResponse,
   pageSubtitleRetryDelayMs,
+  pageSubtitleAiPrefetchEligible,
+  pageSubtitleAiPrefetchTargets,
   pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
   samePageSubtitleSettings,
@@ -40,6 +42,88 @@ const SETTINGS = pickPageSubtitleSettings({
   lookupPage: false,
 });
 
+describe('pageSubtitleAiPrefetchEligible', () => {
+  const autoAi = {
+    translationEnabled: true,
+    translationSource: 'auto' as const,
+    preferAiOverOnDevice: true,
+    preferVietnameseCaptions: true,
+  };
+
+  it('keeps explicit AI always eligible', () => {
+    expect(
+      pageSubtitleAiPrefetchEligible(
+        { ...autoAi, translationSource: 'ai', preferAiOverOnDevice: false },
+        { loaded: false },
+      ),
+    ).toBe(true);
+  });
+
+  it('does not prefetch auto without the AI preference', () => {
+    expect(
+      pageSubtitleAiPrefetchEligible(
+        { ...autoAi, preferAiOverOnDevice: false },
+        { loaded: true },
+      ),
+    ).toBe(false);
+  });
+
+  it('is eligible once a native VI track has settled; targets are filtered', () => {
+    expect(pageSubtitleAiPrefetchEligible(autoAi, { loaded: true })).toBe(true);
+  });
+
+  it('waits for the VI track before warming AI', () => {
+    expect(pageSubtitleAiPrefetchEligible(autoAi, { loaded: false })).toBe(
+      false,
+    );
+  });
+
+  it('prefetches without a native preference', () => {
+    expect(
+      pageSubtitleAiPrefetchEligible(
+        { ...autoAi, preferVietnameseCaptions: false },
+        { loaded: false },
+      ),
+    ).toBe(true);
+  });
+
+  it('is off when translation is off', () => {
+    expect(
+      pageSubtitleAiPrefetchEligible(
+        { ...autoAi, translationEnabled: false },
+        { loaded: false },
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('pageSubtitleAiPrefetchTargets', () => {
+  const segments = [
+    { id: 'a', startMs: 0, endMs: 2000, text: 'A' },
+    { id: 'b', startMs: 2000, endMs: 4000, text: 'B' },
+    { id: 'c', startMs: 4000, endMs: 6000, text: 'C' },
+  ];
+  const targets = [
+    { id: 'a', text: 'A', context: '' },
+    { id: 'b', text: 'B', context: 'A' },
+    { id: 'c', text: 'C', context: 'B' },
+  ];
+
+  it('drops targets a native VI track already covers', () => {
+    expect(
+      pageSubtitleAiPrefetchTargets(targets, segments, [
+        { startMs: 0, endMs: 1000, text: 'A vi' },
+      ]),
+    ).toEqual([targets[1], targets[2]]);
+  });
+
+  it('keeps every target when there is no native track', () => {
+    expect(pageSubtitleAiPrefetchTargets(targets, segments, null)).toEqual(
+      targets,
+    );
+  });
+});
+
 describe('pickPageSubtitleSettings', () => {
   it('copies the page-subtitle, mode, theme, translation and lookup fields', () => {
     expect(SETTINGS).toEqual({
@@ -51,6 +135,7 @@ describe('pickPageSubtitleSettings', () => {
       translationEnabled: true,
       translationSource: 'ai',
       preferVietnameseCaptions: true,
+      preferAiOverOnDevice: false,
       style: DEFAULT_PAGE_SUBTITLE_STYLE,
       lookup: {
         lookupEnabled: true,
@@ -90,6 +175,7 @@ describe('pickPageSubtitleSettings', () => {
     expect(defaults.translationEnabled).toBe(false);
     expect(defaults.translationSource).toBe('auto');
     expect(defaults.preferVietnameseCaptions).toBe(true);
+    expect(defaults.preferAiOverOnDevice).toBe(false);
     expect(defaults.style).toEqual(DEFAULT_PAGE_SUBTITLE_STYLE);
   });
 });
@@ -113,6 +199,12 @@ describe('samePageSubtitleSettings', () => {
       samePageSubtitleSettings(SETTINGS, {
         ...SETTINGS,
         preferVietnameseCaptions: false,
+      }),
+    ).toBe(false);
+    expect(
+      samePageSubtitleSettings(SETTINGS, {
+        ...SETTINGS,
+        preferAiOverOnDevice: true,
       }),
     ).toBe(false);
     expect(
@@ -177,6 +269,12 @@ describe('isPageSubtitleSettings', () => {
     );
     const { preferVietnameseCaptions: _prefer, ...withoutPreference } = SETTINGS;
     expect(isPageSubtitleSettings(withoutPreference)).toBe(false);
+    const { preferAiOverOnDevice: _preferAi, ...withoutAiPreference } =
+      SETTINGS;
+    expect(isPageSubtitleSettings(withoutAiPreference)).toBe(true);
+    expect(
+      isPageSubtitleSettings({ ...SETTINGS, preferAiOverOnDevice: 'yes' }),
+    ).toBe(false);
     const { inVideo: _inVideo, ...withoutPlacement } = SETTINGS;
     expect(isPageSubtitleSettings(withoutPlacement)).toBe(false);
     expect(isPageSubtitleSettings({ ...SETTINGS, inVideo: 'yes' })).toBe(false);

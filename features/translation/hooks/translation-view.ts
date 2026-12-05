@@ -4,6 +4,7 @@
  */
 
 import type { AiConfig } from '@/features/ai/hooks/useAiConfig';
+import type { AiFailureKind } from '@/lib/ai';
 import type { Segment, TranscriptResult } from '@/lib/messages';
 import type {
   ResolvedTranslationSource,
@@ -37,16 +38,36 @@ export type UseRiffTranslationInput = {
   ai: AiConfig;
   /** v1.14: prefer an existing VI track before YouTube auto-translation. */
   preferVietnameseCaptions: boolean;
+  /** v1.21: `auto` tries AI after YouTube and before on-device. */
+  preferAiOverOnDevice: boolean;
 };
 
 export type RiffTranslation = TranslationView & {
-  /** The whole `tlang=vi` track, available once YouTube translation loads. */
+  /** The whole YouTube VI track, available once it loads. */
   cues: Segment[] | null;
+  /**
+   * v1.21: `tlang=vi` fetched when the native VI track had no cue for the
+   * active riff. The list uses it for the native track's gaps.
+   */
+  fallbackCues: Segment[] | null;
+  /** Provenance of `cues`: `true` = `tlang=vi`, `false` = native VI. */
+  cuesTranslated: boolean | null;
+  /** YouTube only: `true` = `tlang=vi`, `false` = native VI, `null` = no YouTube. */
+  youtubeTranslated: boolean | null;
+  /** `auto` fell back to on-device after AI could not run. */
+  aiFallback: AiFailureKind | null;
   label: string;
   hint: string | null;
   action: 'download' | 'retry' | null;
   retry: () => void;
   download: () => void;
+  /**
+   * v1.21: lazily fetch `tlang=vi` for a native track's list gaps. `null`
+   * means there is nothing to start; the list must not hold on-device rows.
+   */
+  ensureYoutubeFallback: () => Promise<void> | null;
+  /** A lazy `tlang=vi` fetch is in flight; hold on-device list rows. */
+  youtubeFallbackPending: boolean;
 };
 
 export const OFF: TranslationView = {

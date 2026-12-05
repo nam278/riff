@@ -9,6 +9,7 @@
  */
 
 import type {
+  Segment,
   TranscriptFailureReason,
   TranscriptResult,
 } from './messages';
@@ -29,6 +30,8 @@ import { isTransientTranscriptFailure } from './transcript-retry';
 import {
   AI_TRANSLATION_BATCH_MAX,
   isTranslationSource,
+  translationForRange,
+  type AiTranslationContextTarget,
   type TranslationSource,
 } from './translation';
 /**
@@ -52,6 +55,11 @@ export type PageSubtitleSettings = {
   translationSource: TranslationSource;
   /** v1.14: use an existing VI track before YouTube auto-translation. */
   preferVietnameseCaptions: boolean;
+  /**
+   * v1.21: `auto` tries AI after a native VI track and before `tlang=vi`.
+   * Optional so a content script can talk to a background from before v1.21.
+   */
+  preferAiOverOnDevice?: boolean;
   /** v1.17: global EN/VI line styles plus the shared background. */
   style: PageSubtitleStyle;
   /** Same lookup slice the page-wide overlay uses. */
@@ -70,6 +78,7 @@ export function pickPageSubtitleSettings(
     translationEnabled: settings.translationEnabled,
     translationSource: settings.translationSource,
     preferVietnameseCaptions: settings.preferVietnameseCaptions,
+    preferAiOverOnDevice: settings.preferAiOverOnDevice,
     style: {
       en: { ...settings.pageSubtitleStyle.en },
       vi: { ...settings.pageSubtitleStyle.vi },
@@ -77,6 +86,65 @@ export function pickPageSubtitleSettings(
     },
     lookup: pickPageLookupSettings(settings),
   };
+}
+
+/**
+ * v1.21: whether the strip may warm AI translations for upcoming sentences.
+ * Explicit AI always may. `auto` may only when the AI preference is on and the
+ * VI track check has settled; a native track's covered sentences are filtered
+ * out by `pageSubtitleAiPrefetchTargets` so it never wastes tokens on them.
+ */
+export function pageSubtitleAiPrefetchEligible(
+  settings: Pick<
+    PageSubtitleSettings,
+    | 'translationEnabled'
+    | 'translationSource'
+    | 'preferAiOverOnDevice'
+    | 'preferVietnameseCaptions'
+  >,
+  cues: { loaded: boolean },
+): boolean {
+  if (!settings.translationEnabled) {
+    return false;
+  }
+  if (settings.translationSource === 'ai') {
+    return true;
+  }
+  if (
+    settings.translationSource !== 'auto' ||
+    !settings.preferAiOverOnDevice
+  ) {
+    return false;
+  }
+  if (!settings.preferVietnameseCaptions) {
+    return true;
+  }
+  return cues.loaded;
+}
+
+/**
+ * v1.21: drop prefetch targets that a native VI track already covers. The
+ * panel does the same per row; this keeps the strip from spending AI tokens on
+ * sentences whose native translation will win.
+ */
+export function pageSubtitleAiPrefetchTargets(
+  targets: readonly AiTranslationContextTarget[],
+  segments: readonly Pick<Segment, 'id' | 'startMs' | 'endMs'>[],
+  nativeCues: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[] | null,
+): AiTranslationContextTarget[] {
+  if (nativeCues === null) {
+    return [...targets];
+  }
+  const byId = new Map(segments.map((segment) => [segment.id, segment]));
+  return targets.filter((target) => {
+    const segment = byId.get(target.id);
+    if (segment === undefined) {
+      return true;
+    }
+    return (
+      translationForRange(nativeCues, segment.startMs, segment.endMs) === null
+    );
+  });
 }
 
 export function samePageSubtitleSettings(
@@ -92,6 +160,7 @@ export function samePageSubtitleSettings(
     left.translationEnabled === right.translationEnabled &&
     left.translationSource === right.translationSource &&
     left.preferVietnameseCaptions === right.preferVietnameseCaptions &&
+    left.preferAiOverOnDevice === right.preferAiOverOnDevice &&
     samePageSubtitleStyle(left.style, right.style) &&
     samePageLookupSettings(left.lookup, right.lookup)
   );
@@ -114,6 +183,8 @@ export function isPageSubtitleSettings(
     typeof value.translationEnabled === 'boolean' &&
     isTranslationSource(value.translationSource) &&
     typeof value.preferVietnameseCaptions === 'boolean' &&
+    (value.preferAiOverOnDevice === undefined ||
+      typeof value.preferAiOverOnDevice === 'boolean') &&
     isPageSubtitleStyle(value.style) &&
     isPageLookupSettings(value.lookup)
   );

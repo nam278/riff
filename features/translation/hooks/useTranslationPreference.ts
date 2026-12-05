@@ -13,9 +13,11 @@ export function useTranslationPreference(): {
   enabled: boolean;
   source: TranslationSource;
   preferVietnameseCaptions: boolean;
+  preferAiOverOnDevice: boolean;
   setEnabled: (enabled: boolean) => void;
   setSource: (source: TranslationSource) => void;
   setPreferVietnameseCaptions: (enabled: boolean) => void;
+  setPreferAiOverOnDevice: (enabled: boolean) => void;
 } {
   const [enabled, setEnabledState] = useState(
     DEFAULT_SETTINGS.translationEnabled,
@@ -25,10 +27,14 @@ export function useTranslationPreference(): {
   );
   const [preferVietnameseCaptions, setPreferVietnameseCaptionsState] =
     useState(DEFAULT_SETTINGS.preferVietnameseCaptions);
+  const [preferAiOverOnDevice, setPreferAiOverOnDeviceState] = useState(
+    DEFAULT_SETTINGS.preferAiOverOnDevice,
+  );
   /** A user click wins over the slower mount-time index read. */
   const enabledPickedRef = useRef(false);
   const sourcePickedRef = useRef(false);
   const preferPickedRef = useRef(false);
+  const preferAiPickedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,6 +54,11 @@ export function useTranslationPreference(): {
         if (!preferPickedRef.current) {
           setPreferVietnameseCaptionsState(
             index.settings.preferVietnameseCaptions,
+          );
+        }
+        if (!preferAiPickedRef.current) {
+          setPreferAiOverOnDeviceState(
+            index.settings.preferAiOverOnDevice,
           );
         }
       } catch {
@@ -101,12 +112,29 @@ export function useTranslationPreference(): {
     })();
   }, []);
 
+  const setPreferAiOverOnDevice = useCallback((next: boolean) => {
+    preferAiPickedRef.current = true;
+    setPreferAiOverOnDeviceState(next);
+
+    void (async () => {
+      try {
+        await getRiffStorage().updateSettings({
+          preferAiOverOnDevice: next,
+        });
+      } catch {
+        // The in-memory toggle still works for this panel session.
+      }
+    })();
+  }, []);
+
   return {
     enabled,
     source,
     preferVietnameseCaptions,
+    preferAiOverOnDevice,
     setEnabled,
     setSource,
     setPreferVietnameseCaptions,
+    setPreferAiOverOnDevice,
   };
 }
