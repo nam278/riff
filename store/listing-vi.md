@@ -16,7 +16,7 @@ Biến video YouTube thành bài luyện nói ngắn với phụ đề song ng�
 ```text
 Riff biến bất kỳ video YouTube nào có phụ đề tiếng Anh thành một bài luyện nói.
 
-Xem video với thanh phụ đề song ngữ ngay dưới player, hoặc mở side panel để luyện từng câu:
+Xem video với thanh phụ đề song ngữ ngay dưới player, hoặc mở side panel để luyện từng câu. Click icon Riff để mở popup Cài đặt nhanh, rồi bấm **Mở side panel**:
 
 • Luyện (repeat-after) — phát một riff 4–12 giây, ghi âm giọng bạn, rồi so với bản gốc.
 • Xem (watch) — phát liên tục, highlight transcript và bấm câu để tua.

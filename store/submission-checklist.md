@@ -93,7 +93,8 @@ Use `store/privacy-practices.md` for the exact wording.
 ### Reviewer test path (also in `store/privacy-practices.md`)
 
 1. Install, open <https://www.youtube.com/watch?v=H14bBuluwB8> (TED talk with
-   English captions), click the Riff toolbar icon.
+   English captions), click the Riff toolbar icon, then **Open side panel** in
+   the Settings popup.
 2. Try **Xem**, **Luyện** and **Nghe chép**. Recording uses the extension's own
    mic-permission page and never leaves the device.
 3. Select a word in the transcript or the subtitle row to open lookup. It is on

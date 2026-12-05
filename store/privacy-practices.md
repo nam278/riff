@@ -16,7 +16,7 @@ not separate purposes.
 | Permission / host | Why Riff needs it | What it never does |
 |---|---|---|
 | `storage` | Saves settings, saved videos, progress, riff status, loop marks, transcript cache and the optional BYOK key in `chrome.storage.local`. | No cloud sync, no Riff account, no remote copy. |
-| `sidePanel` | Riff's entire UI lives in Chrome's side panel; the toolbar action opens it. | Does not inject the panel into the page. |
+| `sidePanel` | Riff's full learning UI lives in Chrome's side panel; the toolbar action opens a Settings popup whose **Open side panel** button opens it. | Does not inject the panel into the page. |
 | `https://www.youtube.com/*` | Reads the current video's captions/player clock, shows the read-only subtitle strip, and runs page-wide lookup on YouTube. | Does not read or modify the page outside Riff's own UI and the selected text. |
 | `https://api.dictionaryapi.dev/*` | Fetches English definitions for text the learner explicitly selects for lookup. | No request unless lookup runs. |
 | `https://api.mymemory.translated.net/*` | Fetches a Vietnamese translation for text the learner explicitly selects for lookup. | No request unless lookup runs. |
