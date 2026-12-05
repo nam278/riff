@@ -19,6 +19,7 @@ import {
   panelSurfaceTransition,
   pickInPagePanelSettings,
   reduceInPagePanelHost,
+  resolveInPagePanelHostTheme,
   sameInPagePanelSettings,
 } from '@/lib/in-page-panel';
 
@@ -66,18 +67,68 @@ describe('clampInPagePanelWidth', () => {
   });
 });
 
+describe('host chrome theme', () => {
+  it('resolves system against the OS preference', () => {
+    expect(resolveInPagePanelHostTheme('system', 'studio', false)).toMatchObject({
+      mode: 'light',
+      style: 'studio',
+      background: 'oklch(0.954 0.013 82.4)',
+      foreground: 'oklch(0.232 0.006 78.2)',
+      accent: 'oklch(0.59 0.188 31.6)',
+    });
+    expect(resolveInPagePanelHostTheme('system', 'studio', true)).toMatchObject({
+      mode: 'dark',
+      background: 'oklch(0.196 0 89.9)',
+      foreground: 'oklch(0.954 0.013 82.4)',
+      accent: 'oklch(0.645 0.184 31.8)',
+    });
+  });
+
+  it('keeps explicit modes and follows every skin', () => {
+    expect(resolveInPagePanelHostTheme('light', 'cassette', true)).toMatchObject({
+      mode: 'light',
+      background: 'oklch(0.92 0.042 83.9)',
+    });
+    expect(resolveInPagePanelHostTheme('dark', 'comic', false)).toMatchObject({
+      mode: 'dark',
+      background: 'oklch(0.16 0.01 260)',
+    });
+    expect(
+      resolveInPagePanelHostTheme('dark', 'notebook', false).background,
+    ).toBe('oklch(0.253 0.011 156.3)');
+    expect(
+      resolveInPagePanelHostTheme('light', 'editorial', false).background,
+    ).toBe('oklch(0.985 0.003 106.4)');
+  });
+
+  it('uses a stronger shadow in dark mode', () => {
+    expect(resolveInPagePanelHostTheme('light', 'comic', false).shadow).not.toBe(
+      resolveInPagePanelHostTheme('dark', 'comic', false).shadow,
+    );
+  });
+});
+
 describe('settings slice', () => {
   it('defaults missing or invalid settings to side/360', () => {
     expect(pickInPagePanelSettings(null)).toEqual({
       surface: 'side',
       width: DEFAULT_IN_PAGE_PANEL_WIDTH,
+      theme: 'system',
+      themeStyle: 'comic',
     });
     expect(
       pickInPagePanelSettings({
         panelSurface: 'overlay',
         inPagePanelWidth: Number.NaN,
+        theme: 'sepia',
+        themeStyle: 'minimal',
       }),
-    ).toEqual({ surface: 'side', width: DEFAULT_IN_PAGE_PANEL_WIDTH });
+    ).toEqual({
+      surface: 'side',
+      width: DEFAULT_IN_PAGE_PANEL_WIDTH,
+      theme: 'system',
+      themeStyle: 'comic',
+    });
   });
 
   it('keeps a stored surface and clamps the width', () => {
@@ -85,54 +136,127 @@ describe('settings slice', () => {
       pickInPagePanelSettings({
         panelSurface: 'in-page',
         inPagePanelWidth: 480,
+        theme: 'dark',
+        themeStyle: 'studio',
       }),
-    ).toEqual({ surface: 'in-page', width: 480 });
+    ).toEqual({
+      surface: 'in-page',
+      width: 480,
+      theme: 'dark',
+      themeStyle: 'studio',
+    });
     expect(
       pickInPagePanelSettings({
         panelSurface: 'in-page',
         inPagePanelWidth: 99,
       }),
-    ).toEqual({ surface: 'in-page', width: IN_PAGE_PANEL_WIDTH_MIN });
+    ).toEqual({
+      surface: 'in-page',
+      width: IN_PAGE_PANEL_WIDTH_MIN,
+      theme: 'system',
+      themeStyle: 'comic',
+    });
     expect(
       pickInPagePanelSettings({
         panelSurface: 'in-page',
         inPagePanelWidth: 10_000,
       }),
-    ).toEqual({ surface: 'in-page', width: IN_PAGE_PANEL_WIDTH_MAX });
+    ).toEqual({
+      surface: 'in-page',
+      width: IN_PAGE_PANEL_WIDTH_MAX,
+      theme: 'system',
+      themeStyle: 'comic',
+    });
   });
 
   it('compares settings for the broadcast dedupe', () => {
     expect(
       sameInPagePanelSettings(
-        { surface: 'in-page', width: 420 },
-        { surface: 'in-page', width: 420 },
+        { surface: 'in-page', width: 420, theme: 'dark', themeStyle: 'studio' },
+        { surface: 'in-page', width: 420, theme: 'dark', themeStyle: 'studio' },
       ),
     ).toBe(true);
     expect(
       sameInPagePanelSettings(
-        { surface: 'in-page', width: 420 },
-        { surface: 'in-page', width: 421 },
+        { surface: 'in-page', width: 420, theme: 'dark', themeStyle: 'studio' },
+        { surface: 'in-page', width: 421, theme: 'dark', themeStyle: 'studio' },
       ),
     ).toBe(false);
     expect(
       sameInPagePanelSettings(
-        { surface: 'in-page', width: 420 },
-        { surface: 'side', width: 420 },
+        { surface: 'in-page', width: 420, theme: 'dark', themeStyle: 'studio' },
+        { surface: 'side', width: 420, theme: 'dark', themeStyle: 'studio' },
+      ),
+    ).toBe(false);
+    expect(
+      sameInPagePanelSettings(
+        { surface: 'in-page', width: 420, theme: 'dark', themeStyle: 'studio' },
+        { surface: 'in-page', width: 420, theme: 'light', themeStyle: 'studio' },
+      ),
+    ).toBe(false);
+    expect(
+      sameInPagePanelSettings(
+        { surface: 'in-page', width: 420, theme: 'dark', themeStyle: 'studio' },
+        { surface: 'in-page', width: 420, theme: 'dark', themeStyle: 'cassette' },
       ),
     ).toBe(false);
   });
 
   it('validates the settings shape broadcast to the host', () => {
-    expect(isInPagePanelSettings({ surface: 'in-page', width: 420 })).toBe(true);
-    expect(isInPagePanelSettings({ surface: 'side', width: 320 })).toBe(true);
-    expect(isInPagePanelSettings({ surface: 'in-page', width: 319 })).toBe(false);
-    expect(isInPagePanelSettings({ surface: 'in-page', width: 420.5 })).toBe(
-      false,
-    );
-    expect(isInPagePanelSettings({ surface: 'overlay', width: 420 })).toBe(
-      false,
-    );
-    expect(isInPagePanelSettings({ surface: 'in-page' })).toBe(false);
+    expect(
+      isInPagePanelSettings({
+        surface: 'in-page',
+        width: 420,
+        theme: 'dark',
+        themeStyle: 'studio',
+      }),
+    ).toBe(true);
+    expect(
+      isInPagePanelSettings({
+        surface: 'side',
+        width: 320,
+        theme: 'system',
+        themeStyle: 'comic',
+      }),
+    ).toBe(true);
+    expect(
+      isInPagePanelSettings({
+        surface: 'in-page',
+        width: 319,
+        theme: 'dark',
+        themeStyle: 'studio',
+      }),
+    ).toBe(false);
+    expect(
+      isInPagePanelSettings({
+        surface: 'in-page',
+        width: 420.5,
+        theme: 'dark',
+        themeStyle: 'studio',
+      }),
+    ).toBe(false);
+    expect(
+      isInPagePanelSettings({
+        surface: 'overlay',
+        width: 420,
+        theme: 'dark',
+        themeStyle: 'studio',
+      }),
+    ).toBe(false);
+    expect(
+      isInPagePanelSettings({
+        surface: 'in-page',
+        width: 420,
+        theme: 'dark',
+      }),
+    ).toBe(false);
+    expect(
+      isInPagePanelSettings({
+        surface: 'in-page',
+        width: 420,
+        themeStyle: 'studio',
+      }),
+    ).toBe(false);
   });
 });
 
@@ -150,14 +274,22 @@ describe('host messages', () => {
     expect(
       isInPagePanelSettingsResponse({
         ok: true,
-        settings: { surface: 'in-page', width: 420 },
+        settings: {
+          surface: 'in-page',
+          width: 420,
+          theme: 'dark',
+          themeStyle: 'studio',
+        },
       }),
     ).toBe(true);
     expect(
       isInPagePanelSettingsResponse({ ok: false, error: 'unavailable' }),
     ).toBe(true);
     expect(
-      isInPagePanelSettingsResponse({ ok: true, settings: { width: 420 } }),
+      isInPagePanelSettingsResponse({
+        ok: true,
+        settings: { width: 420 },
+      }),
     ).toBe(false);
   });
 
@@ -165,19 +297,34 @@ describe('host messages', () => {
     expect(
       isInPagePanelSettingsMessage({
         type: 'IN_PAGE_PANEL_SETTINGS_CHANGED',
-        settings: { surface: 'side', width: 360 },
+        settings: {
+          surface: 'side',
+          width: 360,
+          theme: 'system',
+          themeStyle: 'comic',
+        },
       }),
     ).toBe(true);
     expect(
       isInPagePanelSettingsMessage({
         type: 'PAGE_SUBTITLE_SETTINGS_CHANGED',
-        settings: { surface: 'side', width: 360 },
+        settings: {
+          surface: 'side',
+          width: 360,
+          theme: 'system',
+          themeStyle: 'comic',
+        },
       }),
     ).toBe(false);
     expect(
       isInPagePanelSettingsMessage({
         type: 'IN_PAGE_PANEL_SETTINGS_CHANGED',
-        settings: { surface: 'side', width: 999 },
+        settings: {
+          surface: 'side',
+          width: 999,
+          theme: 'system',
+          themeStyle: 'comic',
+        },
       }),
     ).toBe(false);
   });

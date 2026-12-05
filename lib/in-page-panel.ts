@@ -12,6 +12,13 @@
  * host down, and returning waits for another explicit open.
  */
 
+import type { ThemeMode, ThemeStyle } from './storage';
+import {
+  isThemeMode,
+  isThemeStyle,
+  resolveTheme,
+  type ResolvedTheme,
+} from './theme';
 import { isYouTubeWatchUrl } from './youtube';
 
 export const PANEL_SURFACES = ['side', 'in-page'] as const;
@@ -43,6 +50,105 @@ export function clampInPagePanelWidth(width: number): number {
     IN_PAGE_PANEL_WIDTH_MAX,
     Math.max(IN_PAGE_PANEL_WIDTH_MIN, Math.round(width)),
   );
+}
+
+type HostPalette = {
+  background: string;
+  foreground: string;
+  accent: string;
+};
+
+/**
+ * The host chrome sits outside the iframe, so it cannot inherit the app's CSS
+ * variables. Mirror each skin's background/foreground/primary tokens here so
+ * the top bar and resize gutter follow the same light/dark mode and skin.
+ */
+const HOST_PALETTE: Record<
+  ThemeStyle,
+  Record<ResolvedTheme, HostPalette>
+> = {
+  comic: {
+    light: {
+      background: 'oklch(0.982 0.017 92)',
+      foreground: 'oklch(0.17 0.01 260)',
+      accent: 'oklch(0.58 0.235 26)',
+    },
+    dark: {
+      background: 'oklch(0.16 0.01 260)',
+      foreground: 'oklch(0.97 0.01 92)',
+      accent: 'oklch(0.68 0.2 26)',
+    },
+  },
+  studio: {
+    light: {
+      background: 'oklch(0.954 0.013 82.4)',
+      foreground: 'oklch(0.232 0.006 78.2)',
+      accent: 'oklch(0.59 0.188 31.6)',
+    },
+    dark: {
+      background: 'oklch(0.196 0 89.9)',
+      foreground: 'oklch(0.954 0.013 82.4)',
+      accent: 'oklch(0.645 0.184 31.8)',
+    },
+  },
+  notebook: {
+    light: {
+      background: 'oklch(0.973 0.018 89.4)',
+      foreground: 'oklch(0.289 0 89.9)',
+      accent: 'oklch(0.417 0.093 258.5)',
+    },
+    dark: {
+      background: 'oklch(0.253 0.011 156.3)',
+      foreground: 'oklch(0.937 0.014 93)',
+      accent: 'oklch(0.754 0.068 250.1)',
+    },
+  },
+  editorial: {
+    light: {
+      background: 'oklch(0.985 0.003 106.4)',
+      foreground: 'oklch(0.191 0 89.9)',
+      accent: 'oklch(0.501 0.178 28.7)',
+    },
+    dark: {
+      background: 'oklch(0.182 0 89.9)',
+      foreground: 'oklch(0.955 0.008 91.5)',
+      accent: 'oklch(0.639 0.17 27.5)',
+    },
+  },
+  cassette: {
+    light: {
+      background: 'oklch(0.92 0.042 83.9)',
+      foreground: 'oklch(0.313 0.019 39.3)',
+      accent: 'oklch(0.624 0.142 50.4)',
+    },
+    dark: {
+      background: 'oklch(0.257 0.017 50.7)',
+      foreground: 'oklch(0.92 0.042 83.9)',
+      accent: 'oklch(0.712 0.131 54.6)',
+    },
+  },
+};
+
+export type InPagePanelHostTheme = HostPalette & {
+  mode: ResolvedTheme;
+  style: ThemeStyle;
+  shadow: string;
+};
+
+/** Resolve the extension theme for the host chrome around the iframe. */
+export function resolveInPagePanelHostTheme(
+  theme: ThemeMode,
+  style: ThemeStyle,
+  prefersDark: boolean,
+): InPagePanelHostTheme {
+  const mode = resolveTheme(theme, prefersDark);
+  return {
+    mode,
+    style,
+    ...HOST_PALETTE[style][mode],
+    shadow:
+      mode === 'dark' ? 'oklch(0 0 0 / 0.55)' : 'oklch(0 0 0 / 0.16)',
+  };
 }
 
 export type InPagePanelMountInput = {
@@ -149,31 +255,42 @@ export function reduceInPagePanelHost(
   }
 }
 
-/** The only settings the host needs; both live in the shared index. */
+/** The settings the host needs; all live in the shared index. */
 export type InPagePanelSettings = {
   surface: PanelSurface;
   width: number;
+  theme: ThemeMode;
+  themeStyle: ThemeStyle;
 };
 
 /**
- * Pick a usable slice from a raw index. Old profiles may miss both fields and
- * a hand-edited index may carry junk, so the host falls back instead of
- * mounting at an unusable size.
+ * Pick a usable slice from a raw index. Old profiles may miss fields and a
+ * hand-edited index may carry junk, so the host falls back instead of mounting
+ * at an unusable size or an unstyled chrome.
  */
 export function pickInPagePanelSettings(
   settings:
-    | { panelSurface?: unknown; inPagePanelWidth?: unknown }
+    | {
+        panelSurface?: unknown;
+        inPagePanelWidth?: unknown;
+        theme?: unknown;
+        themeStyle?: unknown;
+      }
     | null
     | undefined,
 ): InPagePanelSettings {
   const surface = settings?.panelSurface;
   const width = settings?.inPagePanelWidth;
+  const theme = settings?.theme;
+  const themeStyle = settings?.themeStyle;
   return {
     surface: isPanelSurface(surface) ? surface : DEFAULT_PANEL_SURFACE,
     width:
       typeof width === 'number'
         ? clampInPagePanelWidth(width)
         : DEFAULT_IN_PAGE_PANEL_WIDTH,
+    theme: isThemeMode(theme) ? theme : 'system',
+    themeStyle: isThemeStyle(themeStyle) ? themeStyle : 'comic',
   };
 }
 
@@ -181,7 +298,12 @@ export function sameInPagePanelSettings(
   left: InPagePanelSettings,
   right: InPagePanelSettings,
 ): boolean {
-  return left.surface === right.surface && left.width === right.width;
+  return (
+    left.surface === right.surface &&
+    left.width === right.width &&
+    left.theme === right.theme &&
+    left.themeStyle === right.themeStyle
+  );
 }
 
 export function isInPagePanelSettings(
@@ -195,7 +317,9 @@ export function isInPagePanelSettings(
     typeof value.width === 'number' &&
     Number.isInteger(value.width) &&
     value.width >= IN_PAGE_PANEL_WIDTH_MIN &&
-    value.width <= IN_PAGE_PANEL_WIDTH_MAX
+    value.width <= IN_PAGE_PANEL_WIDTH_MAX &&
+    isThemeMode(value.theme) &&
+    isThemeStyle(value.themeStyle)
   );
 }
 
