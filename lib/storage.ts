@@ -29,6 +29,14 @@ import {
   DEFAULT_AI_MODEL_ID,
   DEFAULT_AI_PROVIDER_ID,
 } from './ai';
+import {
+  DEFAULT_IN_PAGE_PANEL_WIDTH,
+  DEFAULT_PANEL_SURFACE,
+  IN_PAGE_PANEL_WIDTH_MAX,
+  IN_PAGE_PANEL_WIDTH_MIN,
+  PANEL_SURFACES,
+  type PanelSurface,
+} from './in-page-panel';
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
 import { PRACTICE_MODES, type PracticeMode } from './modes';
 import {
@@ -153,6 +161,10 @@ export type Settings = {
   pageSubtitleInVideo: boolean;
   /** v1.17 global appearance for the strip, both surfaces. */
   pageSubtitleStyle: PageSubtitleStyle;
+  /** v1.24 panel surface; old profiles stay on the Chrome side panel. */
+  panelSurface: PanelSurface;
+  /** v1.24 in-page panel width in px; the host clamps it to 320–560. */
+  inPagePanelWidth: number;
   /** v1.4 external word/phrase lookup. */
   lookupEnabled: boolean;
   /** Lookup triggers; both can be on at once. */
@@ -194,6 +206,8 @@ export const DEFAULT_SETTINGS: Settings = {
   pageSubtitle: true,
   pageSubtitleInVideo: false,
   pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+  panelSurface: DEFAULT_PANEL_SURFACE,
+  inPagePanelWidth: DEFAULT_IN_PAGE_PANEL_WIDTH,
   lookupEnabled: true,
   lookupSelection: true,
   lookupDoubleClick: true,
@@ -498,6 +512,14 @@ const settingsSchema = z
     pageSubtitleInVideo: z.boolean().default(false),
     // Optional so pre-v1.17 indexes get the v1.17 defaults; v1.23 edge auto.
     pageSubtitleStyle: pageSubtitleStyleSchema,
+    // Optional so indexes written before v1.24 keep the Chrome side panel.
+    panelSurface: z.enum(PANEL_SURFACES).default(DEFAULT_PANEL_SURFACE),
+    inPagePanelWidth: z
+      .number()
+      .int()
+      .min(IN_PAGE_PANEL_WIDTH_MIN)
+      .max(IN_PAGE_PANEL_WIDTH_MAX)
+      .default(DEFAULT_IN_PAGE_PANEL_WIDTH),
     // Optional so indexes written before v1.4 default lookup on with drag select.
     lookupEnabled: z.boolean().default(true),
     lookupSelection: z.boolean().default(true),
