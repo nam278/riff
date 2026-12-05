@@ -87,7 +87,7 @@ pnpm zip
 # .output/riff-<version>-chrome.zip
 ```
 
-Package hiện tại là `1.22.0`. Bản `1.17.0` đã submit Chrome Web Store và đang chờ duyệt; `1.18.0`, `1.19.0`, `1.20.0`, `1.21.0` và `1.22.0` sẽ submit sau khi bản trước được duyệt.
+Package hiện tại là `1.22.1`. Bản `1.17.0` đã submit Chrome Web Store và đang chờ duyệt; `1.18.0`, `1.19.0`, `1.20.0`, `1.21.0`, `1.22.0` và `1.22.1` sẽ submit sau khi bản trước được duyệt.
 
 ## License
 
