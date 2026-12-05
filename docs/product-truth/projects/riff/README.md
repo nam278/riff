@@ -20,7 +20,7 @@ Repo duy nhất của sản phẩm: extension Chrome MV3 xây bằng WXT, React 
 | Surface | Entrypoint | Vai trò |
 | --- | --- | --- |
 | Side panel | `app/sidepanel/` + `features/` | UI shell, recording, drill orchestration, storage |
-| Toolbar popup | `app/popup/` + `features/settings/` | Cài đặt sáu tab dùng chung với dialog; nút mở side panel; tab Dịch readiness read-only (không có drill state) |
+| Toolbar popup | `app/popup/` + `features/settings/` | Cài đặt sáu tab dùng chung với dialog; nút mở side panel; tab Dịch readiness read-only, resolve đúng nguồn Tự động (không có drill state) |
 | Content script — isolated | `entrypoints/content.ts` | Điều khiển `#movie_player video`, phát một lượt riff, báo video state/events |
 | Page subtitle | `entrypoints/page-subtitle.content.tsx` | Strip phụ đề trong Shadow DOM: mặc định row dưới player, bật **Phụ đề trong video** thì overlay trong player; tự fetch caption, theo dõi player, dịch, áp style EN/VI + nền và tra từ trong thanh |
 | Content script — MAIN world | `entrypoints/youtube-main.content.ts` | Đọc player response + `getAudioTrack`, gửi caption track/metadata |

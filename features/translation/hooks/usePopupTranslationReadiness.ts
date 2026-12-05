@@ -1,21 +1,26 @@
 /**
  * Popup translation readiness probe.
  *
- * Reads only cheap, local signals: the active tab's player state, whether the
- * configured AI provider has a key, and Chrome's Translator availability. It
- * deliberately never fetches captions, requests a translation or starts a
- * model download; those stay in the side panel/page subtitle.
+ * Reads the active tab's player state, fetches the video's Vietnamese caption
+ * track to resolve what `Tự động` would use, checks the AI key and Chrome's
+ * Translator availability. It never sends text to an AI provider, starts a
+ * model download, or asks for a translation.
  */
 
 import { useEffect, useState } from 'react';
 
 import { OPENCODE_GO_PROVIDER, getAiProvider } from '@/lib/ai';
+import type { TranscriptResult } from '@/lib/messages';
 import { getRiffStorage } from '@/lib/storage';
 import {
   sharedTranslatorClient,
   type TranslationSource,
 } from '@/lib/translation';
-import { isRouteError, isVideoState } from '@/app/sidepanel/guards';
+import {
+  classifyTranscriptResponse,
+  isRouteError,
+  isVideoState,
+} from '@/app/sidepanel/guards';
 import { sendRouteMessage } from '@/app/sidepanel/messaging';
 
 import {
@@ -25,6 +30,7 @@ import {
   type PopupOnDeviceState,
   type PopupPlayerState,
   type PopupTranslationStatus,
+  type PopupYouTubeState,
 } from '../popup-translation-readiness';
 
 export type PopupTranslationReadinessInput = {
@@ -34,21 +40,107 @@ export type PopupTranslationReadinessInput = {
   preferAiOverOnDevice: boolean;
 };
 
-async function readPlayerState(): Promise<PopupPlayerState> {
+type PlayerProbe = {
+  state: PopupPlayerState;
+  tabId: number | null;
+  videoId: string | null;
+};
+
+const YOUTUBE_PROBE_TIMEOUT_MS = 5000;
+
+/**
+ * Caption availability is stable for a video + native-VI preference, so the
+ * short-lived popup reuses one answer across source toggles. Failures are not
+ * cached: a transient ad/route error can resolve on the next attempt.
+ */
+const youtubeProbeCache = new Map<string, PopupYouTubeState>();
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => resolve(null), ms);
+    void promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        window.clearTimeout(timer);
+        resolve(null);
+      },
+    );
+  });
+}
+
+async function readPlayerState(): Promise<PlayerProbe> {
   const response = await sendRouteMessage({ type: 'GET_VIDEO_STATE' });
   if (response === null) {
-    return 'unknown';
+    return { state: 'unknown', tabId: null, videoId: null };
   }
   if (isRouteError(response)) {
-    return response.error === 'no-youtube-tab' ||
-      response.error === 'content-unavailable'
-      ? 'none'
-      : 'unknown';
+    return {
+      state:
+        response.error === 'no-youtube-tab' ||
+        response.error === 'content-unavailable'
+          ? 'none'
+          : 'unknown',
+      tabId: null,
+      videoId: null,
+    };
   }
   if (isVideoState(response)) {
-    return response.hasVideo && response.videoId !== null ? 'watch' : 'none';
+    const playable = response.hasVideo && response.videoId !== null;
+    return {
+      state: playable ? 'watch' : 'none',
+      tabId: response.tabId,
+      videoId: response.videoId,
+    };
   }
-  return 'unknown';
+  return { state: 'unknown', tabId: null, videoId: null };
+}
+
+async function readYouTubeState(
+  tabId: number,
+  videoId: string,
+  preferNativeVi: boolean,
+): Promise<PopupYouTubeState> {
+  const cacheKey = `${videoId}|${preferNativeVi ? 'native' : 'tlang'}`;
+  const cached = youtubeProbeCache.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const response = await withTimeout(
+    sendRouteMessage({
+      type: 'FETCH_TRANSCRIPT',
+      tabId,
+      videoId,
+      translateTo: 'vi',
+      preferNativeVi,
+    }),
+    YOUTUBE_PROBE_TIMEOUT_MS,
+  );
+  const outcome = classifyTranscriptResponse(response);
+  let state: PopupYouTubeState;
+  if (outcome.kind === 'success') {
+    state = videoCaptionState(outcome.result);
+  } else if (outcome.kind === 'failure') {
+    state = { kind: 'failure', reason: outcome.reason };
+  } else {
+    state = { kind: 'unknown' };
+  }
+
+  if (state.kind === 'native' || state.kind === 'tlang') {
+    youtubeProbeCache.set(cacheKey, state);
+  }
+  return state;
+}
+
+function videoCaptionState(
+  result: Extract<TranscriptResult, { ok: true }>,
+): PopupYouTubeState {
+  return result.translated === false
+    ? { kind: 'native' }
+    : { kind: 'tlang' };
 }
 
 async function readAiState(): Promise<PopupAiState> {
@@ -95,17 +187,40 @@ export function usePopupTranslationReadiness(
     let cancelled = false;
     setSnapshot(checkingPopupTranslationStatus(input.source));
 
-    const needsPlayer = input.source === 'youtube' || input.source === 'auto';
-    const needsAi =
-      input.source === 'ai' ||
-      (input.source === 'auto' && input.preferAiOverOnDevice);
-    const needsOnDevice = input.source === 'on-device';
-
     void (async () => {
-      const [player, ai, onDevice] = await Promise.all([
-        needsPlayer
-          ? readPlayerState()
-          : Promise.resolve<PopupPlayerState>('unknown'),
+      const needsPlayer =
+        input.source === 'youtube' || input.source === 'auto';
+      const player: PlayerProbe | null = needsPlayer
+        ? await readPlayerState()
+        : null;
+      if (cancelled) {
+        return;
+      }
+      const onWatch = player?.state === 'watch';
+      const video =
+        player !== null &&
+        player.state === 'watch' &&
+        player.tabId !== null &&
+        player.videoId !== null
+          ? { tabId: player.tabId, videoId: player.videoId }
+          : null;
+      const needsAi =
+        input.source === 'ai' ||
+        (input.source === 'auto' &&
+          input.preferAiOverOnDevice &&
+          onWatch);
+      const needsOnDevice =
+        input.source === 'on-device' ||
+        (input.source === 'auto' && onWatch);
+
+      const [youtube, ai, onDevice] = await Promise.all([
+        video !== null
+          ? readYouTubeState(
+              video.tabId,
+              video.videoId,
+              input.preferVietnameseCaptions,
+            )
+          : Promise.resolve<PopupYouTubeState | null>(null),
         needsAi ? readAiState() : Promise.resolve<PopupAiState | null>(null),
         needsOnDevice
           ? readOnDeviceState()
@@ -114,13 +229,15 @@ export function usePopupTranslationReadiness(
       if (cancelled) {
         return;
       }
+
       setSnapshot(
         popupTranslationReadiness({
           enabled: input.enabled,
           source: input.source,
           preferVietnameseCaptions: input.preferVietnameseCaptions,
           preferAiOverOnDevice: input.preferAiOverOnDevice,
-          player,
+          player: player?.state ?? 'unknown',
+          youtube,
           ai,
           onDevice,
         }),

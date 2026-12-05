@@ -15,11 +15,15 @@ function input(
     preferVietnameseCaptions: true,
     preferAiOverOnDevice: false,
     player: 'watch',
+    youtube: { kind: 'tlang' },
     ai: null,
     onDevice: null,
     ...overrides,
   };
 }
+
+const AI = { configured: true, providerLabel: 'OpenCode Go' };
+const NO_AI = { configured: false, providerLabel: 'OpenCode Go' };
 
 describe('popupTranslationReadiness', () => {
   it('starts with a checking row for the selected source', () => {
@@ -49,10 +53,10 @@ describe('popupTranslationReadiness', () => {
   it('asks for a video when no watch page is open', () => {
     for (const source of ['youtube', 'auto'] as const) {
       const none = popupTranslationReadiness(
-        input({ source, player: 'none' }),
+        input({ source, player: 'none', youtube: null }),
       );
       const unknown = popupTranslationReadiness(
-        input({ source, player: 'unknown' }),
+        input({ source, player: 'unknown', youtube: null }),
       );
 
       expect(none).toMatchObject({
@@ -68,22 +72,60 @@ describe('popupTranslationReadiness', () => {
     }
   });
 
-  it('shows the YouTube source ready on a watch page', () => {
-    const status = popupTranslationReadiness(input({ source: 'youtube' }));
+  it('shows the explicit YouTube native track', () => {
+    const status = popupTranslationReadiness(
+      input({ source: 'youtube', youtube: { kind: 'native' } }),
+    );
 
     expect(status).toMatchObject({
       status: 'ready',
       label: 'YouTube',
-      hint: 'Video đang mở dùng phụ đề/bản dịch tiếng Việt của YouTube.',
+      hint: 'Đang dùng phụ đề tiếng Việt có sẵn của video.',
+    });
+  });
+
+  it('shows the explicit YouTube tlang provenance', () => {
+    const status = popupTranslationReadiness(
+      input({ source: 'youtube', youtube: { kind: 'tlang' } }),
+    );
+
+    expect(status).toMatchObject({
+      status: 'ready',
+      label: 'YouTube',
+      hint: 'YouTube tự dịch từ phụ đề tiếng Anh (tlang=vi).',
+    });
+  });
+
+  it('shows the explicit YouTube failure reason', () => {
+    const status = popupTranslationReadiness(
+      input({
+        source: 'youtube',
+        youtube: { kind: 'failure', reason: 'no-captions' },
+      }),
+    );
+
+    expect(status).toMatchObject({
+      status: 'error',
+      label: 'Lỗi dịch',
+      hint: 'Video không có phụ đề để dịch.',
+    });
+  });
+
+  it('does not claim a source when the YouTube probe is unknown', () => {
+    const status = popupTranslationReadiness(
+      input({ source: 'youtube', youtube: { kind: 'unknown' } }),
+    );
+
+    expect(status).toMatchObject({
+      status: 'off',
+      label: 'Chưa kiểm tra được',
+      hint: 'Không tải được phụ đề YouTube để kiểm tra. Mở video rồi thử lại.',
     });
   });
 
   it('flags a missing AI key without offering a dead retry', () => {
     const status = popupTranslationReadiness(
-      input({
-        source: 'ai',
-        ai: { configured: false, providerLabel: 'OpenCode Go' },
-      }),
+      input({ source: 'ai', ai: NO_AI, youtube: null }),
     );
 
     expect(status).toMatchObject({
@@ -97,10 +139,7 @@ describe('popupTranslationReadiness', () => {
 
   it('shows the configured AI provider', () => {
     const status = popupTranslationReadiness(
-      input({
-        source: 'ai',
-        ai: { configured: true, providerLabel: 'OpenCode Go' },
-      }),
+      input({ source: 'ai', ai: AI, youtube: null }),
     );
 
     expect(status).toMatchObject({
@@ -152,7 +191,7 @@ describe('popupTranslationReadiness', () => {
     'maps the on-device %s state',
     (onDevice, expectedStatus, label, hint) => {
       const status = popupTranslationReadiness(
-        input({ source: 'on-device', onDevice }),
+        input({ source: 'on-device', onDevice, youtube: null }),
       );
 
       expect(status).toMatchObject({
@@ -164,58 +203,139 @@ describe('popupTranslationReadiness', () => {
     },
   );
 
-  it('describes the auto order with native VI and no AI preference', () => {
-    const status = popupTranslationReadiness(input());
-
-    expect(status.label).toBe('Tự động');
-    expect(status.hint).toBe(
-      'Phụ đề VI có sẵn → YouTube tự dịch → on-device.',
+  it('resolves Tự động to a native VI YouTube track', () => {
+    const status = popupTranslationReadiness(
+      input({ youtube: { kind: 'native' } }),
     );
+
+    expect(status).toMatchObject({
+      status: 'ready',
+      label: 'YouTube',
+      hint: 'Đang dùng phụ đề tiếng Việt có sẵn của video.',
+    });
   });
 
-  it('describes AI before YouTube translation when preferred', () => {
-    const configured = popupTranslationReadiness(
-      input({
-        preferAiOverOnDevice: true,
-        ai: { configured: true, providerLabel: 'OpenCode Go' },
-      }),
-    );
-    const missing = popupTranslationReadiness(
-      input({
-        preferAiOverOnDevice: true,
-        ai: { configured: false, providerLabel: 'OpenCode Go' },
-      }),
+  it('resolves Tự động to YouTube tlang and shows the exact provenance', () => {
+    const status = popupTranslationReadiness(
+      input({ youtube: { kind: 'tlang' } }),
     );
 
-    expect(configured.hint).toBe(
-      'Phụ đề VI có sẵn → AI (OpenCode Go) → YouTube tự dịch → on-device.',
-    );
-    expect(missing.hint).toBe(
-      'Phụ đề VI có sẵn → AI (chưa có key, bỏ qua) → YouTube tự dịch → on-device.',
-    );
+    expect(status).toMatchObject({
+      status: 'ready',
+      label: 'YouTube',
+      hint: 'YouTube tự dịch từ phụ đề tiếng Anh (tlang=vi).',
+    });
   });
 
-  it('skips the native VI step when the preference is off', () => {
-    const withoutAi = popupTranslationReadiness(
-      input({ preferVietnameseCaptions: false }),
-    );
-    const withAi = popupTranslationReadiness(
+  it('resolves Tự động to AI when preferred and configured', () => {
+    const status = popupTranslationReadiness(
       input({
-        preferVietnameseCaptions: false,
         preferAiOverOnDevice: true,
-        ai: { configured: true, providerLabel: 'OpenCode Go' },
+        ai: AI,
+        youtube: { kind: 'tlang' },
       }),
     );
 
-    expect(withoutAi.hint).toBe('YouTube tự dịch → on-device.');
-    expect(withAi.hint).toBe(
-      'AI (OpenCode Go) → YouTube tự dịch → on-device.',
+    expect(status).toMatchObject({
+      status: 'ready',
+      label: 'AI',
+      hint: 'AI sẽ dịch trước; YouTube tự dịch từ phụ đề tiếng Anh (tlang=vi) làm fallback.',
+    });
+  });
+
+  it('keeps YouTube tlang when AI is preferred but has no key', () => {
+    const status = popupTranslationReadiness(
+      input({
+        preferAiOverOnDevice: true,
+        ai: NO_AI,
+        youtube: { kind: 'tlang' },
+      }),
     );
+
+    expect(status).toMatchObject({
+      label: 'YouTube',
+      hint: 'YouTube tự dịch từ phụ đề tiếng Anh (tlang=vi).',
+    });
+  });
+
+  it('falls back to AI after a YouTube failure when preferred', () => {
+    const status = popupTranslationReadiness(
+      input({
+        preferAiOverOnDevice: true,
+        ai: AI,
+        youtube: { kind: 'failure', reason: 'no-captions' },
+      }),
+    );
+
+    expect(status).toMatchObject({
+      status: 'ready',
+      label: 'AI',
+      hint: 'YouTube không có bản dịch phù hợp; AI sẽ dịch.',
+    });
+  });
+
+  it('falls back to on-device after a YouTube failure', () => {
+    const available = popupTranslationReadiness(
+      input({
+        youtube: { kind: 'failure', reason: 'no-captions' },
+        onDevice: 'available',
+      }),
+    );
+    const downloadable = popupTranslationReadiness(
+      input({
+        youtube: { kind: 'failure', reason: 'no-captions' },
+        onDevice: 'downloadable',
+      }),
+    );
+    const unavailable = popupTranslationReadiness(
+      input({
+        youtube: { kind: 'failure', reason: 'no-captions' },
+        onDevice: 'unsupported',
+      }),
+    );
+
+    expect(available).toMatchObject({
+      status: 'ready',
+      label: 'On-device',
+      hint: 'Video không có phụ đề để dịch. Đang dịch trên máy.',
+    });
+    expect(downloadable).toMatchObject({
+      status: 'downloadable',
+      label: 'Cần tải gói',
+      hint: 'Video không có phụ đề để dịch. Cần tải gói on-device trong side panel → Dịch.',
+    });
+    expect(unavailable).toMatchObject({
+      status: 'error',
+      label: 'Không có nguồn dịch',
+      hint: 'Video không có phụ đề để dịch. On-device cũng không khả dụng.',
+    });
+  });
+
+  it('does not claim a source when the Tự động probe is unknown', () => {
+    const status = popupTranslationReadiness(
+      input({ youtube: { kind: 'unknown' } }),
+    );
+
+    expect(status).toMatchObject({
+      status: 'off',
+      label: 'Chưa rõ nguồn',
+      hint: 'Không kiểm tra được phụ đề YouTube; mở video rồi thử lại.',
+    });
+  });
+
+  it('stays checking while the YouTube probe is still null', () => {
+    const status = popupTranslationReadiness(input({ youtube: null }));
+
+    expect(status).toMatchObject({
+      status: 'checking',
+      label: 'Đang kiểm tra',
+      hint: 'Đang kiểm tra phụ đề YouTube…',
+    });
   });
 
   it('keeps the requested source and enabled state on the row', () => {
     const status = popupTranslationReadiness(
-      input({ source: 'youtube', enabled: true }),
+      input({ source: 'youtube', enabled: true, youtube: { kind: 'tlang' } }),
     );
 
     expect(status.enabled).toBe(true);
