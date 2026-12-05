@@ -39,8 +39,21 @@ describe('popupTranslationSettings', () => {
 
     expect(settings.status).toBe('ready');
     expect(settings.label).toBe('');
-    expect(settings.hint).toBeNull();
     expect(settings.action).toBeNull();
     expect(settings.progress).toBeNull();
+  });
+
+  it.each([
+    [
+      'auto',
+      'Tự động chọn nguồn; trạng thái dịch của video ở side panel.',
+    ],
+    ['on-device', 'Dịch trên máy, không gửi chữ ra ngoài.'],
+    ['youtube', 'Dùng bản dịch có sẵn của YouTube.'],
+    ['ai', 'Gửi câu đang chọn tới provider AI đã cấu hình.'],
+  ] as const)('explains the %s source without a live status', (source, hint) => {
+    const settings = popupTranslationSettings({ ...preference(), source });
+
+    expect(settings.hint).toBe(hint);
   });
 });
