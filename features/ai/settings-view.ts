@@ -65,7 +65,9 @@ export function aiSettingsView(input: {
   if (input.isManual) {
     return {
       showCatalog: false,
-      showModelIdInput: true,
+      // Manual settings render their own Model ID field; this fallback input
+      // belongs to a failed/empty catalog only.
+      showModelIdInput: false,
       showUsage: false,
       showEffort: false,
     };

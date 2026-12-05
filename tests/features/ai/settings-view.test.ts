@@ -108,7 +108,7 @@ describe('aiSettingsView', () => {
       }),
     ).toEqual({
       showCatalog: false,
-      showModelIdInput: true,
+      showModelIdInput: false,
       showUsage: false,
       showEffort: false,
     });
