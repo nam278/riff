@@ -703,6 +703,13 @@
     color-scheme: light;
   }
 
+  /* Tailwind v4 resets buttons to the default arrow; every Riff action is a
+     button, so keep the click affordance explicit across skins. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
   html,
   body,
   #root {
