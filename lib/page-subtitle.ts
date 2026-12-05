@@ -69,6 +69,7 @@ export type PageSubtitleSettings = {
 
 export function pickPageSubtitleSettings(
   settings: Settings,
+  aiSignature = '',
 ): PageSubtitleSettings {
   return {
     enabled: settings.pageSubtitle,
@@ -85,7 +86,7 @@ export function pickPageSubtitleSettings(
       vi: { ...settings.pageSubtitleStyle.vi },
       background: { ...settings.pageSubtitleStyle.background },
     },
-    lookup: pickPageLookupSettings(settings),
+    lookup: pickPageLookupSettings(settings, aiSignature),
   };
 }
 

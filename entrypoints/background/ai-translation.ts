@@ -9,19 +9,13 @@
  */
 
 import { AI_REQUEST_TIMEOUT_MS } from '@/features/ai/constants';
-import {
-  aiTranslationCacheKey,
-  buildAiTranslationMessages,
-  normalizeAiTranslation,
-} from '@/features/translation/ai-translation';
+import { aiTranslationCacheKey } from '@/features/translation/ai-translation';
 import {
   flushAiTranslationWrites,
   translateBatchWithAiCache,
   translateWithAiCache,
 } from '@/features/translation/ai-translation-cache';
 import {
-  aiFailureKind,
-  complete,
   createAiSessionId,
   getAiProvider,
   listModels,
@@ -31,6 +25,7 @@ import {
   type AiModel,
   type AiProvider,
 } from '@/lib/ai';
+import { requestAiGloss } from '@/features/lookup/ai-gloss';
 import { LookupGlossError } from '@/lib/lookup';
 import type { PageSubtitleAiBatchTarget } from '@/lib/page-subtitle';
 import { getRiffStorage } from '@/lib/storage';
@@ -299,25 +294,5 @@ export async function lookupGlossWithAi(text: string): Promise<string> {
     throw new LookupGlossError('not-configured');
   }
 
-  try {
-    const completion = await complete(config.provider, {
-      apiKey: config.apiKey,
-      model: config.model,
-      effort: config.effort,
-      messages: buildAiTranslationMessages(text),
-      sessionId,
-    });
-    const translation = normalizeAiTranslation(completion.text);
-    if (translation.length === 0) {
-      throw new LookupGlossError('failed');
-    }
-    return translation;
-  } catch (error) {
-    if (error instanceof LookupGlossError) {
-      throw error;
-    }
-    throw new LookupGlossError(
-      aiFailureKind(error) === 'not-configured' ? 'not-configured' : 'failed',
-    );
-  }
+  return requestAiGloss({ ...config, sessionId, text });
 }

@@ -311,11 +311,8 @@ function LookupBody({
       ) : null}
 
       <p className="text-[10px] font-bold text-muted-foreground">
-        Tra từ · dictionaryapi.dev
-        {lookupGlossSourceLabel(result.glossSource)
-          ? ` · nghĩa VI: ${lookupGlossSourceLabel(result.glossSource)}`
-          : ''}
-        {' · '}phát âm trên máy
+        Tra từ · dictionaryapi.dev · nghĩa VI:{' '}
+        {lookupGlossSourceLabel(result.glossSource)} · phát âm trên máy
       </p>
     </div>
   );

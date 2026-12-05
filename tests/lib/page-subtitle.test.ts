@@ -148,6 +148,7 @@ describe('pickPageSubtitleSettings', () => {
         translationEnabled: true,
         translationSource: 'ai',
         preferAiOverOnDevice: false,
+        aiSignature: '',
       },
     });
   });

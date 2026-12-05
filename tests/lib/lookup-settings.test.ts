@@ -6,6 +6,7 @@ import {
   isLookupSettingsResponse,
   isPageLookupEnabled,
   isPageLookupSettings,
+  lookupAiSignature,
   pickPageLookupSettings,
   samePageLookupSettings,
   type PageLookupSettings,
@@ -23,6 +24,7 @@ const SETTINGS: PageLookupSettings = {
   translationEnabled: false,
   translationSource: 'auto',
   preferAiOverOnDevice: false,
+  aiSignature: '',
 };
 
 describe('page lookup settings bridge', () => {
@@ -78,5 +80,28 @@ describe('page lookup settings bridge', () => {
     expect(
       samePageLookupSettings(SETTINGS, { ...SETTINGS, lookupPage: false }),
     ).toBe(false);
+    expect(
+      samePageLookupSettings(SETTINGS, { ...SETTINGS, aiSignature: 'x' }),
+    ).toBe(false);
+  });
+
+  it('fingerprints the AI config that can change a page gloss', () => {
+    const base = {
+      aiProvider: 'opencode-go',
+      aiModel: 'model',
+      aiEffort: 'low',
+    };
+    expect(lookupAiSignature(base, false)).not.toBe(
+      lookupAiSignature(base, true),
+    );
+    expect(lookupAiSignature({ ...base, aiModel: 'other' }, false)).not.toBe(
+      lookupAiSignature(base, false),
+    );
+    expect(
+      lookupAiSignature(
+        { ...base, aiManualBaseUrl: 'https://example.test/v1' },
+        false,
+      ),
+    ).not.toBe(lookupAiSignature(base, false));
   });
 });

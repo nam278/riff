@@ -21,7 +21,13 @@ export type PageLookupSettings = Pick<
   | 'translationEnabled'
   | 'translationSource'
   | 'preferAiOverOnDevice'
->;
+> & {
+  /**
+   * Provider/model/effort/key fingerprint. The content script cannot read the
+   * AI key, so the background computes this and a change busts the lookup cache.
+   */
+  aiSignature: string;
+};
 
 export type LookupSettingsRequest = { type: 'GET_LOOKUP_SETTINGS' };
 
@@ -49,9 +55,13 @@ const PAGE_LOOKUP_FIELDS = [
   'translationEnabled',
   'translationSource',
   'preferAiOverOnDevice',
+  'aiSignature',
 ] as const satisfies readonly (keyof PageLookupSettings)[];
 
-export function pickPageLookupSettings(settings: Settings): PageLookupSettings {
+export function pickPageLookupSettings(
+  settings: Settings,
+  aiSignature = '',
+): PageLookupSettings {
   return {
     lookupEnabled: settings.lookupEnabled,
     lookupSelection: settings.lookupSelection,
@@ -63,7 +73,29 @@ export function pickPageLookupSettings(settings: Settings): PageLookupSettings {
     translationEnabled: settings.translationEnabled,
     translationSource: settings.translationSource,
     preferAiOverOnDevice: settings.preferAiOverOnDevice,
+    aiSignature,
   };
+}
+
+/**
+ * Fingerprint the AI configuration that can change a lookup gloss: provider,
+ * model, effort, the optional manual base URL, and whether a key exists. The
+ * panel derives the same idea from its live `revision`; the page paths get this
+ * value from the background because content scripts cannot read the key.
+ */
+export function lookupAiSignature(
+  settings: Pick<Settings, 'aiProvider' | 'aiModel' | 'aiEffort'> & {
+    aiManualBaseUrl?: string;
+  },
+  keyConfigured: boolean,
+): string {
+  return [
+    settings.aiProvider,
+    settings.aiModel,
+    settings.aiEffort,
+    settings.aiManualBaseUrl ?? '',
+    keyConfigured ? 'key' : 'no-key',
+  ].join('|');
 }
 
 export function isPageLookupEnabled(settings: PageLookupSettings): boolean {
@@ -116,7 +148,8 @@ export function isPageLookupSettings(
     isThemeStyle(value.themeStyle) &&
     typeof value.translationEnabled === 'boolean' &&
     isTranslationSource(value.translationSource) &&
-    typeof value.preferAiOverOnDevice === 'boolean'
+    typeof value.preferAiOverOnDevice === 'boolean' &&
+    typeof value.aiSignature === 'string'
   );
 }
 

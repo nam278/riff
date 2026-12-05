@@ -2,16 +2,14 @@
 
 import type { LookupGlossHint, LookupGlossSource } from '@/lib/lookup';
 
-export function lookupGlossSourceLabel(
-  source: LookupGlossSource,
-): string | null {
+export function lookupGlossSourceLabel(source: LookupGlossSource): string {
   switch (source) {
     case 'ai':
       return 'AI';
     case 'on-device':
       return 'On-device';
     default:
-      return null;
+      return 'không có';
   }
 }
 

@@ -8,6 +8,10 @@
  */
 
 import {
+  readOnDeviceGloss,
+  translateOnDeviceGloss,
+} from '@/features/lookup/on-device-gloss';
+import {
   LookupError,
   LookupGlossError,
   isLookupAiGlossResponse,
@@ -21,12 +25,6 @@ import {
   type LookupTextOptions,
 } from '@/lib/lookup';
 import type { PageLookupSettings } from '@/lib/lookup-settings';
-import {
-  readOnDeviceTranslation,
-  sharedTranslatorClient,
-  writeOnDeviceTranslation,
-  type TranslatorAvailability,
-} from '@/lib/translation';
 
 async function dictionaryViaBackground(text: string): Promise<LookupDictionary> {
   const request: LookupDictionaryRequest = {
@@ -65,20 +63,6 @@ async function aiGlossViaBackground(text: string): Promise<string> {
   return response.translation;
 }
 
-/** Resolve availability without ever starting an on-device model download. */
-async function onDeviceAvailability(
-  client: ReturnType<typeof sharedTranslatorClient>,
-): Promise<TranslatorAvailability> {
-  if (client === null) {
-    return 'unavailable';
-  }
-  try {
-    return await client.availability();
-  } catch {
-    return 'unavailable';
-  }
-}
-
 /**
  * Full lookup for the page-wide overlay and the page subtitle strip. The
  * content script already owns the selection; only the user-chosen text leaves
@@ -88,49 +72,28 @@ export async function lookupForPage(
   text: string,
   settings: PageLookupSettings,
 ): Promise<LookupResult> {
-  const client = sharedTranslatorClient();
-  const availability = await onDeviceAvailability(client);
+  const gloss = await readOnDeviceGloss();
   const plan = resolveLookupGlossPlan({
     translationEnabled: settings.translationEnabled,
     source: settings.translationSource,
     preferAiOverOnDevice: settings.preferAiOverOnDevice,
-    onDeviceAvailable: availability === 'available',
+    onDeviceAvailable: gloss.availability === 'available',
   });
 
   const translate: LookupTextOptions['translate'] = async (source, value) => {
     if (source === 'ai') {
       return aiGlossViaBackground(value);
     }
-
-    if (client === null || availability !== 'available') {
-      throw new LookupGlossError('failed');
-    }
-    const cached = readOnDeviceTranslation(value);
-    if (cached !== undefined) {
-      return cached;
-    }
-    try {
-      const translated = await client.translate(value);
-      writeOnDeviceTranslation(value, translated);
-      return translated;
-    } catch {
-      throw new LookupGlossError('failed');
-    }
+    return translateOnDeviceGloss(gloss, value);
   };
 
   return lookupText(text, {
     plan,
     dictionary: dictionaryViaBackground,
     translate,
-    // The page script has no AI model catalog; key the cache by the effective
-    // source controls so a source switch re-runs the gloss.
-    cacheKey:
-      plan.primary === 'ai'
-        ? [
-            settings.translationEnabled,
-            settings.translationSource,
-            settings.preferAiOverOnDevice,
-          ].join('|')
-        : undefined,
+    // The page script cannot read the AI key/model; the background puts a
+    // signature in the settings slice so a key/provider/model change busts
+    // this cache exactly like the panel revision does.
+    cacheKey: plan.primary === 'ai' ? settings.aiSignature : undefined,
   });
 }

@@ -41,6 +41,7 @@ import {
 } from '../lib/lookup';
 import {
   isLookupSettingsRequest,
+  lookupAiSignature,
   pickPageLookupSettings,
   samePageLookupSettings,
   type LookupSettingsMessage,
@@ -314,14 +315,33 @@ function sendToTab(tabId: number, message: Msg): Promise<unknown> {
   });
 }
 
+async function readAiSignature(
+  settings: Parameters<typeof lookupAiSignature>[0],
+): Promise<string> {
+  let keyConfigured = false;
+  try {
+    keyConfigured =
+      (await getRiffStorage().getAiKey(settings.aiProvider)) !== null;
+  } catch {
+    // Treat an unreadable key as absent; lookup reports the actionable hint.
+  }
+  return lookupAiSignature(settings, keyConfigured);
+}
+
 async function readLookupSettings(): Promise<PageLookupSettings> {
   const index = await getRiffStorage().getIndex();
-  return pickPageLookupSettings(index.settings);
+  return pickPageLookupSettings(
+    index.settings,
+    await readAiSignature(index.settings),
+  );
 }
 
 async function readPageSubtitleSettings(): Promise<PageSubtitleSettings> {
   const index = await getRiffStorage().getIndex();
-  return pickPageSubtitleSettings(index.settings);
+  return pickPageSubtitleSettings(
+    index.settings,
+    await readAiSignature(index.settings),
+  );
 }
 
 async function readInPagePanelSettings(): Promise<InPagePanelSettings> {
@@ -364,9 +384,7 @@ async function broadcastInPagePanelSettings(): Promise<void> {
 
 async function broadcastPageSubtitleSettings(): Promise<void> {
   try {
-    const settings = pickPageSubtitleSettings(
-      (await getRiffStorage().getIndex()).settings,
-    );
+    const settings = await readPageSubtitleSettings();
     if (
       lastPageSubtitleSettings !== null &&
       samePageSubtitleSettings(lastPageSubtitleSettings, settings)
@@ -403,9 +421,7 @@ function isYouTubeUrl(url: string | undefined): boolean {
 
 async function broadcastLookupSettings(): Promise<void> {
   try {
-    const settings = pickPageLookupSettings(
-      (await getRiffStorage().getIndex()).settings,
-    );
+    const settings = await readLookupSettings();
     if (
       lastLookupSettings !== null &&
       samePageLookupSettings(lastLookupSettings, settings)
