@@ -683,6 +683,8 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
         if (outcome?.kind === 'success' && outcome.result.translated !== false) {
           setYoutubeFallbackCues({ videoId, segments: outcome.result.segments });
         }
+      } catch {
+        // Best-effort gap fill; the list moves on to on-device.
       } finally {
         if (youtubeFallbackPendingKeyRef.current === cuesKey) {
           youtubeFallbackPendingKeyRef.current = null;
