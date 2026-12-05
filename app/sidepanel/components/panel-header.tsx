@@ -5,6 +5,7 @@ import { TranslationBar } from '@/components/TranslationBar';
 import { Button } from '@/components/ui/button';
 import { SavedVideosDialog } from '@/features/session/components/SavedVideosDialog';
 import { VideoHeader } from '@/features/session/components/VideoHeader';
+import { headerProgress } from '@/features/session/header-progress';
 import type { PracticeMode } from '@/lib/modes';
 
 import type { PanelController } from '../use-panel-controller';
@@ -22,6 +23,7 @@ const MODE_ICONS: Record<PracticeMode, LucideIcon> = {
 export function PanelHeader({ panel }: PanelHeaderProps) {
   const {
     badge,
+    dictation,
     handleModeChange,
     headerLoading,
     mode,
@@ -37,6 +39,14 @@ export function PanelHeader({ panel }: PanelHeaderProps) {
   } = panel;
 
   const ModeIcon = MODE_ICONS[mode];
+  const progress = headerProgress({
+    drill: modeCapabilities.drill,
+    dictation: modeCapabilities.dictation,
+    practiced,
+    riffCount,
+    attempted: dictation.summary.attempted,
+    total: dictation.summary.total,
+  });
 
   return (
     <header className="shrink-0 px-3 pt-2.5">
@@ -75,8 +85,7 @@ export function PanelHeader({ panel }: PanelHeaderProps) {
           channel={view.video?.channel ?? null}
           durationMs={view.video?.durationMs ?? view.durationMs}
           loading={headerLoading}
-          practiced={practiced}
-          riffCount={riffCount}
+          progress={progress}
           thumbnailUrl={thumbnailUrl}
           title={view.video?.title ?? null}
         />
