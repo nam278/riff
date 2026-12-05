@@ -20,7 +20,10 @@ import type { Take } from '@/lib/recorder';
 import { canStartRecording, canStartTake2, pickActiveTake, pruneTakeSelection } from './rules';
 import type { PanelState } from './use-panel-state';
 
-export function usePanelDrill(state: PanelState) {
+export function usePanelDrill(
+  state: PanelState,
+  options: { inPageFrame: boolean },
+) {
   const {
     controlsDisabled,
     modeCapabilities,
@@ -40,6 +43,7 @@ export function usePanelDrill(state: PanelState) {
   const recorder = useRecorder({
     riffDurationMs,
     disabled: controlsDisabled || range === null,
+    inPageFrame: options.inPageFrame,
     onDrillEvent: drill.dispatch,
     onRecordingAborted: drill.rearm,
     stopVideo: session.stopRiff,

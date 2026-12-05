@@ -21,6 +21,7 @@ import { isTransientTranscriptFailure } from '../../lib/transcript-retry';
 
 const ROUTE_ERROR_CODES = new Set<RouteErrorCode>([
   'no-youtube-tab',
+  'not-watch-page',
   'content-unavailable',
   'invalid-message',
   'route-failed',

@@ -1,6 +1,6 @@
 # Riff Privacy Policy
 
-**Last updated:** 3 December 2026
+**Last updated:** 5 December 2026
 
 Riff is a Chrome extension for practising English with YouTube videos. There is no
 Riff account and no Riff server. This policy explains what data Riff handles, where
@@ -23,13 +23,13 @@ Riff uses `chrome.storage.local` (and `localStorage` for the theme mirror) to st
   placement and style, and theme;
 - saved videos, progress, riff status, and loop marks;
 - cached transcripts (up to 7 days) and the current video/transcript state used by
-  the open side panel;
+  the open panel;
 - your own OpenCode Go API key, if you add one, in the extension's trusted local
   storage;
 - AI translation cache (up to 30 days, capped at 50 videos and 2,000 entries per
   video).
 
-Dictation sessions stay in the side panel's memory and are not written to storage.
+Dictation sessions stay in the panel's memory and are not written to storage.
 You can delete saved videos/progress in the extension, clear the AI cache in
 Settings, remove the API key, or uninstall the extension to remove its local data.
 
@@ -56,7 +56,7 @@ for the features you use:
 - **`/btw` chat (optional).** When enabled and configured, your question, the
   context you choose (current sentence or full transcript, truncated), and an
   optional custom system prompt are sent to OpenCode Go. Chat history stays in the
-  side panel's memory and is not stored.
+  panel's memory and is not stored.
 - **On-device translation and speech.** Translation through Chrome's Translator API
   and pronunciation through the browser's speech synthesis stay on your device,
   subject to Chrome's implementation. YouTube translation reuses YouTube's caption
@@ -69,7 +69,14 @@ security, legal compliance, or with your consent.
 ## Permissions
 
 - **`storage`** — save settings, saved videos, progress, and local caches.
-- **`sidePanel`** — show Riff's main UI in Chrome's side panel.
+- **`sidePanel`** — show Riff's main UI in Chrome's side panel. On a YouTube
+  watch page you can instead dock the same panel beside the video from the
+  toolbar popup (**Hiện trên trang**); only one panel runs at a time.
+- **`sidepanel.html` as a web-accessible resource on `youtube.com`** — lets the
+  in-page panel host load Riff's own panel document as a cross-origin iframe.
+  The page cannot read the iframe's contents or Riff's extension storage; the
+  host uses a closed shadow root and mounts only after you choose **Hiện trên
+  trang**. This adds no host permission and no outbound data path.
 - **`youtube.com`** — read captions and player state and show the subtitle strip.
 - **`dictionaryapi.dev` and `api.mymemory.translated.net`** — look up text you
   select.

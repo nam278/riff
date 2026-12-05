@@ -7,9 +7,11 @@ import {
   MAX_TAKES,
   MIC_CONSTRAINTS,
   RECORDER_AUDIO_BITS_PER_SECOND,
+  MIC_IMMEDIATE_REJECTION_MS,
   audioSettingsWarning,
   autoStopMs,
   classifyMicError,
+  classifyMicFailure,
   collectRecorderChunk,
   compareTakeDuration,
   createRecorderState,
@@ -130,6 +132,104 @@ describe('compareTakeDuration', () => {
     expect(compareTakeDuration(5200, 5000).direction).toBe('close');
     expect(compareTakeDuration(5200, 5000).text).toContain('gần bằng');
     expect(compareTakeDuration(Number.NaN, 5000).direction).toBe('close');
+  });
+});
+
+describe('classifyMicFailure (in-page Permissions-Policy fallback)', () => {
+  it('flags the page policy even when the rejection took a while', () => {
+    expect(
+      classifyMicFailure({
+        errorName: 'NotAllowedError',
+        microphoneAllowed: false,
+        permissionState: 'prompt',
+        elapsedMs: 5000,
+      }),
+    ).toBe('policy-blocked');
+  });
+
+  it('flags an immediate NotAllowed without a possible prompt', () => {
+    expect(
+      classifyMicFailure({
+        errorName: 'NotAllowedError',
+        microphoneAllowed: null,
+        permissionState: 'prompt',
+        elapsedMs: MIC_IMMEDIATE_REJECTION_MS,
+      }),
+    ).toBe('policy-blocked');
+    // A granted extension can reject at once only when something above the
+    // extension (the page policy) blocks the iframe.
+    expect(
+      classifyMicFailure({
+        errorName: 'NotAllowedError',
+        microphoneAllowed: null,
+        permissionState: 'granted',
+        elapsedMs: 2,
+      }),
+    ).toBe('policy-blocked');
+  });
+
+  it('keeps a normal user denial a denial', () => {
+    expect(
+      classifyMicFailure({
+        errorName: 'NotAllowedError',
+        microphoneAllowed: true,
+        permissionState: 'prompt',
+        elapsedMs: MIC_IMMEDIATE_REJECTION_MS + 1,
+      }),
+    ).toBe('denied');
+    // The prompt itself takes human time; a slow rejection is a choice.
+    expect(
+      classifyMicFailure({
+        errorName: 'NotAllowedError',
+        microphoneAllowed: null,
+        permissionState: 'prompt',
+        elapsedMs: 8000,
+      }),
+    ).toBe('denied');
+    // A remembered block rejects immediately but is still the learner's denial.
+    expect(
+      classifyMicFailure({
+        errorName: 'NotAllowedError',
+        microphoneAllowed: null,
+        permissionState: 'denied',
+        elapsedMs: 2,
+      }),
+    ).toBe('denied');
+    // When the policy API says the mic is allowed, an immediate rejection is
+    // not the page policy; keep the existing denial recovery path.
+    expect(
+      classifyMicFailure({
+        errorName: 'NotAllowedError',
+        microphoneAllowed: true,
+        permissionState: 'prompt',
+        elapsedMs: 2,
+      }),
+    ).toBe('denied');
+  });
+
+  it('keeps hardware and unknown failures unchanged', () => {
+    expect(
+      classifyMicFailure({
+        errorName: 'NotFoundError',
+        microphoneAllowed: false,
+      }),
+    ).toBe('not-found');
+    expect(
+      classifyMicFailure({
+        errorName: 'OverconstrainedError',
+        microphoneAllowed: false,
+      }),
+    ).toBe('failed');
+    expect(
+      classifyMicFailure({ errorName: undefined, microphoneAllowed: null }),
+    ).toBe('failed');
+    expect(
+      classifyMicFailure({
+        errorName: 'NotAllowedError',
+        microphoneAllowed: null,
+        elapsedMs: null,
+      }),
+    ).toBe('denied');
   });
 });
 
@@ -346,6 +446,16 @@ describe('recorderReduce', () => {
 
     state = apply(state, { type: 'CANCEL' });
     expect(state).toEqual(createRecorderState());
+  });
+
+  it('records a policy-blocked mic as its own error, not a denial', () => {
+    const state = apply(createRecorderState(), { type: 'MIC_POLICY_BLOCKED' });
+
+    expect(state).toEqual({ stage: 'idle', error: 'mic-policy-blocked' });
+    expect(recorderErrorMessage('mic-policy-blocked')).toContain('side panel');
+    expect(recorderErrorMessage('mic-policy-blocked')).not.toBe(
+      recorderErrorMessage('mic-denied'),
+    );
   });
 
   it('clears a stale error without touching the stage', () => {

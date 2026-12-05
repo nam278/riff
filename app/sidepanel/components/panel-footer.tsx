@@ -29,6 +29,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     manualDisabled,
     modeCapabilities,
     nextRiffId,
+    onRecordInSidePanel,
     range,
     ratingDisabled,
     recorder,
@@ -120,6 +121,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       onNext={handleNext}
       onOpenManual={handleOpenManual}
       onOpenMicSettings={recorder.openSettings}
+      onRecordInSidePanel={onRecordInSidePanel}
       onPlay={handlePlay}
       onPlaySequence={() => {
         if (!controlsDisabled) {

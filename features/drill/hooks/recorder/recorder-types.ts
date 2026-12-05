@@ -15,6 +15,12 @@ export type UseRecorderOptions = {
   /** Riff length in media milliseconds; drives the auto-stop cap. */
   riffDurationMs: number;
   disabled: boolean;
+  /**
+   * v1.24: the host's `sidepanel.html?surface=in-page` iframe. Only there can
+   * a page Permissions-Policy block the mic, so only there does the recorder
+   * classify that separate failure.
+   */
+  inPageFrame: boolean;
   onDrillEvent: (event: DrillEvent) => void;
   onRecordingAborted: () => void;
   stopVideo: () => Promise<void>;

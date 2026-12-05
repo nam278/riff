@@ -25,6 +25,7 @@ import type {
   TranscriptResult,
   VideoState,
 } from './messages';
+import { isYouTubeWatchUrl } from './youtube';
 
 /** The slice of `chrome.tabs.Tab` the router needs. */
 export type RouterTab = { id?: number; url?: string };
@@ -51,6 +52,8 @@ const COMMAND_TYPES = new Set<Msg['type']>([
   'SET_RATE',
   'SEEK_TO',
   'FETCH_TRANSCRIPT',
+  'OPEN_IN_PAGE_PANEL',
+  'CLOSE_IN_PAGE_PANEL',
 ]);
 
 const LOOP_PHASES = new Set(['playing', 'gap', 'done']);
@@ -212,6 +215,19 @@ async function routeCommand(
   message: Msg,
   ports: RouterPorts,
 ): Promise<RouteResponse> {
+  // The in-page host exists only on `/watch`, so these commands get a stricter
+  // resolution than the player commands (which also work on Shorts/embeds).
+  if (
+    message.type === 'OPEN_IN_PAGE_PANEL' ||
+    message.type === 'CLOSE_IN_PAGE_PANEL'
+  ) {
+    const tab = await resolveWatchTab(message.tabId, ports);
+    if (!tab.ok) {
+      return tab;
+    }
+    return routeCommandAck(tab.tabId, message, ports);
+  }
+
   const tab = await resolveYouTubeTab(message.tabId, ports);
   if (!tab.ok) {
     return tab;
@@ -229,32 +245,58 @@ async function routeCommand(
 
 type ResolvedTab = { ok: true; tabId: number } | RouteError;
 
-async function resolveYouTubeTab(
+/**
+ * Resolve exactly one tab. An explicit `tabId` is used as given (a tab object
+ * with a different id would mean it navigated); the active tab contributes its
+ * own id. A dead id and a failed query both mean "no tab", never a blind send.
+ */
+async function lookupTab(
   tabId: number | undefined,
   ports: RouterPorts,
-): Promise<ResolvedTab> {
+): Promise<{ tab: RouterTab; tabId: number } | null> {
   if (typeof tabId === 'number') {
     try {
       const tab = await ports.getTab(tabId);
-      if (tab && isYouTubeTabUrl(tab.url)) {
-        return { ok: true, tabId };
-      }
+      return tab ? { tab, tabId } : null;
     } catch {
-      // Stale tab id (window closed, tab navigated away): never send blindly.
+      return null;
     }
-    return { ok: false, error: 'no-youtube-tab' };
   }
 
   try {
     const tab = await ports.queryActiveTab();
-    if (tab && typeof tab.id === 'number' && isYouTubeTabUrl(tab.url)) {
-      return { ok: true, tabId: tab.id };
+    if (tab && typeof tab.id === 'number') {
+      return { tab, tabId: tab.id };
     }
   } catch {
-    // Treat a failed query the same as no usable YouTube tab.
+    // Treat a failed query the same as no usable tab.
   }
+  return null;
+}
 
+async function resolveYouTubeTab(
+  tabId: number | undefined,
+  ports: RouterPorts,
+): Promise<ResolvedTab> {
+  const found = await lookupTab(tabId, ports);
+  if (found && isYouTubeTabUrl(found.tab.url)) {
+    return { ok: true, tabId: found.tabId };
+  }
   return { ok: false, error: 'no-youtube-tab' };
+}
+
+async function resolveWatchTab(
+  tabId: number | undefined,
+  ports: RouterPorts,
+): Promise<ResolvedTab> {
+  const found = await lookupTab(tabId, ports);
+  if (!found || !isYouTubeTabUrl(found.tab.url)) {
+    return { ok: false, error: 'no-youtube-tab' };
+  }
+  if (!isYouTubeWatchUrl(found.tab.url ?? '')) {
+    return { ok: false, error: 'not-watch-page' };
+  }
+  return { ok: true, tabId: found.tabId };
 }
 
 function isYouTubeTabUrl(value: string | undefined): boolean {

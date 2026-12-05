@@ -55,11 +55,40 @@ export const ABA_GAP_MS = 400;
 /** Longest time to leave the mic-permission page open before giving up. */
 export const MIC_PROMPT_TIMEOUT_MS = 120_000;
 
+/**
+ * A real permission prompt needs human reading time; a `getUserMedia`
+ * rejection under this threshold means Chrome never showed one. v1.24 uses
+ * this to tell a page policy block from a learner's denial in the in-page
+ * iframe when the Permissions-Policy API is unavailable.
+ */
+export const MIC_IMMEDIATE_REJECTION_MS = 250;
+
 /** Takes within this window of the riff length read as "gần bằng". */
 export const DURATION_CLOSE_MS = 300;
 
 export type MicPermissionState = 'granted' | 'denied' | 'prompt' | 'unknown';
 export type MicErrorKind = MicPermissionFailureReason;
+
+/** v1.24: an in-page iframe adds the page-policy block to the mic failures. */
+export type MicFailureKind = MicErrorKind | 'policy-blocked';
+
+/**
+ * One `getUserMedia` rejection plus the context that separates a page policy
+ * block from a learner denial. Pure inputs so Vitest covers the decision
+ * without Chrome or a DOM (v1.24, issue #88).
+ */
+export type MicFailureContext = {
+  errorName: string | null | undefined;
+  /**
+   * `document.permissionsPolicy.allowsFeature('microphone')` (or the legacy
+   * `featurePolicy`), `null` when neither API exists.
+   */
+  microphoneAllowed: boolean | null;
+  /** `navigator.permissions.query` state at failure; `unknown` if unread. */
+  permissionState?: MicPermissionState;
+  /** Time from the `getUserMedia` call to its rejection, in milliseconds. */
+  elapsedMs?: number | null;
+};
 
 export type Take = {
   id: number;
@@ -158,6 +187,55 @@ export function classifyMicError(
     default:
       return 'failed';
   }
+}
+
+function isImmediateRejection(elapsedMs: number | null | undefined): boolean {
+  return (
+    typeof elapsedMs === 'number' &&
+    Number.isFinite(elapsedMs) &&
+    elapsedMs >= 0 &&
+    elapsedMs <= MIC_IMMEDIATE_REJECTION_MS
+  );
+}
+
+/**
+ * v1.24: a YouTube Permissions-Policy can block the mic in the embedded
+ * side-panel iframe even though `allow="microphone"` delegates it. That
+ * failure arrives as `NotAllowedError` exactly like a learner's denial, so it
+ * needs the page policy plus a prompt-possible signal:
+ *
+ *   - `allowsFeature('microphone') === false` is the cause, whatever the delay;
+ *   - without that API, a rejection too fast for any prompt is the fallback
+ *     signal, but only while a prompt was actually possible (`prompt`/`granted`,
+ *     never a remembered `denied`) and never when the policy says the mic is
+ *     allowed. A slow rejection keeps the existing denial path.
+ *
+ * Hardware and unknown errors keep their old classification.
+ */
+export function classifyMicFailure(
+  context: MicFailureContext,
+): MicFailureKind {
+  const kind = classifyMicError({ name: context.errorName ?? undefined });
+  if (kind !== 'denied') {
+    return kind;
+  }
+
+  if (context.microphoneAllowed === false) {
+    return 'policy-blocked';
+  }
+
+  const promptPossible =
+    context.permissionState === 'prompt' ||
+    context.permissionState === 'granted';
+  if (
+    context.microphoneAllowed === null &&
+    promptPossible &&
+    isImmediateRejection(context.elapsedMs)
+  ) {
+    return 'policy-blocked';
+  }
+
+  return 'denied';
 }
 
 export function micPermissionFromState(state: string): MicPermissionState {
@@ -391,6 +469,8 @@ export type RecorderError =
   | 'mic-denied'
   | 'mic-not-found'
   | 'mic-failed'
+  /** The embedding page's Permissions-Policy blocks the mic in the iframe. */
+  | 'mic-policy-blocked'
   | 'pause-timeout'
   | 'start-failed'
   | 'no-video';
@@ -404,6 +484,7 @@ export type RecorderEvent =
   | { type: 'REQUEST_PERMISSION' }
   | { type: 'PERMISSION_GRANTED' }
   | { type: 'MIC_DENIED'; error?: MicErrorKind }
+  | { type: 'MIC_POLICY_BLOCKED' }
   | { type: 'PAUSE_CONFIRMED' }
   | { type: 'RECORDER_STARTED' }
   | { type: 'STOP_REQUESTED' }
@@ -454,6 +535,11 @@ export function recorderReduce(
             stage: 'idle',
             error: deniedError(event.error),
           };
+
+    case 'MIC_POLICY_BLOCKED':
+      return state.stage === 'saving'
+        ? state
+        : { stage: 'idle', error: 'mic-policy-blocked' };
 
     case 'PAUSE_CONFIRMED':
       return state.stage === 'waiting-pause'
@@ -512,6 +598,8 @@ export function recorderErrorMessage(error: RecorderError): string {
       return 'Không tìm thấy micro. Kiểm tra thiết bị rồi bấm Nói lại hoặc Nghe mẫu để thử lại.';
     case 'mic-failed':
       return 'Không mở được micro. Bấm Nói lại hoặc Nghe mẫu để thử lại.';
+    case 'mic-policy-blocked':
+      return 'YouTube chặn micro trong panel nhúng. Ghi trong side panel Chrome để tiếp tục.';
     case 'pause-timeout':
       return 'Không dừng được video trước khi thu — bấm Nói lại để thử lại.';
     case 'start-failed':

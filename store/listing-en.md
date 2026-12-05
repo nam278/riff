@@ -16,7 +16,7 @@ Turn YouTube videos into short speaking drills with bilingual subtitles, dictati
 ```text
 Riff turns any YouTube video with English captions into a speaking drill.
 
-Watch the video with a bilingual subtitle row under the player, or open the side panel to work sentence by sentence. Click the Riff icon for a quick Settings popup, then **Mở side panel**:
+Watch the video with a bilingual subtitle row under the player, or open the full panel in Chrome's side panel. On a YouTube watch page, click the Riff icon and choose **Hiện trên trang** to dock the same panel beside the video: drag its left edge to resize, and close it when you're done. The quick Settings popup still has everything, plus **Mở side panel**:
 
 • Luyện (repeat-after) — play one 4–12 second riff, record yourself, then compare with the original.
 • Xem (watch) — play continuously with transcript highlight and click-to-seek.
@@ -33,6 +33,7 @@ Local-first and private
 
 • No Riff account, no Riff server, no analytics and no ads.
 • Settings, saved videos, progress and transcripts stay in Chrome local storage.
+• The optional in-page panel is Riff's own extension iframe on youtube.com; the page cannot read it.
 • Word lookup, AI translation and /btw chat are the only outbound text paths. AI uses your own OpenCode Go key and sends text only when you choose it.
 
 Riff is free, open source (MIT), and works in Chrome 114+ on youtube.com. It needs a video with English captions; videos without captions can still be drilled manually with A/B points.

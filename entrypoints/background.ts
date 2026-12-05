@@ -22,6 +22,15 @@ import {
   type RouterPorts,
 } from '../lib/background-router';
 import {
+  clampInPagePanelWidth,
+  isInPagePanelSettingsRequest,
+  isInPagePanelWidthRequest,
+  pickInPagePanelSettings,
+  sameInPagePanelSettings,
+  type InPagePanelSettings,
+  type InPagePanelSettingsMessage,
+} from '../lib/in-page-panel';
+import {
   LookupError,
   isLookupRequest,
   lookupText,
@@ -54,6 +63,7 @@ import {
 
 let lastLookupSettings: PageLookupSettings | null = null;
 let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
+let lastInPagePanelSettings: InPagePanelSettings | null = null;
 let settingsBroadcastChain: Promise<void> = Promise.resolve();
 
 export default defineBackground(() => {
@@ -99,6 +109,7 @@ async function broadcastSettings(): Promise<void> {
   await Promise.all([
     broadcastLookupSettings(),
     broadcastPageSubtitleSettings(),
+    broadcastInPagePanelSettings(),
   ]);
 }
 
@@ -141,6 +152,31 @@ function handleMessage(
       (settings) => sendResponse({ ok: true, settings }),
       () => sendResponse({ ok: false, error: 'unavailable' }),
     );
+    return true;
+  }
+
+  // The in-page panel host cannot read the trusted storage area. It asks for
+  // the surface/width slice on an explicit open and follows the broadcast
+  // fired by the worker's storage.onChanged listener.
+  if (isInPagePanelSettingsRequest(message)) {
+    void readInPagePanelSettings().then(
+      (settings) => sendResponse({ ok: true, settings }),
+      () => sendResponse({ ok: false, error: 'unavailable' }),
+    );
+    return true;
+  }
+
+  // The host clamps before sending; this boundary clamps again so a malformed
+  // content script can never persist an out-of-range width.
+  if (isInPagePanelWidthRequest(message)) {
+    void getRiffStorage()
+      .updateSettings({
+        inPagePanelWidth: clampInPagePanelWidth(message.width),
+      })
+      .then(
+        () => sendResponse({ ok: true }),
+        () => sendResponse({ ok: false, error: 'unavailable' }),
+      );
     return true;
   }
 
@@ -258,6 +294,44 @@ async function readLookupSettings(): Promise<PageLookupSettings> {
 async function readPageSubtitleSettings(): Promise<PageSubtitleSettings> {
   const index = await getRiffStorage().getIndex();
   return pickPageSubtitleSettings(index.settings);
+}
+
+async function readInPagePanelSettings(): Promise<InPagePanelSettings> {
+  const index = await getRiffStorage().getIndex();
+  return pickInPagePanelSettings(index.settings);
+}
+
+async function broadcastInPagePanelSettings(): Promise<void> {
+  try {
+    const settings = await readInPagePanelSettings();
+    if (
+      lastInPagePanelSettings !== null &&
+      sameInPagePanelSettings(lastInPagePanelSettings, settings)
+    ) {
+      return;
+    }
+    lastInPagePanelSettings = settings;
+
+    const message: InPagePanelSettingsMessage = {
+      type: 'IN_PAGE_PANEL_SETTINGS_CHANGED',
+      settings,
+    };
+    const tabs = await chrome.tabs.query({});
+    await Promise.all(
+      tabs.map(async (tab) => {
+        if (typeof tab.id !== 'number' || !isYouTubeUrl(tab.url)) {
+          return;
+        }
+        try {
+          await chrome.tabs.sendMessage(tab.id, message);
+        } catch {
+          // The tab has no in-page host or is already gone.
+        }
+      }),
+    );
+  } catch {
+    // A transient storage/tab error must not break the next index change.
+  }
 }
 
 async function broadcastPageSubtitleSettings(): Promise<void> {

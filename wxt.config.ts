@@ -22,5 +22,15 @@ export default defineConfig({
     action: {
       default_title: 'Open Riff',
     },
+    // The in-page host embeds the existing side panel app from a YouTube
+    // content script. Keep the exposure scoped to YouTube (the host itself
+    // only mounts on `/watch`); the iframe is cross-origin, so the page cannot
+    // read the panel's extension storage.
+    web_accessible_resources: [
+      {
+        resources: ['sidepanel.html'],
+        matches: ['https://www.youtube.com/*'],
+      },
+    ],
   },
 });

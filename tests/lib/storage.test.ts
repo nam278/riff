@@ -28,6 +28,11 @@ import {
   type VideoRecord,
 } from '@/lib/storage';
 import {
+  DEFAULT_IN_PAGE_PANEL_WIDTH,
+  IN_PAGE_PANEL_WIDTH_MAX,
+  IN_PAGE_PANEL_WIDTH_MIN,
+} from '@/lib/in-page-panel';
+import {
   DEFAULT_PAGE_SUBTITLE_STYLE,
   type PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
@@ -1170,6 +1175,27 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.aiBtwSystemPrompt).toBe('');
   });
 
+  it('defaults the panel surface and width for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.panelSurface;
+    delete legacySettings.inPagePanelWidth;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.panelSurface).toBe('side');
+    expect(index.settings.inPagePanelWidth).toBe(DEFAULT_IN_PAGE_PANEL_WIDTH);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');
@@ -1732,6 +1758,55 @@ describe('settings updates', () => {
       theme: 'dark',
       defaultRepeats: 5,
     });
+  });
+
+  it('persists the panel surface and width so broadcasts see the change', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({
+      panelSurface: 'in-page',
+      inPagePanelWidth: 480,
+    });
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.panelSurface).toBe('in-page');
+    expect(settings.inPagePanelWidth).toBe(480);
+    // The background relays settings whenever the `index` key changes.
+    expect(area.setCalls.some((keys) => keys.includes(INDEX_KEY))).toBe(true);
+    expect(area.data.get(INDEX_KEY)).toMatchObject({
+      settings: { panelSurface: 'in-page', inPagePanelWidth: 480 },
+    });
+  });
+
+  it('rejects unknown surfaces and out-of-bounds or fractional widths', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({
+      panelSurface: 'in-page',
+      inPagePanelWidth: 480,
+    });
+
+    for (const panelSurface of ['overlay', 'inpage', ''] as const) {
+      await expect(
+        storage.updateSettings({ panelSurface: panelSurface as never }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+    }
+    for (const inPagePanelWidth of [
+      IN_PAGE_PANEL_WIDTH_MIN - 1,
+      IN_PAGE_PANEL_WIDTH_MAX + 1,
+      400.5,
+      Number.NaN,
+    ]) {
+      await expect(
+        storage.updateSettings({ inPagePanelWidth: inPagePanelWidth as never }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+    }
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.panelSurface).toBe('in-page');
+    expect(settings.inPagePanelWidth).toBe(480);
   });
 
   it('keeps video ids when a settings write races a video write', async () => {

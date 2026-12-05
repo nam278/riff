@@ -2,7 +2,7 @@
 
 Luyện tiếng Anh bằng những đoạn lời nói thật, ngắn — ngay trên YouTube.
 
-Extension Chrome: mở video → side panel lấy caption và chia câu → nghe một riff → ghi âm nhắc lại → so với bản gốc. Bật bản dịch EN–VI để hiểu nghĩa từng câu; chuyển sang **Xem** để phát liên tục như YouTube với transcript highlight và bấm câu để tua; chuyển sang **Nghe chép** để nghe từng câu và gõ lại, được chấm theo từ. Bôi đen một từ/cụm trong transcript hoặc trên bất kỳ trang web nào để tra nghĩa ngay tại chỗ. Phụ đề trên trang mặc định nằm dưới player; bật **Phụ đề trong video** trong Cài đặt → Phụ đề để đưa vào player như caption YouTube, đồng thời chỉnh được font/weight/italic/màu/cỡ/shadow cho EN và VI cùng nền.
+Extension Chrome: mở video → panel lấy caption và chia câu → nghe một riff → ghi âm nhắc lại → so với bản gốc. Panel luyện chạy trong **side panel Chrome** hoặc **dock ngay trong trang YouTube** (v1.24: popup → **Hiện trên trang**); cả hai là cùng một app, chỉ một surface hoạt động. Bật bản dịch EN–VI để hiểu nghĩa từng câu; chuyển sang **Xem** để phát liên tục như YouTube với transcript highlight và bấm câu để tua; chuyển sang **Nghe chép** để nghe từng câu và gõ lại, được chấm theo từ. Bôi đen một từ/cụm trong transcript hoặc trên bất kỳ trang web nào để tra nghĩa ngay tại chỗ. Phụ đề trên trang mặc định nằm dưới player; bật **Phụ đề trong video** trong Cài đặt → Phụ đề để đưa vào player như caption YouTube, đồng thời chỉnh được font/weight/italic/màu/cỡ/shadow cho EN và VI cùng nền.
 
 ![Riff trên YouTube: phụ đề song ngữ dưới player, side panel transcript và câu đang luyện](store/assets/screenshot-hero.png)
 
@@ -12,7 +12,9 @@ Extension Chrome: mở video → side panel lấy caption và chia câu → nghe
 - **Luyện** — repeat-after: nghe một riff đúng một lượt, video dừng, rồi ghi âm nhắc lại; nghe A/B/A, đánh dấu Đạt/Chưa. Không caption vẫn luyện được bằng A/B thủ công.
 - **Nghe chép** — nghe một câu rồi gõ lại cả câu; chữ và bản dịch bị ẩn tới khi **Kiểm tra** hoặc **Xem đáp án**. Kết quả là word-level diff với `Đúng X/Y từ`, `gần đúng` và `từ thừa`; **Thử lại**/**Câu sau**, toggle **Bỏ qua từ thừa đầu/cuối** (mặc định bật, cho audio lọt sang câu bên cạnh) và **tổng kết** cuối video. Phiên theo video chỉ sống trong bộ nhớ panel: không lưu lịch sử/kết quả, không chấm phát âm, không AI grading.
 
-Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube / AI**. **Tự động** thử YouTube trước — track VI có sẵn nếu bật **Ưu tiên phụ đề VI có sẵn** (mặc định bật), không có thì `tlang=vi` — rồi mới fallback on-device khi YouTube lỗi hoặc thiếu cue. Bật **Ưu tiên AI trong Tự động** (mặc định tắt) để chèn AI sau track VI có sẵn và trước `tlang=vi`/on-device; AI lỗi hoặc chưa có key sẽ fallback kèm hint, và panel ghi rõ đang dùng track VI có sẵn hay YouTube tự dịch. Nguồn AI là BYOK: nhập API key OpenCode Go trong **Cài đặt → AI**, chọn model và effort; chỉ câu đang chọn, câu trước đó làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề được dịch trước trong một batch được gửi tới OpenCode (ở Nghe chép, chỉ câu đã kiểm tra/xem đáp án và không gửi câu trước). Kiểu giao diện **Comic / Gọn**, chế độ **Sáng / Tối / Hệ thống**, tự cuộn, tab **Phụ đề** (bật/tắt, trong video hoặc dưới video, style EN/VI + nền, preview), bản dịch và trigger tra từ nằm trong **Cài đặt** (bánh răng ở header). Click icon extension để mở **popup Cài đặt** nhanh với cùng sáu tab; nút **Mở side panel** trong popup đưa sang panel luyện.
+**Hai surface:** panel luyện có thể nằm trong **side panel Chrome** hoặc **dock bên phải trang YouTube** bằng **Hiện trên trang** trong popup Cài đặt (chỉ khi tab đang mở là video `/watch`). Panel in-page dùng đúng app side panel, full chiều cao, kéo rộng 320–560px và nhớ width; đóng hoặc rời watch page thì panel tự đóng, không tự mở khi vào video. Chỉ một surface chạy tại một thời điểm: side panel Chrome chuyển sang trạng thái “Đang mở trên trang” khi panel in-page đang dùng. Nếu YouTube chặn micro trong iframe (Permissions-Policy), panel hướng dẫn **Ghi trong side panel Chrome**; on-device translation vẫn chạy trong panel in-page nhờ iframe mang `allow="microphone; translator"`.
+
+Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube / AI**. **Tự động** thử YouTube trước — track VI có sẵn nếu bật **Ưu tiên phụ đề VI có sẵn** (mặc định bật), không có thì `tlang=vi` — rồi mới fallback on-device khi YouTube lỗi hoặc thiếu cue. Bật **Ưu tiên AI trong Tự động** (mặc định tắt) để chèn AI sau track VI có sẵn và trước `tlang=vi`/on-device; AI lỗi hoặc chưa có key sẽ fallback kèm hint, và panel ghi rõ đang dùng track VI có sẵn hay YouTube tự dịch. Nguồn AI là BYOK: nhập API key OpenCode Go trong **Cài đặt → AI**, chọn model và effort; chỉ câu đang chọn, câu trước đó làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề được dịch trước trong một batch được gửi tới OpenCode (ở Nghe chép, chỉ câu đã kiểm tra/xem đáp án và không gửi câu trước). Kiểu giao diện **Comic / Gọn**, chế độ **Sáng / Tối / Hệ thống**, tự cuộn, tab **Phụ đề** (bật/tắt, trong video hoặc dưới video, style EN/VI + nền, preview), bản dịch và trigger tra từ nằm trong **Cài đặt** (bánh răng ở header). Click icon extension để mở **popup Cài đặt** nhanh với cùng sáu tab; hai nút **Mở side panel** và **Hiện trên trang** chọn nơi chạy panel luyện.
 
 **Tra từ:** bôi đen text tiếng Anh trong transcript, trong đáp án Nghe chép đã mở, hoặc trên bất kỳ trang web nào (click đúp một từ cũng tra được; bật/tắt trong Cài đặt). Từ đơn có phiên âm, definition, ví dụ, nghĩa VI và phát âm bằng TTS trên máy; cụm từ có nghĩa VI. Kết quả cache trong phiên. Chữ đã chọn được gửi tới `dictionaryapi.dev` và MyMemory; có thể tắt trong Cài đặt. Tra trên mọi trang cần quyền đọc trang khi cài; tắt toggle thì card không dựng và không có yêu cầu tra nào từ trang.
 
@@ -20,7 +22,7 @@ Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự độ
 
 **Hỏi AI bằng `/btw` (tuỳ chọn, mặc định tắt):** bật trong **Cài đặt → AI**, rồi gõ `/btw` hoặc `/btw câu hỏi` trong ô tra từ để mở chat (bottom drawer ở panel hẹp, dialog ở panel rộng). Chọn ngữ cảnh **Không / Câu này / Cả video** một lần cho cả cuộc chat; mặc định chỉ gửi câu hỏi. **System prompt `/btw`** sửa được trong **Cài đặt → AI**: mặc định là prompt tiếng Việt của Riff, có **Khôi phục mặc định**, và đóng băng theo cuộc chat (New chat mới nhận prompt mới). Hỏi nối tiếp tối đa 12 lượt gần nhất; chat giữ theo từng video trong phiên panel, đóng panel/reload là mất. Câu hỏi và câu trả lời không được lưu vào storage, không dùng cache bản dịch và không nằm trong lịch sử. Dùng đúng key/model/effort AI đang cấu hình; Dừng, Cuộc trò chuyện mới hoặc đổi video sẽ huỷ request, đóng chat thì câu trả lời vẫn chạy tiếp.
 
-Transcript, bản ghi, tiến độ, bản dịch on-device/YouTube vẫn nằm trên máy — không tài khoản Riff, không backend. Ba đường text ra ngoài — tra từ, bản dịch AI và `/btw` — đều opt-in và có disclosure; prompt `/btw` tuỳ chỉnh cũng được gửi cùng request và chỉ lưu local. Nháp và kết quả Nghe chép chỉ nằm trong bộ nhớ panel, không lưu storage và không gửi đi; bản dịch/tra từ cho câu Nghe chép chỉ chạy sau khi kiểm tra hoặc xem đáp án, và ô tra từ cố định cùng `/btw` không xuất hiện trong mode này. Không có đường text ra ngoài thứ tư.
+Transcript, bản ghi, tiến độ, bản dịch on-device/YouTube vẫn nằm trên máy — không tài khoản Riff, không backend. Ba đường text ra ngoài — tra từ, bản dịch AI và `/btw` — đều opt-in và có disclosure; prompt `/btw` tuỳ chỉnh cũng được gửi cùng request và chỉ lưu local. Panel in-page là iframe extension cross-origin trên `youtube.com`: trang không đọc được nội dung panel hay `chrome.storage.local`, WAR chỉ mở `sidepanel.html` cho YouTube và không thêm permission/host permission/outbound path. Nháp và kết quả Nghe chép chỉ nằm trong bộ nhớ panel, không lưu storage và không gửi đi; bản dịch/tra từ cho câu Nghe chép chỉ chạy sau khi kiểm tra hoặc xem đáp án, và ô tra từ cố định cùng `/btw` không xuất hiện trong mode này. Không có đường text ra ngoài thứ tư.
 
 Nói đuổi (shadowing đồng thời) vẫn ở roadmap.
 
@@ -36,7 +38,7 @@ Nói đuổi (shadowing đồng thời) vẫn ở roadmap.
 
 ## Yêu cầu
 
-- Chrome / Edge 114+ (cần Side Panel API; nút **Mở side panel** trong popup cần Chrome 116+)
+- Chrome / Edge 114+ (cần Side Panel API; **Mở side panel** và handoff mic từ panel in-page cần Chrome 116+; Chrome 141+ có thể tự đóng side panel khi mở panel in-page)
 - Node 20+
 
 ## Dev
@@ -87,7 +89,7 @@ pnpm zip
 # .output/riff-<version>-chrome.zip
 ```
 
-Package hiện tại là `1.23.0`. Bản `1.17.0` đã submit Chrome Web Store và đang chờ duyệt; `1.18.0`, `1.19.0`, `1.20.0`, `1.21.0`, `1.22.0`, `1.22.1` và `1.23.0` sẽ submit sau khi bản trước được duyệt.
+Package hiện tại là `1.24.0`. Bản `1.17.0` đã submit Chrome Web Store và đang chờ duyệt; `1.18.0`, `1.19.0`, `1.20.0`, `1.21.0`, `1.22.0`, `1.22.1`, `1.23.0` và `1.24.0` sẽ submit sau khi bản trước được duyệt.
 
 ## License
 

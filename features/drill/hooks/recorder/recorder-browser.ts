@@ -23,6 +23,29 @@ export function sleep(ms: number): Promise<void> {
   });
 }
 
+/**
+ * v1.24: whether the embedding page delegates `microphone` to this document.
+ * `null` when neither the new `permissionsPolicy` nor the legacy
+ * `featurePolicy` API exists; the recorder then falls back to the rejection
+ * timing signal. Only meaningful in the in-page iframe.
+ */
+export function microphoneFeatureAllowed(): boolean | null {
+  const policyDocument = document as Document & {
+    permissionsPolicy?: { allowsFeature?: (feature: string) => boolean };
+    featurePolicy?: { allowsFeature?: (feature: string) => boolean };
+  };
+  const policy =
+    policyDocument.permissionsPolicy ?? policyDocument.featurePolicy;
+  if (typeof policy?.allowsFeature !== 'function') {
+    return null;
+  }
+  try {
+    return policy.allowsFeature('microphone');
+  } catch {
+    return null;
+  }
+}
+
 export async function queryMicPermission(): Promise<MicPermissionState> {
   if (!navigator.permissions?.query) {
     return 'unknown';

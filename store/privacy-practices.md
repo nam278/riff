@@ -8,15 +8,17 @@ sync with `store/privacy-policy.md` and the code.
 Riff helps people practise English with YouTube videos: it turns captions into
 short speaking riffs, supports repeat-after, watch and dictation practice,
 shows a bilingual subtitle strip, and looks up selected words. The subtitle
-style controls and page-wide lookup are part of that same learning experience,
-not separate purposes.
+style controls, page-wide lookup and the optional in-page panel (the same
+learning UI docked beside the video) are part of that same learning
+experience, not separate purposes.
 
 ## Permission justifications
 
 | Permission / host | Why Riff needs it | What it never does |
 |---|---|---|
 | `storage` | Saves settings, saved videos, progress, riff status, loop marks, transcript cache and the optional BYOK key in `chrome.storage.local`. | No cloud sync, no Riff account, no remote copy. |
-| `sidePanel` | Riff's full learning UI lives in Chrome's side panel; the toolbar action opens a Settings popup whose **Mở side panel** button opens it. | Does not inject the panel into the page. |
+| `sidePanel` | Riff's full learning UI runs in Chrome's side panel or, on a YouTube watch page, in the **in-page panel** docked beside the video; the toolbar action opens a Settings popup whose **Mở side panel** and **Hiện trên trang** buttons open the chosen surface. | No new host permission or outbound path; the in-page panel is the extension's own iframe. |
+| `web_accessible_resources` (`sidepanel.html`, YouTube only) | Lets the in-page host load Riff's own panel document as a cross-origin iframe on `youtube.com`. | Exposes only `sidepanel.html` to YouTube; the page cannot read the iframe (extension origin) or extension storage. The host is a closed shadow root and mounts only after **Hiện trên trang**. No new host permissions or outbound paths. |
 | `https://www.youtube.com/*` | Reads the current video's captions/player clock, shows the read-only subtitle strip, and runs page-wide lookup on YouTube. | Does not read or modify the page outside Riff's own UI and the selected text. |
 | `https://api.dictionaryapi.dev/*` | Fetches English definitions for text the learner explicitly selects for lookup. | No request unless lookup runs. |
 | `https://api.mymemory.translated.net/*` | Fetches a Vietnamese translation for text the learner explicitly selects for lookup. | No request unless lookup runs. |
@@ -72,13 +74,19 @@ the source. The Markdown fallback is
 ## Reviewer instructions
 
 1. Install Riff and open <https://www.youtube.com/watch?v=H14bBuluwB8> (a TED
-   talk with English captions). Click the Riff toolbar icon to open the side
-   panel.
-2. Try **Xem** (watch), **Luyện** (repeat-after) and **Nghe chép** (dictation).
-   For recording, click **Ghi âm**; Chrome asks for microphone permission from
-   the extension's own page. Audio never leaves the device.
+   talk with English captions). Click the Riff toolbar icon. Choose **Mở side
+   panel** for Chrome's side panel, or **Hiện trên trang** to dock the same panel
+   beside the video; the in-page panel can be resized from its left edge and
+   closed with its × button.
+2. Try **Xem** (watch), **Luyện** (repeat-after) and **Nghe chép** (dictation)
+   in either surface. For recording, click **Ghi âm**; Chrome asks for
+   microphone permission from the extension's own page. Audio never leaves the
+   device. If YouTube's Permissions-Policy blocks the mic in the in-page panel,
+   Riff offers **Ghi trong side panel Chrome** instead.
 3. Select a word in the transcript or the page subtitle row to open the lookup
    card. Lookup is on by default and can be disabled in **Cài đặt → Tra từ**.
 4. AI translation and `/btw` chat require the reviewer to supply an OpenCode Go
-   API key; they are not needed to verify the core learning features.
+   API key; they are not needed to verify the core learning features. On-device
+   translation inside the in-page panel is available when the browser supports
+   the Translator API.
 5. No account, login, payment or invite code is required.

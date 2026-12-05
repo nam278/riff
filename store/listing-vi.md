@@ -16,7 +16,7 @@ Biến video YouTube thành bài luyện nói ngắn với phụ đề song ng�
 ```text
 Riff biến bất kỳ video YouTube nào có phụ đề tiếng Anh thành một bài luyện nói.
 
-Xem video với thanh phụ đề song ngữ ngay dưới player, hoặc mở side panel để luyện từng câu. Click icon Riff để mở popup Cài đặt nhanh, rồi bấm **Mở side panel**:
+Xem video với thanh phụ đề song ngữ ngay dưới player, hoặc mở panel đầy đủ trong side panel Chrome. Trên trang watch của YouTube, click icon Riff rồi chọn **Hiện trên trang** để dock chính panel đó bên cạnh video: kéo cạnh trái để đổi bề rộng và đóng khi xong. Popup Cài đặt nhanh vẫn có đủ mọi thứ, kèm **Mở side panel**:
 
 • Luyện (repeat-after) — phát một riff 4–12 giây, ghi âm giọng bạn, rồi so với bản gốc.
 • Xem (watch) — phát liên tục, highlight transcript và bấm câu để tua.
@@ -33,6 +33,7 @@ Tuỳ chỉnh phụ đề
 
 • Không tài khoản Riff, không server Riff, không analytics, không quảng cáo.
 • Settings, video đã lưu, tiến độ và transcript nằm trong Chrome local storage.
+• Panel in-page là iframe extension của Riff trên youtube.com; trang không đọc được nội dung panel.
 • Chỉ có ba đường gửi text ra ngoài: tra từ, dịch AI và /btw. AI dùng key OpenCode Go của bạn và chỉ gửi khi bạn chọn.
 
 Riff miễn phí, mã nguồn mở (MIT), chạy trên Chrome 114+ tại youtube.com. Cần video có phụ đề tiếng Anh; video không có phụ đề vẫn luyện được thủ công bằng điểm A/B.
