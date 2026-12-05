@@ -1,7 +1,7 @@
 /**
- * Header progress projection. The strip means different things per mode:
- * Xem/Luyện show practice progress, while Nghe chép owns its session counts
- * (checked + revealed) and never reuses the practice metric.
+ * Header progress projection. Luyện shows practice progress, Nghe chép owns
+ * its session counts (checked + revealed), and Xem has no strip because it is
+ * not a practice mode.
  */
 
 export type HeaderProgress = {
@@ -14,26 +14,36 @@ export type HeaderProgress = {
 };
 
 export function headerProgress(input: {
+  drill: boolean;
   dictation: boolean;
   practiced: number;
   riffCount: number;
   attempted: number;
   total: number;
-}): HeaderProgress {
+}): HeaderProgress | null {
   if (input.dictation) {
-    return {
+    return progressRow({
       value: input.attempted,
       total: input.total,
       label: 'Đã chép',
-      ariaLabel: `Đã chép ${input.attempted} trên ${input.total} câu`,
       icon: 'headphones',
-    };
+    });
   }
-  return {
+  if (!input.drill) {
+    return null;
+  }
+  return progressRow({
     value: input.practiced,
     total: input.riffCount,
     label: 'Đã luyện',
-    ariaLabel: `Đã luyện ${input.practiced} trên ${input.riffCount} câu`,
     icon: 'captions',
+  });
+}
+
+function progressRow(input: Omit<HeaderProgress, 'ariaLabel'>): HeaderProgress {
+  return {
+    ...input,
+    // Derive the accessible name so visible and spoken copy cannot drift.
+    ariaLabel: `${input.label} ${input.value} trên ${input.total} câu`,
   };
 }

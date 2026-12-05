@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { headerProgress } from '@/features/session/header-progress';
 
 describe('headerProgress', () => {
-  it('shows practice progress in Xem and Luyện', () => {
+  it('shows practice progress in Luyện', () => {
     expect(
       headerProgress({
+        drill: true,
         dictation: false,
         practiced: 3,
         riffCount: 12,
@@ -21,9 +22,23 @@ describe('headerProgress', () => {
     });
   });
 
+  it('has no strip in Xem', () => {
+    expect(
+      headerProgress({
+        drill: false,
+        dictation: false,
+        practiced: 3,
+        riffCount: 12,
+        attempted: 9,
+        total: 20,
+      }),
+    ).toBeNull();
+  });
+
   it('switches Nghe chép to the dictation session counts', () => {
     expect(
       headerProgress({
+        drill: false,
         dictation: true,
         practiced: 11,
         riffCount: 40,
@@ -42,12 +57,19 @@ describe('headerProgress', () => {
   it('starts at zero with no sentences', () => {
     expect(
       headerProgress({
+        drill: false,
         dictation: true,
         practiced: 0,
         riffCount: 0,
         attempted: 0,
         total: 0,
       }),
-    ).toMatchObject({ value: 0, total: 0 });
+    ).toEqual({
+      value: 0,
+      total: 0,
+      label: 'Đã chép',
+      ariaLabel: 'Đã chép 0 trên 0 câu',
+      icon: 'headphones',
+    });
   });
 });

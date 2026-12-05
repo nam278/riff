@@ -15,7 +15,8 @@ type VideoHeaderProps = {
   durationMs: number;
   thumbnailUrl: string | null;
   badge: string;
-  progress: HeaderProgress;
+  /** Null in Xem, which has no practice strip. */
+  progress: HeaderProgress | null;
   loading?: boolean;
 };
 
@@ -34,10 +35,11 @@ export function VideoHeader({
 }: VideoHeaderProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const percent =
-    progress.total > 0
+    progress !== null && progress.total > 0
       ? Math.round((progress.value / progress.total) * 100)
       : 0;
-  const ProgressIcon = progress.icon === 'headphones' ? Headphones : Captions;
+  const ProgressIcon =
+    progress?.icon === 'headphones' ? Headphones : Captions;
 
   useEffect(() => {
     setImageFailed(false);
@@ -94,24 +96,26 @@ export function VideoHeader({
         ) : null}
       </div>
 
-      <div className="mt-2 flex items-center gap-2">
-        <ProgressIcon aria-hidden="true" className="size-3.5 shrink-0" />
-        <Progress
-          aria-label={progress.ariaLabel}
-          className={cn(
-            'min-w-0 flex-1 gap-0',
-            '[&_[data-slot=progress-track]]:h-2.5 [&_[data-slot=progress-track]]:rounded-full',
-            '[&_[data-slot=progress-track]]:border-2 [&_[data-slot=progress-track]]:border-foreground',
-            '[&_[data-slot=progress-track]]:bg-muted',
-            '[&_[data-slot=progress-indicator]]:bg-primary',
-          )}
-          max={100}
-          value={percent}
-        />
-        <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
-          {progress.label} {progress.value}/{progress.total}
-        </span>
-      </div>
+      {progress !== null ? (
+        <div className="mt-2 flex items-center gap-2">
+          <ProgressIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          <Progress
+            aria-label={progress.ariaLabel}
+            className={cn(
+              'min-w-0 flex-1 gap-0',
+              '[&_[data-slot=progress-track]]:h-2.5 [&_[data-slot=progress-track]]:rounded-full',
+              '[&_[data-slot=progress-track]]:border-2 [&_[data-slot=progress-track]]:border-foreground',
+              '[&_[data-slot=progress-track]]:bg-muted',
+              '[&_[data-slot=progress-indicator]]:bg-primary',
+            )}
+            max={100}
+            value={percent}
+          />
+          <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
+            {progress.label} {progress.value}/{progress.total}
+          </span>
+        </div>
+      ) : null}
     </section>
   );
 }

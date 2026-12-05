@@ -40,6 +40,7 @@ export function PanelHeader({ panel }: PanelHeaderProps) {
 
   const ModeIcon = MODE_ICONS[mode];
   const progress = headerProgress({
+    drill: modeCapabilities.drill,
     dictation: modeCapabilities.dictation,
     practiced,
     riffCount,
