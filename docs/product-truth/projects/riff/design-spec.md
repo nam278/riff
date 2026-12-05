@@ -1,5 +1,5 @@
 ---
-title: Riff Design Spec v1.21
+title: Riff Design Spec v1.22
 status: current
 last_updated: 2026-12-05
 document_type: reference
@@ -8,8 +8,8 @@ document_type: reference
 # Riff — Design Spec
 
 **Ngày:** 2026-12-01
-**Phiên bản:** 1.21 — Tự động ưu tiên AI sau track VI có sẵn, trước tlang/on-device
-**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau; v1.8 theo issues #41–#42 (2026-12-02) thêm `/btw`: chat AI nối tiếp theo từng video, chỉ trong phiên panel; v1.9 theo issue #44 (2026-12-02) thêm system prompt tuỳ chỉnh cho `/btw`, mặc định + khôi phục mặc định, đóng băng theo cuộc chat; v1.10 theo issues #46–#52 (2026-12-02) thêm chế độ thứ ba **Nghe chép**: chép câu theo video, ẩn đáp án, chấm word-level diff, phiên chỉ trong bộ nhớ panel; v1.11 (2026-12-03) thêm **thanh phụ đề trên trang** dưới player; v1.12 (2026-12-03) làm thanh này **độc lập với panel**: tự fetch caption, theo dõi player, dịch đủ nguồn (kể cả AI qua background), style full-width theo theme YouTube và tra từ được trong thanh; v1.13 (2026-12-03) bật **click đúp tra từ** làm mặc định; v1.14 (2026-12-03) ưu tiên **track phụ đề VI có sẵn** trước bản dịch tự động của YouTube; v1.15 (2026-12-03) ổn định thanh phụ đề và panel khi chuyển video bằng SPA: retry có backoff cho lỗi tải tạm thời, không cache lỗi VI vĩnh viễn, và không coi player đang chuyển là “không có caption”; v1.16 (2026-12-03) thêm **Phụ đề trong video**: overlay đọc-only trong player như caption YouTube, chữ trắng, bóng đen mềm, tự hiện trong fullscreen; v1.17 (2026-12-03) thêm **tab Phụ đề** với style EN/VI + nền dùng chung cho cả hai surface, preview theo placement, reset từng dòng/tất cả; đổi **mặc định placement sang thanh dưới player** cho profile mới hoặc thiếu setting (profile đã lưu `pageSubtitleInVideo: true` vẫn giữ overlay), nên overlay trong video trở thành opt-in; Cài đặt còn **sáu tab**, thanh tab cuộn ở panel hẹp; v1.18 (2026-12-03) thay transport + thẻ take rời bằng **Guided drill card** sticky ba bước **Nghe mẫu → Nói lại → So sánh**, thêm nghe riêng **Bản của bạn** / **Nghe mẫu** / **Nghe lần lượt** + chip B1/B2, mở khoá Đạt/Luyện lại sau khi nghe active take, bỏ mọi auto-play sau thu/Đạt/Luyện lại, và cho thanh phụ đề **dịch trước tối đa 3 câu kế tiếp** khi nguồn là AI; v1.19 (2026-12-04) đưa **ngữ cảnh câu EN ngay trước** vào cache key v2 và prompt, gửi tối đa 3 câu kế tiếp trong **một batch** cho cả thanh phụ đề lẫn panel (fallback từng câu khi batch lỗi), và để background **dedup request in-flight** theo cache key giữa các tab; panel↔subtitle in-flight vẫn ngoài phạm vi; v1.20 (2026-12-05) đổi **Tự động** sang thử YouTube trước (track VI có sẵn → `tlang=vi`), chỉ fallback on-device khi YouTube lỗi hoặc thiếu cue, áp cho cả panel và thanh phụ đề; v1.21 (2026-12-05) thêm toggle **Ưu tiên AI trong Tự động** (mặc định tắt): track VI có sẵn → AI → `tlang=vi` → on-device, AI lỗi/không key fallback kèm hint, thanh phụ đề không tự tải gói on-device, và panel có hint phân biệt track VI có sẵn với YouTube `tlang=vi`.
+**Phiên bản:** 1.22 — Popup Cài đặt từ icon, mở side panel bằng nút; giữ nguyên side panel
+**Trạng thái:** Đã duyệt (2026-12-01); bổ sung theme Sáng/Tối/Hệ thống theo ADR-0001 (2026-12-02); v1.2 theo issue #14 (2026-12-02); v1.3 theo issue #25 (2026-12-02); v1.4 theo issue #28 (2026-12-02); v1.5 bổ sung kiểu Comic/Gọn và tra từ toàn trang (2026-12-02); v1.6 theo issue #31 (2026-12-02) thêm AI adapter dùng chung, nguồn dịch AI BYOK và cache bản dịch theo video; tối ưu nhịp poll thích ứng và tự cuộn giữa (2026-12-02); v1.7 theo issue #39 (2026-12-02) thêm ô nhập tay, sửa query tại card và tra từ lồng nhau; v1.8 theo issues #41–#42 (2026-12-02) thêm `/btw`: chat AI nối tiếp theo từng video, chỉ trong phiên panel; v1.9 theo issue #44 (2026-12-02) thêm system prompt tuỳ chỉnh cho `/btw`, mặc định + khôi phục mặc định, đóng băng theo cuộc chat; v1.10 theo issues #46–#52 (2026-12-02) thêm chế độ thứ ba **Nghe chép**: chép câu theo video, ẩn đáp án, chấm word-level diff, phiên chỉ trong bộ nhớ panel; v1.11 (2026-12-03) thêm **thanh phụ đề trên trang** dưới player; v1.12 (2026-12-03) làm thanh này **độc lập với panel**: tự fetch caption, theo dõi player, dịch đủ nguồn (kể cả AI qua background), style full-width theo theme YouTube và tra từ được trong thanh; v1.13 (2026-12-03) bật **click đúp tra từ** làm mặc định; v1.14 (2026-12-03) ưu tiên **track phụ đề VI có sẵn** trước bản dịch tự động của YouTube; v1.15 (2026-12-03) ổn định thanh phụ đề và panel khi chuyển video bằng SPA: retry có backoff cho lỗi tải tạm thời, không cache lỗi VI vĩnh viễn, và không coi player đang chuyển là “không có caption”; v1.16 (2026-12-03) thêm **Phụ đề trong video**: overlay đọc-only trong player như caption YouTube, chữ trắng, bóng đen mềm, tự hiện trong fullscreen; v1.17 (2026-12-03) thêm **tab Phụ đề** với style EN/VI + nền dùng chung cho cả hai surface, preview theo placement, reset từng dòng/tất cả; đổi **mặc định placement sang thanh dưới player** cho profile mới hoặc thiếu setting (profile đã lưu `pageSubtitleInVideo: true` vẫn giữ overlay), nên overlay trong video trở thành opt-in; Cài đặt còn **sáu tab**, thanh tab cuộn ở panel hẹp; v1.18 (2026-12-03) thay transport + thẻ take rời bằng **Guided drill card** sticky ba bước **Nghe mẫu → Nói lại → So sánh**, thêm nghe riêng **Bản của bạn** / **Nghe mẫu** / **Nghe lần lượt** + chip B1/B2, mở khoá Đạt/Luyện lại sau khi nghe active take, bỏ mọi auto-play sau thu/Đạt/Luyện lại, và cho thanh phụ đề **dịch trước tối đa 3 câu kế tiếp** khi nguồn là AI; v1.19 (2026-12-04) đưa **ngữ cảnh câu EN ngay trước** vào cache key v2 và prompt, gửi tối đa 3 câu kế tiếp trong **một batch** cho cả thanh phụ đề lẫn panel (fallback từng câu khi batch lỗi), và để background **dedup request in-flight** theo cache key giữa các tab; panel↔subtitle in-flight vẫn ngoài phạm vi; v1.20 (2026-12-05) đổi **Tự động** sang thử YouTube trước (track VI có sẵn → `tlang=vi`), chỉ fallback on-device khi YouTube lỗi hoặc thiếu cue, áp cho cả panel và thanh phụ đề; v1.21 (2026-12-05) thêm toggle **Ưu tiên AI trong Tự động** (mặc định tắt): track VI có sẵn → AI → `tlang=vi` → on-device, AI lỗi/không key fallback kèm hint, thanh phụ đề không tự tải gói on-device, và panel có hint phân biệt track VI có sẵn với YouTube `tlang=vi`; v1.22 (2026-12-05) đổi click icon sang **popup Cài đặt** dùng chung sáu tab với dialog trong side panel, thêm nút **Mở side panel** trong popup; side panel Chrome và toàn bộ UI luyện vẫn như cũ, panel gắn trực tiếp trong trang YouTube để sau.
 
 > **Riff** — luyện tiếng Anh bằng cách lặp lại những đoạn lời nói thật, ngắn.
 > Một *riff* là đơn vị học: một đoạn **4–12 giây** (target 4–8 giây) lấy từ video YouTube. **Luyện** dạy **Nhắc lại (repeat-after)**: nghe hết riff → video pause → nói lại → ghi âm → so với bản gốc; riff phát **một lượt**, người học tự bấm Phát lại. Từ v1.18, một card sticky duy nhất dẫn ba bước **Nghe mẫu → Nói lại → So sánh**; bản ghi chỉ mở khoá chấm điểm sau khi người học đã nghe ít nhất một lần. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định nằm dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube; style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề** và áp cho cả hai surface, tự cập nhật kể cả khi panel đóng; nó chỉ đọc, không điều khiển player. Bôi đen từ/cụm trong transcript hoặc trong thanh phụ đề để tra nghĩa (API ngoài, tuỳ chọn). Nói đuổi (shadow đồng thời) để sau.
@@ -70,7 +70,8 @@ Extension Manifest V3, các context chính và một trang phụ:
 | **Content script — page lookup** (`lookup.content.tsx`, mọi trang) | Bắt selection ngoài extension, dựng card tra từ trong Shadow DOM | Không điều khiển video, không lưu kết quả, không đụng DOM YouTube ngoài host Shadow DOM |
 | **Content script — MAIN world** (`youtube-main.content.ts`) | Đọc `ytInitialPlayerResponse`, `#movie_player.getAudioTrack()`, gửi track list qua `window.postMessage` | Không dùng `chrome.*`; không `eval`/`new Function` |
 | **Background service worker** | Message router, resolve tab, fallback fetch transcript, không giữ state | Không giữ state lâu dài (SW bị kill bất kỳ lúc nào) |
-| **Side panel** (React app) | Toàn bộ UI: danh sách riff, loop, ghi âm, review, lưu trữ; gọi AI provider trực tiếp khi nguồn dịch là AI | Không gọi thẳng `document` của trang YouTube |
+| **Side panel** (React app) | Toàn bộ UI luyện: danh sách riff, loop, ghi âm, review, lưu trữ; gọi AI provider trực tiếp khi nguồn dịch là AI | Không gọi thẳng `document` của trang YouTube |
+| **Toolbar popup** (React app, `popup.html`) | Mirror **Cài đặt** sáu tab của side panel; nút **Mở side panel** gọi `chrome.sidePanel.open()` trong gesture rồi đóng popup | Không có video/drill/translation state, không hiện trạng thái tải/Thử lại trực tiếp, không tự mở panel ngoài gesture |
 | **AI adapter** (`lib/ai/` + `features/ai/`) | Transport OpenAI-compatible, provider preset, model/usage parsing, failure mapping; Settings UI cho key/model/effort | Không `chrome.*`, không React, không prompt/type của translation |
 | **Mic permission page** (`mic-permission.html`) | Xin quyền micro một lần từ extension origin | Không chứa drill UI |
 
@@ -80,16 +81,18 @@ Extension Manifest V3, các context chính và một trang phụ:
 - Tồn tại xuyên navigation của YouTube SPA; panel global còn sống khi chuyển tab (xem §4.2).
 - Có origin riêng (`chrome-extension://`) nên quyền micro gắn với extension origin, không phụ thuộc page.
 
-Thanh **phụ đề trên trang** (§20) là ngoại lệ duy nhất: nó chỉ đọc, nằm ngay dưới player (mặc định) hoặc trong player khi bật **Phụ đề trong video**, không có nút/điều khiển và vẫn chạy khi panel đóng. Mọi thao tác vẫn ở side panel.
+Trên trang YouTube, thanh **phụ đề trên trang** (§20) là ngoại lệ duy nhất: nó chỉ đọc, nằm ngay dưới player (mặc định) hoặc trong player khi bật **Phụ đề trong video**, không có nút/điều khiển và vẫn chạy khi panel đóng. Mọi thao tác vẫn ở side panel. Popup Cài đặt (v1.22) là cửa sổ Chrome riêng, không nằm trên trang và không điều khiển video.
 
 **Vì sao không cần server:** content script chạy trên `youtube.com` nên fetch `/youtubei/v1/player` và `/api/timedtext` là **same-origin**, tự gửi cookie. Background có `host_permissions` chỉ là fallback cross-origin. Câu cũ “content script không bị CORS” là sai: content script vẫn chịu same-origin policy; nó chỉ thuận lợi vì đang ở đúng origin.
 
-### 4.1. Panel mở thế nào
+### 4.1. Popup và side panel mở thế nào
 
-- Background gọi `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`.
-- User bấm icon Riff một lần; Chrome không cho extension tự mở panel khi vào trang.
+- `action.default_popup` trỏ tới `popup.html`; bấm icon Riff mở **popup Cài đặt**, không mở side panel. Background đặt `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false })` để giá trị cũ không giành click.
+- Popup render **cùng component sáu tab** với dialog Cài đặt trong side panel. Nút **Mở side panel** gọi `chrome.sidePanel.open({ windowId })` ngay trong click gesture (Chrome 116+; 114–115 hiện thông báo cần cập nhật), rồi đóng popup. Side panel Chrome vẫn là UI luyện đầy đủ và mở được từ nút này.
+- Popup **không** giữ video/drill/translation state: tab Dịch chỉ có chọn nguồn + toggle, không có trạng thái tải/Thử lại của video; mọi thay đổi ghi ngay vào `chrome.storage.local` như dialog.
 - Panel **global** (không tab-specific). Background re-resolve active tab cho **mỗi command**; side panel poll `GET_VIDEO_STATE` thích ứng (1s khi video đang phát và tab hiển thị, 2s khi pause, 5s khi tab YouTube hoặc panel bị ẩn) và reset khi `videoId`/`tabId` đổi hoặc không còn video. Không cần `tabs.onActivated` listener trong background; panel tự nghe `chrome.tabs.onActivated` để poll ngay khi quay lại tab và sở hữu việc hiển thị EmptyState khi tab không phải YouTube.
 - Nếu extension vừa cài/reload mà tab YouTube đang mở, cần reload tab một lần để content script inject.
+- Panel gắn trực tiếp trong trang YouTube (chỉ YouTube, mở từ popup) **chưa làm**; đó là feature kế tiếp, không phải surface hiện tại.
 
 ### 4.2. Tab resolution
 
@@ -570,9 +573,16 @@ riff/
 │   │   ├── index.html
 │   │   ├── main.tsx
 │   │   └── page.css
-│   └── sidepanel/
+│   ├── sidepanel/
+│   │   ├── index.html
+│   │   └── main.tsx
+│   └── popup/                   # Cài đặt từ icon + nút mở side panel (v1.22)
 │       ├── index.html
-│       └── main.tsx
+│       ├── main.tsx
+│       └── popup.css
+├── app/popup/
+│   ├── App.tsx                  # khung popup + nút Mở side panel
+│   └── use-popup-controller.ts  # compose preference hooks, không có video state
 ├── app/sidepanel/
 │   ├── App.tsx                  # nối controller, render PanelView
 │   ├── panel-view.tsx           # composition shell
@@ -596,7 +606,7 @@ riff/
 │   ├── lookup/{components,hooks} # LookupCard, LookupStack, PanelLookupInput, PageLookupOverlay · useTextLookup, useLookupPreference
 │   ├── page-subtitle/{components,hooks} # PageSubtitleBar, PageSubtitlePreview, PageSubtitleSettings · usePageSubtitlePreference, usePageSubtitleStylePreference; page-subtitle-settings-view.ts (thuần)
 │   ├── session/{components,hooks} # VideoHeader, SavedVideosDialog · useRiffSession + hooks/riff-session/, useProgressPersistence
-│   ├── settings/{components,hooks} # SettingsDialog · useThemePreference
+│   ├── settings/{components,hooks,popup-settings-view.ts,settings-types.ts} # SettingsDialog + SettingsContent (dùng chung popup) · useSettingsTabs, useThemePreference · neutral translation state cho popup
 │   ├── transcript/{components,hooks} # SegmentList · useAutoScrollPreference
 │   └── translation/{ai-translation.ts,ai-translation-cache.ts,hooks/} # active/visible/prefetch request lifecycle, prompt/cache key, per-video persistence
 ├── lib/
@@ -640,6 +650,7 @@ riff/
     ├── features/ai/{copy,settings-view}.test.ts
     ├── features/drill/drill-playback-policy.test.ts
     ├── features/page-subtitle/settings-view.test.ts
+    ├── features/settings/popup-settings-view.test.ts
     ├── features/translation/{ai-translation,ai-translation-cache}.test.ts
     ├── lib/ai/client.test.ts
     ├── lib/{youtube,loop,drill,drill-steps,modes,cues,dictation,lru,lookup,lookup-settings,lookup-stack,recorder,storage,format,transcript-retry,background-transcript,background-router,translation,shared-translator,utils,page-subtitle,page-subtitle-style}.test.ts
@@ -650,7 +661,7 @@ riff/
 
 ## 11. Tech stack
 
-- **WXT 0.21** — framework extension, sinh manifest, HMR, side panel, content script `world: 'MAIN'`.
+- **WXT 0.21** — framework extension, sinh manifest, HMR, side panel + action popup, content script `world: 'MAIN'`.
 - **React 18 + TypeScript**
 - **Tailwind CSS v4** — CSS-first, `@theme`, plugin `@tailwindcss/vite`.
 - **shadcn/ui (Base UI, style `base-nova`)** — **mọi primitive UI copy từ shadcn**, không tự viết design system. Kiểu mặc định **Comic**: giấy ấm, viền mực, hard offset shadow; font Bangers + Nunito local. Kiểu **Gọn** thay token màu, border mảnh và shadow mềm, giữ nguyên component. Chế độ **Sáng / Tối / Hệ thống** ([ADR-0001](../../../adr/0001-light-dark-system-theme.md)) áp class `.dark` lên `<html>`, lưu ở `settings.theme` (mặc định `system`); kiểu lưu ở `settings.themeStyle` (mặc định `comic`); cả hai mirror `localStorage` để không nháy khi mở panel.
@@ -712,7 +723,7 @@ riff/
 14. Bật/tắt Bản dịch trong Cài đặt, nhớ giữa video và lần mở panel; VI trong danh sách đổi đúng khi đổi riff, reset khi đổi video; thanh trạng thái chỉ hiện khi cần.
 15. Nguồn Tự động/On-device/YouTube: Tự động mặc định track VI có sẵn → `tlang=vi` → on-device (khi available) cho cả panel và thanh phụ đề; bật **Ưu tiên AI trong Tự động** thì chèn AI sau track VI có sẵn và trước `tlang`, AI lỗi/không key fallback có hint; Chrome có/không có Translator, video có/không có track VI và `tlang`, tải gói ngôn ngữ, lỗi `not-translatable`; nguồn tường minh không đổi.
 16. Manual A/B không hiện thanh dịch; A/B/A, Đạt/Chưa, mic flow không đổi.
-17. Mở Cài đặt bằng bánh răng; đổi theme/kiểu/tự cuộn/nguồn dịch/lookup trigger, đóng mở lại panel vẫn giữ.
+17. Mở Cài đặt bằng bánh răng; đổi theme/kiểu/tự cuộn/nguồn dịch/lookup trigger, đóng mở lại panel vẫn giữ; dialog cao cố định khi đổi tab. Click icon extension mở popup Cài đặt cùng sáu tab; sửa toggle trong popup rồi mở side panel thấy giá trị mới; nút **Mở side panel** mở panel và đóng popup; xoá cache AI trong popup có toast xác nhận/lỗi.
 18. Bôi đen một từ và một cụm trong transcript → card đúng vị trí, nghĩa VI; từ đơn có definition/phát âm; click thường hoặc nút Phát vẫn phát câu; click đúp chỉ mở card khi bật trigger; API lỗi có Thử lại.
 19. Bôi đen trên một trang không phải YouTube → card hiện trong Shadow DOM đúng vị trí, không vỡ CSS trang; chọn trong input/contenteditable không kích hoạt; tắt “Tra từ trên mọi trang” thì không còn card.
 20. Đổi kiểu Comic ↔ Gọn ở cả sáng/tối → token, border, shadow và font đổi đúng; reload panel không nháy skin.
@@ -735,6 +746,7 @@ riff/
 37. Ưu tiên phụ đề VI có sẵn: bật mặc định trong Cài đặt → Bản dịch; video có track VI manual/ASR dùng track đó (panel + thanh phụ đề); video không có track VI hoặc track VI tải lỗi/rỗng fallback `tlang=vi`; track VI thiếu cue cho câu nào thì câu đó “Chưa khớp”; tắt toggle thì luôn dùng `tlang=vi`; đổi toggle khi panel mở refetch đúng, không trộn cache native/auto.
 38. Guided drill card (v1.18): Luyện chỉ còn **một card sticky** ở đáy, không còn thẻ take trong vùng scroll; indicator ba bước đổi đúng **Nghe mẫu → Nói lại → So sánh**; nghe mẫu xong hiện **Nói lại** + **Nghe lại**; thu xong sang So sánh, **không auto-play**; **Bản của bạn**, **Nghe mẫu**, **Nghe lần lượt** và chip B1/B2 phát riêng, chỉ một nguồn audio, có **Dừng**; Đạt/Luyện lại disabled tới khi nghe active take, lý do hiện trong status line (không tooltip-only); Đạt → **Câu tiếp**, Luyện lại → về bước 1, không auto-play; **Tuỳ chọn** đóng mặc định chứa tốc độ, **Chỉnh A/B**, **Ghi thêm bản 2**, reason toggles; panel ~320px không tràn ngang; copy dùng “câu”, bỏ “riff” khỏi primary UI; manual A/B vẫn dùng được khi không caption.
 39. Phụ đề — style (v1.17): Cài đặt có **sáu tab** (Giao diện, Học, Phụ đề, AI, Dịch, Tra từ); tab **Phụ đề** mở preview **Dưới video** với profile mới và giữ tab active trong tầm nhìn khi thanh tab cuộn ở panel ~280px; đổi font (YouTube/Nunito/Bangers/Serif/Mono), weight 300–900, italic, màu auto/custom (picker + hex), size 75–160%, shadow auto/custom 0–100 cho EN và VI → preview đổi ngay, page đổi sau debounce ~150ms; nền custom áp cả hai surface, chữ auto thành trắng, row mất viền, màu dòng đã chọn vẫn thắng; **Khôi phục mặc định** từng dòng và **Khôi phục tất cả** chỉ đổi style, không đổi master/placement; hint Bangers; reload panel và đổi video giữ style; không thêm permission, text ra ngoài hay storage per-video.
+40. Popup Cài đặt (v1.22): click icon mở popup ~420×580 cùng theme/font, sáu tab render đúng control; tab Dịch chỉ có chọn nguồn + toggle, không có tải gói/Thử lại giả; sửa setting trong popup rồi mở side panel đọc đúng giá trị; nút **Mở side panel** mở đúng cửa sổ hiện tại và đóng popup; Chrome < 116 hiện thông báo thay vì fail im lặng; popup đóng không mất style đang debounce; không thêm permission, outbound path hay storage.
 
 ## 13. Rủi ro và cách cô lập
 
@@ -812,9 +824,9 @@ riff/
 - **Không đổi:** loop engine, recorder state machine, `PLAY_RIFF`/`STOP`/`SET_RATE`, storage transcript/progress, privacy của transcript/translation on-device/YouTube (tra từ, AI và `/btw` là ba ngoại lệ opt-in ở §6.7/§16). Drill state machine chỉ thêm `TAKE_HEARD`/`TAKE_SELECTED` cho khoá nghe (v1.18).
 - **Để sau:** nút play/pause riêng trong panel Xem, auto-scroll thông minh tạm dừng khi người học tự cuộn, shadowing.
 
-## 16. Cài đặt + tra từ/cụm từ + kiểu giao diện + AI (v1.4–v1.17)
+## 16. Cài đặt + tra từ/cụm từ + kiểu giao diện + AI (v1.4–v1.22)
 
-**Cài đặt** là một dialog trong side panel, mở bằng bánh răng ở header; không có trang options riêng. Header còn logo, chip mode, **Xem/Luyện/Nghe chép**, video đã lưu và bánh răng. Theme, kiểu giao diện, bật/tắt + nguồn dịch, tự cuộn, phụ đề trên trang/style và trigger tra từ nằm trong dialog; thay đổi áp dụng ngay, lưu `chrome.storage.local`. Dialog chia **sáu tab ngang** — Giao diện, Học, Phụ đề, AI, Dịch, Tra từ — thanh tab cố định dưới header, cuộn ngang khi panel hẹp (~280px) và tự đưa tab đang mở vào tầm nhìn; nội dung tab cuộn trong dialog; tab đang mở giữ nguyên khi đóng/mở lại dialog trong cùng phiên panel.
+**Cài đặt** là một dialog trong side panel, mở bằng bánh răng ở header; từ v1.22 cùng bộ setting này cũng là **popup** mở bằng click icon extension. Không có trang options riêng. Header còn logo, chip mode, **Xem/Luyện/Nghe chép**, video đã lưu và bánh răng. Theme, kiểu giao diện, bật/tắt + nguồn dịch, tự cuộn, phụ đề trên trang/style và trigger tra từ nằm trong cả hai surface; thay đổi áp dụng ngay, lưu `chrome.storage.local`. Cả hai chia **sáu tab ngang** — Giao diện, Học, Phụ đề, AI, Dịch, Tra từ — thanh tab cố định dưới header, cuộn ngang khi panel/popup hẹp và tự đưa tab đang mở vào tầm nhìn; dialog trong panel cao cố định 580px (co còn 85dvh khi cửa sổ thấp) để đổi tab không nhảy chiều cao; nội dung tab cuộn trong surface; tab đang mở giữ nguyên khi đóng/mở lại dialog trong cùng phiên panel.
 
 | Tab | Nội dung |
 | --- | --- |
@@ -825,6 +837,7 @@ riff/
 | Dịch | Bật/tắt bản dịch, nguồn Tự động/On-device/YouTube/AI, ưu tiên phụ đề VI có sẵn, ưu tiên AI trong Tự động (v1.21), trạng thái + tải gói/thử lại |
 | Tra từ | Bật/tắt, trigger bôi đen/click đúp, tự mở kết quả, tra trên mọi trang, disclosure API ngoài |
 
+- **Popup Cài đặt (v1.22):** click icon mở `popup.html` (~420×580, cùng theme/font với panel) render đúng component sáu tab của dialog; không có trang options riêng. Nút **Mở side panel** gọi `chrome.sidePanel.open({ windowId })` trong gesture rồi đóng popup; Chrome 114–115 hiện thông báo cần 116+ thay vì fail im lặng. Popup truyền trạng thái dịch trung tính `ready` (label rỗng, không action/progress), kèm hint tĩnh giải thích nguồn đang chọn (ví dụ on-device không gửi chữ ra ngoài; trạng thái video ở side panel), nên tab Dịch có chọn nguồn + toggle mà không bịa trạng thái tải/Thử lại của video. Mọi control dùng chung hook/storage với side panel; không thêm permission, outbound path hay storage.
 - **Kiểu giao diện:** `themeStyle` (`comic` mặc định / `minimal`) độc lập với `theme` sáng-tối. Skin Gọn chỉ override token và một số utility (border mảnh, shadow mềm, bỏ font display, bỏ chấm nền), không fork component. `data-theme-style` trên `<html>` (panel) hoặc wrapper trong Shadow DOM (card trên trang); `theme-init.js` đọc mirror `localStorage` trước paint.
 - **Tab Phụ đề (v1.17):** master + placement chuyển từ tab Học sang đây; Học chỉ còn tự cuộn. Preview khởi tạo theo placement hiện tại và đi theo toggle đến khi người học tự chọn surface; preview thanh dưới theo theme Sáng/Tối của Cài đặt. Điều khiển style và rules auto/custom ở §20.1. Style ghi debounce ~150ms và flush khi đóng Cài đặt, panel ẩn (`pagehide`/`visibilitychange`) hoặc unmount; click thắng lần đọc index chậm.
 - **Tra từ trong panel:** bôi đen text tiếng Anh trong danh sách câu, và trong đáp án Nghe chép đã mở (§19). Selection phải bắt đầu trong `[data-lookup-text]`; timestamp, trạng thái và bản dịch VI không phải vùng tra. Click đúp một từ là trigger tuỳ chọn; khi bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở. Row là `div role="button"` có nút **Phát** riêng; click row hoặc nút đều phát/chọn câu, drag chọn chữ không phát.

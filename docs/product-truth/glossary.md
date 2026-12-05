@@ -42,7 +42,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **status** | Trạng thái điều hướng của riff: `new` / `again` / `good`. `good` nghĩa là người dùng quyết định chuyển, **không phải điểm chất lượng**. |
 | **session** | Một buổi luyện 8–10 phút gồm 2–3 riff ôn + 2–3 riff mới + summary. v1.1. |
 | **bleed** | Tiếng video lọt vào bản ghi âm qua loa. Tránh bằng cách pause video trước khi thu. |
-| **side panel** | UI React của extension, tồn tại xuyên navigation của YouTube. |
+| **side panel** | UI React luyện của extension, tồn tại xuyên navigation của YouTube; mở từ nút **Mở side panel** trong popup Cài đặt (Chrome 116+). |
 | **content script** | Script chạy trên trang YouTube, điều khiển `<video>` trong `#movie_player`. |
 | **MAIN world** | Content script chạy trong JavaScript context của trang, đọc được `ytInitialPlayerResponse` và `getAudioTrack()`. |
 | **video state** | `tabId`, `videoId`, `currentTime`, `duration`, `paused`, `hasVideo`, `isLive`, `isAd`, `tabVisible` mà side panel hỏi content script. |
@@ -59,7 +59,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **tự cuộn** | Ở chế độ Xem, danh sách tự cuộn mượt để giữ câu đang phát ở giữa viewport khi câu đổi. Bật/tắt trong **Cài đặt → Học**, lưu `Settings.autoScroll`, mặc định bật. |
 | **thanh phụ đề trên trang** | Strip đọc-only trên watch page YouTube, mặc định row full-width dưới player theo theme YouTube; bật `Settings.pageSubtitleInVideo` (**Phụ đề trong video**, opt-in) thì thành overlay trong player ở vị trí caption (chữ trắng, bóng đen mềm, tự hiện trong fullscreen). Profile v1.16 đã lưu `true` giữ overlay. Hiện câu đang phát (EN, kèm VI nếu bật dịch). Content script tự fetch caption qua background, theo player clock và dịch đủ nguồn (YouTube/on-device/AI qua background); vẫn chạy khi panel đóng. Bôi đen/click đúp để tra từ ngay trong thanh. Ẩn ở Nghe chép/ads/không câu; tắt bằng `Settings.pageSubtitle`. Không click-to-seek hay điều khiển player. |
 | **style phụ đề** | Style toàn cục `Settings.pageSubtitleStyle` cho thanh phụ đề, gồm line EN, line VI và nền dùng chung cho cả overlay lẫn row dưới: font preset, weight, italic, màu, cỡ, shadow, background. Auto giữ look v1.16 và theo theme YouTube; custom áp cả hai surface. Không theo video; chỉnh trong **Cài đặt → Phụ đề**, reset từng dòng hoặc tất cả mà không đổi bật/tắt/placement. |
-| **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header; chia sáu tab Giao diện, Học, Phụ đề, AI, Dịch, Tra từ. Không phải trang options riêng. |
+| **Cài đặt** | Dialog trong side panel mở bằng bánh răng ở header, và từ v1.22 là popup mở bằng click icon extension; cả hai dùng chung sáu tab Giao diện, Học, Phụ đề, AI, Dịch, Tra từ. Không phải trang options riêng. Popup chỉ mirror setting, không có trạng thái video; nút **Mở side panel** đưa sang UI luyện. |
 | **kiểu giao diện** | Skin thị giác độc lập sáng/tối: **Comic** (mặc định, viền mực/shadow cứng/font Bangers) hoặc **Gọn** (neutral, border mảnh, shadow mềm). Lưu `Settings.themeStyle`. |
 | **tra từ** | Bôi đen từ/cụm tiếng Anh trong transcript, trên bất kỳ trang web, hoặc gõ tay vào ô tra ở panel (click đúp nếu bật) để mở card nghĩa. Dùng API ngoài, cache session; không lưu vào vocab. |
 | **page lookup** | Content script riêng chạy trên mọi trang, dựng card trong Shadow DOM khi bôi đen; tắt bằng `Settings.lookupPage`. |

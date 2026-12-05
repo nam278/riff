@@ -1,0 +1,6 @@
+/* The toolbar popup is a small, fixed window (Chrome caps it at 800×600). */
+html,
+body {
+  width: 420px;
+  height: 580px;
+}
