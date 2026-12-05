@@ -68,7 +68,10 @@ export function PanelView({ panel }: PanelViewProps) {
 
   return (
     <TooltipProvider delay={250}>
-      <div className="flex h-dvh w-full flex-col overflow-hidden bg-background">
+      <div
+        className="flex h-dvh w-full flex-col overflow-hidden bg-background"
+        data-skin-surface=""
+      >
         <PanelHeader panel={panel} />
         <PanelContent
           failureAlert={failureAlert}

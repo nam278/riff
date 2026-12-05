@@ -69,22 +69,35 @@ describe('theme guards and labels', () => {
   });
 
   it('guards the visual skins and labels them', () => {
-    expect(THEME_STYLE_ORDER).toEqual(['comic', 'minimal']);
+    expect(THEME_STYLE_ORDER).toEqual([
+      'comic',
+      'studio',
+      'notebook',
+      'editorial',
+      'cassette',
+    ]);
     expect(isThemeStyle('comic')).toBe(true);
-    expect(isThemeStyle('minimal')).toBe(true);
+    expect(isThemeStyle('studio')).toBe(true);
+    expect(isThemeStyle('notebook')).toBe(true);
+    expect(isThemeStyle('editorial')).toBe(true);
+    expect(isThemeStyle('cassette')).toBe(true);
+    expect(isThemeStyle('minimal')).toBe(false);
     expect(isThemeStyle('sepia')).toBe(false);
     expect(themeStyleLabel('comic')).toBe('Comic');
-    expect(themeStyleLabel('minimal')).toBe('Gọn');
+    expect(themeStyleLabel('studio')).toBe('Phòng thu');
+    expect(themeStyleLabel('notebook')).toBe('Sổ tay');
+    expect(themeStyleLabel('editorial')).toBe('Tạp chí');
+    expect(themeStyleLabel('cassette')).toBe('Băng từ');
   });
 });
 
 describe('applyDomTheme', () => {
   it('applies light, dark, and system to the html element', () => {
     const light = themeRoot();
-    applyDomTheme('light', true, light.root, 'minimal');
+    applyDomTheme('light', true, light.root, 'cassette');
     expect(light.classes.has('dark')).toBe(false);
     expect(light.root.dataset.theme).toBe('light');
-    expect(light.root.dataset.themeStyle).toBe('minimal');
+    expect(light.root.dataset.themeStyle).toBe('cassette');
     expect(light.root.style.colorScheme).toBe('light');
 
     const dark = themeRoot();

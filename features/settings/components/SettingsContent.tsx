@@ -113,7 +113,7 @@ export function SettingsContent({
             </span>
             <ToggleGroup
               aria-label="Kiểu giao diện"
-              className="comic-shadow-sm w-full rounded-lg border-2 border-foreground bg-card p-0.5"
+              className="comic-shadow-sm flex w-full flex-wrap rounded-lg border-2 border-foreground bg-card p-0.5"
               onValueChange={(values) => {
                 const next = values[0];
                 if (isThemeStyle(next)) {
@@ -124,7 +124,7 @@ export function SettingsContent({
             >
               {THEME_STYLE_ORDER.map((style) => (
                 <ToggleGroupItem
-                  className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                  className="h-7 min-w-0 flex-1 basis-[28%] rounded-md px-1 text-[10px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
                   key={style}
                   value={style}
                 >

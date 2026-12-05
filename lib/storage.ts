@@ -121,7 +121,12 @@ export type UiLang = 'vi' | 'en';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 /** Visual skin, independent of light/dark. Comic is the original look. */
-export type ThemeStyle = 'comic' | 'minimal';
+export type ThemeStyle =
+  | 'comic'
+  | 'studio'
+  | 'notebook'
+  | 'editorial'
+  | 'cassette';
 
 export type Settings = {
   /** Legacy v1.1 repeat default; v1.2 one-shot playback no longer reads it. */
@@ -484,7 +489,13 @@ const settingsSchema = z
     uiLang: z.enum(['vi', 'en']),
     // Optional so indexes written before the theme setting keep their values.
     theme: z.enum(['light', 'dark', 'system']).default('system'),
-    themeStyle: z.enum(['comic', 'minimal']).default('comic'),
+    // `minimal` (Gọn) retired in v1.25: old profiles move to Studio.
+    themeStyle: z.preprocess(
+      (value) => (value === 'minimal' ? 'studio' : value),
+      z
+        .enum(['comic', 'studio', 'notebook', 'editorial', 'cassette'])
+        .default('comic'),
+    ),
     // Optional so indexes written before v1.2 default translation off/auto.
     translationEnabled: z.boolean().default(false),
     translationSource: z

@@ -12,7 +12,13 @@ import type { ThemeMode, ThemeStyle } from './storage';
 export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_ORDER = ['system', 'light', 'dark'] as const;
-export const THEME_STYLE_ORDER = ['comic', 'minimal'] as const;
+export const THEME_STYLE_ORDER = [
+  'comic',
+  'studio',
+  'notebook',
+  'editorial',
+  'cassette',
+] as const;
 
 /**
  * localStorage mirror key. Must stay in sync with the string read by
@@ -53,9 +59,26 @@ export function isThemeMode(value: unknown): value is ThemeMode {
 }
 
 export function themeStyleLabel(style: ThemeStyle): string {
-  return style === 'minimal' ? 'Gọn' : 'Comic';
+  switch (style) {
+    case 'studio':
+      return 'Phòng thu';
+    case 'notebook':
+      return 'Sổ tay';
+    case 'editorial':
+      return 'Tạp chí';
+    case 'cassette':
+      return 'Băng từ';
+    default:
+      return 'Comic';
+  }
 }
 
 export function isThemeStyle(value: unknown): value is ThemeStyle {
-  return value === 'comic' || value === 'minimal';
+  return (
+    value === 'comic' ||
+    value === 'studio' ||
+    value === 'notebook' ||
+    value === 'editorial' ||
+    value === 'cassette'
+  );
 }

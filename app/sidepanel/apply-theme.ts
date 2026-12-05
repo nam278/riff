@@ -43,6 +43,9 @@ export function cacheTheme(mode: ThemeMode): void {
 export function readCachedThemeStyle(): ThemeStyle {
   try {
     const value = window.localStorage.getItem(THEME_STYLE_COOKIE_KEY);
+    if (value === 'minimal') {
+      return 'studio';
+    }
     return isThemeStyle(value) ? value : 'comic';
   } catch {
     return 'comic';

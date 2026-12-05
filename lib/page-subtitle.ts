@@ -26,6 +26,7 @@ import {
   type PageSubtitleStyle,
 } from './page-subtitle-style';
 import type { Settings, ThemeMode, ThemeStyle } from './storage';
+import { isThemeStyle } from './theme';
 import { isTransientTranscriptFailure } from './transcript-retry';
 import {
   AI_TRANSLATION_BATCH_MAX,
@@ -179,7 +180,7 @@ export function isPageSubtitleSettings(
     (value.theme === 'light' ||
       value.theme === 'dark' ||
       value.theme === 'system') &&
-    (value.themeStyle === 'comic' || value.themeStyle === 'minimal') &&
+    isThemeStyle(value.themeStyle) &&
     typeof value.translationEnabled === 'boolean' &&
     isTranslationSource(value.translationSource) &&
     typeof value.preferVietnameseCaptions === 'boolean' &&

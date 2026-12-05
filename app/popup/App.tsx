@@ -11,7 +11,10 @@ export default function App() {
   const { sections, tabs } = popup;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
+    <div
+      className="flex h-full min-h-0 flex-col bg-background text-foreground"
+      data-skin-surface=""
+    >
       <header className="shrink-0 border-b-2 border-foreground px-3 py-2.5">
         <div className="flex items-center justify-between gap-2">
           <h1 className="comic-title shrink-0 text-2xl leading-none">RIFF!</h1>

@@ -6,6 +6,7 @@
  */
 
 import type { Settings } from './storage';
+import { isThemeStyle } from './theme';
 
 export type PageLookupSettings = Pick<
   Settings,
@@ -102,7 +103,7 @@ export function isPageLookupSettings(
     (value.theme === 'light' ||
       value.theme === 'dark' ||
       value.theme === 'system') &&
-    (value.themeStyle === 'comic' || value.themeStyle === 'minimal')
+    isThemeStyle(value.themeStyle)
   );
 }
 
