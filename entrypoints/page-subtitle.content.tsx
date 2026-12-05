@@ -34,6 +34,7 @@ import {
   isPageSubtitleSettingsMessage,
   isPageSubtitleSettingsResponse,
   isPageSubtitleTranscriptResponse,
+  pageSubtitleAiPrefetchEligible,
   pageSubtitleRetryDelayMs,
   pageSubtitleTranslationRetryDelayMs,
   pickPageSubtitleSettings,
@@ -80,6 +81,8 @@ export default defineContentScript({
 
     let segments: Segment[] | null = null;
     let youtubeCues: Segment[] | null = null;
+    /** `true` = `tlang=vi`, `false` = existing VI track, `null` = unknown. */
+    let youtubeCuesTranslated: boolean | null = null;
     let loadedVideoId: string | null = null;
     let loadingVideoId: string | null = null;
     let loadToken = 0;
@@ -95,7 +98,7 @@ export default defineContentScript({
     /** A shared in-flight VI fetch so overlapping seeks do not drop the result. */
     let youtubeCuesJob: {
       key: string;
-      promise: Promise<Segment[] | null>;
+      promise: Promise<{ segments: Segment[]; translated: boolean } | null>;
     } | null = null;
 
     let activeId: string | null = null;
@@ -408,6 +411,7 @@ export default defineContentScript({
       clearCueRetry();
       segments = null;
       youtubeCues = null;
+      youtubeCuesTranslated = null;
       youtubeCuesFinal = false;
       youtubeCuesJob = null;
       youtubeCuesNextAt = 0;
@@ -530,6 +534,7 @@ export default defineContentScript({
       loadedVideoId = videoId;
       segments = null;
       youtubeCues = null;
+      youtubeCuesTranslated = null;
       youtubeCuesFinal = false;
       youtubeCuesJob = null;
       youtubeCuesNextAt = 0;
@@ -575,9 +580,12 @@ export default defineContentScript({
     const ensureYouTubeCues = async (
       videoId: string,
       preferNativeVi: boolean,
-    ): Promise<Segment[] | null> => {
+    ): Promise<{ segments: Segment[]; translated: boolean } | null> => {
       if (youtubeCues !== null && youtubeCues.length > 0) {
-        return youtubeCues;
+        return {
+          segments: youtubeCues,
+          translated: youtubeCuesTranslated !== false,
+        };
       }
       if (youtubeCuesFinal) {
         return null;
@@ -597,10 +605,13 @@ export default defineContentScript({
 
       const job: {
         key: string;
-        promise: Promise<Segment[] | null>;
+        promise: Promise<{ segments: Segment[]; translated: boolean } | null>;
       } = { key, promise: Promise.resolve(null) };
       youtubeCuesJob = job;
-      job.promise = (async (): Promise<Segment[] | null> => {
+      job.promise = (async (): Promise<{
+        segments: Segment[];
+        translated: boolean;
+      } | null> => {
         try {
           const response = await requestTranscript(
             videoId,
@@ -621,15 +632,22 @@ export default defineContentScript({
           ) {
             if (response.result.lang.toLowerCase().startsWith('vi')) {
               youtubeCues = response.result.segments;
+              // An older content script may omit `translated`; treat unknown
+              // as tlang so AI keeps precedence instead of being skipped.
+              youtubeCuesTranslated = response.result.translated !== false;
               youtubeCuesFinal = false;
               cueFailures = 0;
               youtubeCuesNextAt = 0;
               clearCueRetry();
-              return youtubeCues;
+              return {
+                segments: youtubeCues,
+                translated: youtubeCuesTranslated,
+              };
             }
             // An old content script ignores `translateTo` and answers in
             // English; retrying cannot change that build.
             youtubeCues = [];
+            youtubeCuesTranslated = null;
             youtubeCuesFinal = true;
             return null;
           }
@@ -640,6 +658,7 @@ export default defineContentScript({
               : 'fetch-failed';
           if (isFinalPageSubtitleTranslationFailure(reason)) {
             youtubeCues = [];
+            youtubeCuesTranslated = null;
             youtubeCuesFinal = true;
             cueFailures = 0;
             youtubeCuesNextAt = 0;
@@ -652,6 +671,7 @@ export default defineContentScript({
           // translation-settings change clears this.
           cueFailures += 1;
           youtubeCues = [];
+          youtubeCuesTranslated = null;
           youtubeCuesNextAt =
             Date.now() + pageSubtitleTranslationRetryDelayMs(cueFailures);
           scheduleCueRetry();
@@ -757,23 +777,74 @@ export default defineContentScript({
       }
 
       let source = current.translationSource;
+      const autoPreferAi =
+        source === 'auto' && current.preferAiOverOnDevice;
       if (source === 'youtube' || source === 'auto') {
-        const cues = await ensureYouTubeCues(
+        const youtube = await ensureYouTubeCues(
           videoId,
           current.preferVietnameseCaptions,
         );
         const youtubeText =
-          cues === null
+          youtube === null
             ? null
-            : translationForRange(cues, segment.startMs, segment.endMs);
-        if (youtubeText !== null) {
-          return youtubeText;
+            : translationForRange(
+                youtube.segments,
+                segment.startMs,
+                segment.endMs,
+              );
+
+        if (!autoPreferAi) {
+          if (youtubeText !== null) {
+            return youtubeText;
+          }
+          if (!allowsOnDeviceFallback(source)) {
+            return null;
+          }
+          // `auto` only: YouTube failed or has no cue for this sentence.
+          source = 'on-device';
+        } else {
+          // Native VI track wins outright. A tlang track waits for AI.
+          if (
+            youtube !== null &&
+            !youtube.translated &&
+            youtubeText !== null
+          ) {
+            return youtubeText;
+          }
+
+          const aiText = await translateWithAi(segment, videoId);
+          if (aiText !== null) {
+            return aiText;
+          }
+
+          if (youtubeText !== null) {
+            return youtubeText;
+          }
+
+          // A native VI track exists but has no cue for this sentence. Ask
+          // specifically for tlang=vi before on-device. This fallback only
+          // serves the active line; the shared native cue cache stays intact.
+          if (youtube !== null && !youtube.translated) {
+            const response = await requestTranscript(videoId, 'vi', false);
+            if (
+              response !== null &&
+              response.ok &&
+              response.result.ok &&
+              response.result.videoId === videoId &&
+              response.result.lang.toLowerCase().startsWith('vi')
+            ) {
+              const tlangText = translationForRange(
+                response.result.segments,
+                segment.startMs,
+                segment.endMs,
+              );
+              if (tlangText !== null) {
+                return tlangText;
+              }
+            }
+          }
+          source = 'on-device';
         }
-        if (!allowsOnDeviceFallback(source)) {
-          return null;
-        }
-        // `auto` only: YouTube failed or has no cue for this sentence.
-        source = 'on-device';
       }
 
       if (source === 'on-device') {
@@ -850,7 +921,7 @@ export default defineContentScript({
     const translationCacheKey = (
       segment: Pick<Segment, 'id' | 'text'>,
     ): string =>
-      `${loadedVideoId ?? ''}|${segment.id}|${settings?.translationSource ?? ''}|${settings?.preferVietnameseCaptions ? 'native' : 'auto'}|${segment.text}`;
+      `${loadedVideoId ?? ''}|${segment.id}|${settings?.translationSource ?? ''}|${settings?.preferAiOverOnDevice ? 'ai' : 'device'}|${settings?.preferVietnameseCaptions ? 'native' : 'auto'}|${segment.text}`;
 
     /**
      * Warm the next AI translations in one batch. The active sentence keeps
@@ -873,8 +944,10 @@ export default defineContentScript({
           if (
             videoId === null ||
             settings === null ||
-            !settings.translationEnabled ||
-            settings.translationSource !== 'ai' ||
+            !pageSubtitleAiPrefetchEligible(settings, {
+              loaded: youtubeCues !== null,
+              translated: youtubeCuesTranslated,
+            }) ||
             loadedVideoId !== videoId ||
             currentVideoId() !== videoId
           ) {
@@ -918,8 +991,10 @@ export default defineContentScript({
             if (
               generation !== prefetchGeneration ||
               settings === null ||
-              !settings.translationEnabled ||
-              settings.translationSource !== 'ai' ||
+              !pageSubtitleAiPrefetchEligible(settings, {
+                loaded: youtubeCues !== null,
+                translated: youtubeCuesTranslated,
+              }) ||
               loadedVideoId !== videoId ||
               currentVideoId() !== videoId
             ) {
@@ -970,8 +1045,10 @@ export default defineContentScript({
       prefetchQueue = [];
       if (
         settings === null ||
-        !settings.translationEnabled ||
-        settings.translationSource !== 'ai'
+        !pageSubtitleAiPrefetchEligible(settings, {
+          loaded: youtubeCues !== null,
+          translated: youtubeCuesTranslated,
+        })
       ) {
         return;
       }
@@ -982,8 +1059,10 @@ export default defineContentScript({
         if (
           generation !== prefetchGeneration ||
           settings === null ||
-          !settings.translationEnabled ||
-          settings.translationSource !== 'ai' ||
+          !pageSubtitleAiPrefetchEligible(settings, {
+            loaded: youtubeCues !== null,
+            translated: youtubeCuesTranslated,
+          }) ||
           segments === null
         ) {
           return;
@@ -1165,7 +1244,8 @@ export default defineContentScript({
         previous.translationEnabled !== next.translationEnabled ||
         previous.translationSource !== next.translationSource ||
         previous.preferVietnameseCaptions !==
-          next.preferVietnameseCaptions;
+          next.preferVietnameseCaptions ||
+        previous.preferAiOverOnDevice !== next.preferAiOverOnDevice;
       const modeChanged =
         previous === null || previous.practiceMode !== next.practiceMode;
 
@@ -1176,6 +1256,7 @@ export default defineContentScript({
         translationCache.clear();
         cancelAiPrefetch();
         youtubeCues = null;
+        youtubeCuesTranslated = null;
         youtubeCuesFinal = false;
         youtubeCuesJob = null;
         youtubeCuesNextAt = 0;

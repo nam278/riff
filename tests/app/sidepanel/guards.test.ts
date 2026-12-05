@@ -49,6 +49,12 @@ describe('side-panel route guards', () => {
 
   it('accepts transcript success and failure variants', () => {
     expect(isTranscriptResult(TRANSCRIPT)).toBe(true);
+    expect(
+      isTranscriptResult({ ...TRANSCRIPT, translated: true }),
+    ).toBe(true);
+    expect(
+      isTranscriptResult({ ...TRANSCRIPT, translated: 'yes' }),
+    ).toBe(false);
     expect(isTranscriptResult({ ok: false, reason: 'no-captions' })).toBe(true);
     expect(isTranscriptResult({ ok: false, reason: 'made-up' })).toBe(false);
     expect(

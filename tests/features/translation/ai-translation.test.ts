@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AI_TRANSLATION_SYSTEM_PROMPT,
+  aiAutoFallbackHint,
   aiTranslationCacheKey,
   aiTranslationFailureCopy,
   buildAiTranslationBatchMessages,
@@ -137,6 +138,15 @@ describe('AI translation failure copy', () => {
     expect(aiTranslationFailureCopy('rate-limited')).toContain('giới hạn');
     expect(aiTranslationFailureCopy('network')).toContain('mạng');
     expect(aiTranslationFailureCopy('empty')).toContain('rỗng');
+  });
+
+  it('names the next source when auto falls back', () => {
+    const device = aiAutoFallbackHint('not-configured', 'OpenCode Go', 'on-device');
+    expect(device).toContain('OpenCode Go');
+    expect(device).toContain('trên máy');
+    const youtube = aiAutoFallbackHint('network', 'OpenCode Go', 'youtube');
+    expect(youtube).toContain('YouTube');
+    expect(youtube).toContain('mạng');
   });
 });
 

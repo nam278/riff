@@ -238,6 +238,7 @@ describe('transcript result contract', () => {
       thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
       track: 'manual',
       lang: 'en-GB',
+      translated: false,
       format: 'srv3',
       segments: [
         { id: 'seg_1000', startMs: 1000, endMs: 4000, text: 'Hello there.' },
@@ -272,7 +273,11 @@ describe('transcript result contract', () => {
       lang: 'vi',
     });
 
-    expect(result).toMatchObject({ track: 'asr', lang: 'vi' });
+    expect(result).toMatchObject({
+      track: 'asr',
+      lang: 'vi',
+      translated: false,
+    });
   });
 });
 
@@ -334,6 +339,7 @@ describe('fetchTranscript translated captions', () => {
       ok: true,
       lang: 'vi',
       track: 'manual',
+      translated: true,
     });
     if (!result.ok) {
       throw new Error(`expected translated result, got ${result.reason}`);

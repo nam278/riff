@@ -24,6 +24,7 @@ import {
   translationSourceLabel,
   translationStatusCopy,
   writeOnDeviceTranslation,
+  youtubeProvenanceHint,
   youtubeTranslationCacheKey,
   youtubeTranslationHint,
   type TranslatorCreateOptions,
@@ -154,6 +155,34 @@ describe('translation source rules', () => {
     expect(listUsesYoutubeCues('ai', 'ai', true)).toBe(false);
   });
 
+  it('keeps native VI primary and tlang secondary when AI is preferred', () => {
+    expect(
+      listUsesYoutubeCues('auto', 'youtube', true, {
+        preferAiOverOnDevice: true,
+        youtubeTranslated: false,
+      }),
+    ).toBe(true);
+    expect(
+      listUsesYoutubeCues('auto', 'youtube', true, {
+        preferAiOverOnDevice: true,
+        youtubeTranslated: true,
+      }),
+    ).toBe(false);
+    expect(
+      listUsesYoutubeCues('auto', 'on-device', true, {
+        preferAiOverOnDevice: true,
+        youtubeTranslated: true,
+        tlangPrimary: true,
+      }),
+    ).toBe(true);
+    expect(
+      listUsesYoutubeCues('auto', 'ai', true, {
+        preferAiOverOnDevice: true,
+        youtubeTranslated: true,
+      }),
+    ).toBe(false);
+  });
+
   it('remembers only dead-track failures, never per-riff gaps', () => {
     expect(shouldRememberYouTubeFailure('no-captions')).toBe(true);
     expect(shouldRememberYouTubeFailure('not-translatable')).toBe(true);
@@ -167,6 +196,11 @@ describe('translation source rules', () => {
 });
 
 describe('YouTube translation helpers', () => {
+  it('names native VI captions separately from YouTube tlang', () => {
+    expect(youtubeProvenanceHint(false)).toContain('có sẵn');
+    expect(youtubeProvenanceHint(true)).toContain('tlang=vi');
+  });
+
   it('keys the session cache by video and target language', () => {
     expect(YOUTUBE_TRANSLATION_LANG).toBe('vi');
     expect(youtubeTranslationCacheKey('abc')).toBe('abc:vi');

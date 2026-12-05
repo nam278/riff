@@ -97,6 +97,8 @@ export function isTranscriptResult(value: unknown): value is TranscriptResult {
       typeof value.track === 'string' &&
       TRACK_KINDS.has(value.track) &&
       typeof value.lang === 'string' &&
+      (value.translated === undefined ||
+        typeof value.translated === 'boolean') &&
       typeof value.format === 'string' &&
       FORMATS.has(value.format) &&
       Array.isArray(value.segments) &&

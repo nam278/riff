@@ -220,7 +220,12 @@ describe('fetchAndroidTranscript', () => {
       translateTo: 'vi',
     });
 
-    expect(result).toMatchObject({ ok: true, track: 'manual', lang: 'vi' });
+    expect(result).toMatchObject({
+      ok: true,
+      track: 'manual',
+      lang: 'vi',
+      translated: true,
+    });
     const captionCall = fetchMock.mock.calls.find(
       ([url]) => String(url).includes('/api/timedtext'),
     );
@@ -261,7 +266,12 @@ describe('fetchAndroidTranscript', () => {
       preferNativeVi: true,
     });
 
-    expect(result).toMatchObject({ ok: true, track: 'manual', lang: 'vi' });
+    expect(result).toMatchObject({
+      ok: true,
+      track: 'manual',
+      lang: 'vi',
+      translated: false,
+    });
     const captionCall = fetchMock.mock.calls.find(
       ([url]) => String(url).includes('/api/timedtext'),
     );
@@ -312,7 +322,7 @@ describe('fetchAndroidTranscript', () => {
       preferNativeVi: true,
     });
 
-    expect(result).toMatchObject({ ok: true, lang: 'vi' });
+    expect(result).toMatchObject({ ok: true, lang: 'vi', translated: true });
     const captionCalls = nativeFailFetch.mock.calls.filter(([url]) =>
       String(url).includes('/api/timedtext'),
     );

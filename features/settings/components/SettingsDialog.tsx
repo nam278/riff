@@ -41,9 +41,11 @@ type TranslationSettings = {
   action: 'download' | 'retry' | null;
   progress: number | null;
   preferVietnameseCaptions: boolean;
+  preferAiOverOnDevice: boolean;
   setEnabled: (enabled: boolean) => void;
   setSource: (source: TranslationSource) => void;
   setPreferVietnameseCaptions: (enabled: boolean) => void;
+  setPreferAiOverOnDevice: (enabled: boolean) => void;
   download: () => void;
   retry: () => void;
 };
@@ -300,7 +302,7 @@ export function SettingsDialog({
             <div className="flex flex-col gap-2.5">
               <PreferenceToggle
                 checked={translation.enabled}
-                hint="On-device và YouTube không gửi text ra ngoài. Nguồn AI gửi câu đang chọn, câu trước đó làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề tới nhà cung cấp AI đã chọn."
+                hint="On-device và YouTube không gửi text ra ngoài. Nguồn AI gửi câu đang chọn, câu trước đó làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề tới nhà cung cấp AI đã chọn. Tự động chỉ gửi text tới AI khi bật Ưu tiên AI trong Tự động."
                 label="Bật bản dịch EN–VI"
                 onChange={translation.setEnabled}
               />
@@ -322,9 +324,17 @@ export function SettingsDialog({
                 translation.source === 'youtube') ? (
                 <PreferenceToggle
                   checked={translation.preferVietnameseCaptions}
-                  hint="Nếu video có track phụ đề tiếng Việt, dùng track đó trước; không có hoặc tải lỗi mới lấy bản dịch tự động từ track tiếng Anh. Áp dụng cho nguồn Tự động và YouTube."
+                  hint="Nếu video có track phụ đề tiếng Việt, dùng track đó trước; không có hoặc tải lỗi mới chuyển bước tiếp theo. Với Tự động, đây là bước đầu tiên trước AI."
                   label="Ưu tiên phụ đề VI có sẵn"
                   onChange={translation.setPreferVietnameseCaptions}
+                />
+              ) : null}
+              {translation.enabled && translation.source === 'auto' ? (
+                <PreferenceToggle
+                  checked={translation.preferAiOverOnDevice}
+                  hint="Thứ tự khi bật: phụ đề VI có sẵn → AI → YouTube tự dịch → on-device. AI chỉ chạy khi đã có key và có thể tốn token; lỗi AI sẽ fallback kèm hint, không fallback âm thầm."
+                  label="Ưu tiên AI trong Tự động"
+                  onChange={translation.setPreferAiOverOnDevice}
                 />
               ) : null}
             </div>

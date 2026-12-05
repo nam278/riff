@@ -37,6 +37,11 @@ export type TranscriptResult =
       track: TranscriptTrackKind;
       /** BCP-47 language of the chosen track, e.g. `en`, `en-US`. */
       lang: string;
+      /**
+       * True when the cues came from YouTube's `tlang` auto-translation rather
+       * than an existing caption track. Older content scripts may omit it.
+       */
+      translated?: boolean;
       format: TranscriptFormat;
       segments: Segment[];
       parserVersion: number;

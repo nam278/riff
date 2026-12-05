@@ -10,9 +10,16 @@
  */
 
 import { isAiFailureKind } from '@/lib/ai';
-import { activeSourceFor, translationStatusCopy } from '@/lib/translation';
+import {
+  activeSourceFor,
+  translationStatusCopy,
+  youtubeProvenanceHint,
+} from '@/lib/translation';
 
-import { aiTranslationFailureCopy } from '../ai-translation';
+import {
+  aiAutoFallbackHint,
+  aiTranslationFailureCopy,
+} from '../ai-translation';
 import {
   makeTranslationKey,
   type RiffTranslation,
@@ -28,8 +35,15 @@ export function useRiffTranslation(
   const { range, source, text, videoId, ai: aiConfig } = input;
   const rangeStart = range?.startMs ?? null;
   const rangeEnd = range?.endMs ?? null;
-  const { view, translatedKeyRef, youtubeCues, retry, download } =
-    useTranslationRequest(input);
+  const {
+    view,
+    translatedKeyRef,
+    youtubeCues,
+    youtubeTranslated: rawYoutubeTranslated,
+    aiFallback: rawAiFallback,
+    retry,
+    download,
+  } = useTranslationRequest(input);
 
   // A render that sees a new riff/source before the effect runs must not show
   // the previous translation next to the new English sentence.
@@ -58,6 +72,41 @@ export function useRiffTranslation(
     aiHint,
     aiLabel: aiConfig.providerLabel,
   });
+  const youtubeTranslated = stale ? null : rawYoutubeTranslated;
+  const aiFallback = stale ? null : rawAiFallback;
+
+  let hint = copy.hint;
+  const fallbackVisible =
+    aiFallback !== null &&
+    (status === 'ready' ||
+      status === 'checking' ||
+      status === 'downloading');
+  if (fallbackVisible) {
+    if (activeSource === 'on-device') {
+      hint = aiAutoFallbackHint(
+        aiFallback,
+        aiConfig.providerLabel,
+        'on-device',
+      );
+    } else if (activeSource === 'youtube') {
+      const provenance =
+        youtubeTranslated === null
+          ? ''
+          : ` ${youtubeProvenanceHint(youtubeTranslated)}`;
+      hint = `${aiAutoFallbackHint(
+        aiFallback,
+        aiConfig.providerLabel,
+        'youtube',
+      )}${provenance}`;
+    }
+  } else if (
+    status === 'ready' &&
+    source === 'auto' &&
+    activeSource === 'youtube' &&
+    youtubeTranslated !== null
+  ) {
+    hint = youtubeProvenanceHint(youtubeTranslated);
+  }
 
   return {
     status,
@@ -66,7 +115,12 @@ export function useRiffTranslation(
     progress,
     failureReason,
     cues: youtubeCues?.videoId === videoId ? youtubeCues.segments : null,
+    cuesTranslated:
+      youtubeCues?.videoId === videoId ? youtubeCues.translated : null,
+    youtubeTranslated,
+    aiFallback,
     ...copy,
+    hint,
     retry,
     download,
   };

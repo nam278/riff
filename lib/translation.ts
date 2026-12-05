@@ -69,8 +69,8 @@ export function translationSourceLabel(source: TranslationSource): string {
 /**
  * The first source a preference asks for. `auto` starts with YouTube: the
  * native VI track when `preferVietnameseCaptions` is on, otherwise
- * `tlang=vi`. Callers fall back to on-device only when that YouTube fetch
- * fails or the riff has no matching cue; explicit sources never fall back.
+ * `tlang=vi`. With `preferAiOverOnDevice`, `auto` then tries AI before
+ * `tlang=vi` and on-device; explicit sources never fall back.
  */
 export function primaryTranslationSource(
   source: TranslationSource,
@@ -87,28 +87,53 @@ export function primaryTranslationSource(
   }
 }
 
-/** Only `auto` may fall back from YouTube to on-device. */
+/** Only `auto` may fall back to another source. */
 export function allowsOnDeviceFallback(source: TranslationSource): boolean {
   return source === 'auto';
 }
 
 /**
- * The riff list keeps showing the YouTube cue map whenever it exists for
- * `auto`, even when the active card fell back to on-device for a cue gap.
- * Explicit YouTube only uses the map its own request resolved.
+ * The riff list keeps showing the YouTube cue map whenever it is the primary
+ * source for `auto`, even when the active card fell back for a cue gap.
+ * With `preferAiOverOnDevice`, an existing VI track still wins; a `tlang=vi`
+ * map is only primary once AI could not run. Explicit YouTube only uses the
+ * map its own request resolved.
  */
 export function listUsesYoutubeCues(
   source: TranslationSource,
   resolvedSource: ResolvedTranslationSource | null,
   hasCues: boolean,
+  options: {
+    preferAiOverOnDevice?: boolean;
+    /** `true` = `tlang=vi`, `false` = native VI track, `null` = unknown. */
+    youtubeTranslated?: boolean | null;
+    /** AI already failed for the active riff, so `tlang=vi` is next. */
+    tlangPrimary?: boolean;
+  } = {},
 ): boolean {
   if (!hasCues) {
     return false;
   }
   if (source === 'auto') {
+    if (options.preferAiOverOnDevice === true) {
+      if (options.youtubeTranslated === false) {
+        return true;
+      }
+      return options.tlangPrimary === true;
+    }
     return true;
   }
   return source === 'youtube' && resolvedSource === 'youtube';
+}
+
+/**
+ * Panel hint naming the YouTube provenance. Native VI captions are the
+ * learner's own track; `tlang=vi` is YouTube's machine translation.
+ */
+export function youtubeProvenanceHint(translated: boolean): string {
+  return translated
+    ? 'YouTube tự dịch từ phụ đề tiếng Anh (tlang=vi).'
+    : 'Đang dùng phụ đề tiếng Việt có sẵn của video.';
 }
 
 const PENDING_SOURCE: Record<

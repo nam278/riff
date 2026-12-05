@@ -1,11 +1,19 @@
 /**
  * Translation request lifecycle: source resolution, YouTube track loading,
  * on-device Translator download/progress, and stale-request rejection.
+ *
+ * `auto` starts with YouTube. With `preferAiOverOnDevice` it then tries AI
+ * before YouTube's `tlang=vi` fallback and on-device:
+ * native VI track → AI → YouTube tlang=vi → on-device.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { aiFailureKind, isAiAbortError } from '@/lib/ai';
+import {
+  aiFailureKind,
+  isAiAbortError,
+  type AiFailureKind,
+} from '@/lib/ai';
 import type { Segment, TranscriptResult } from '@/lib/messages';
 import {
   activeSourceFor,
@@ -44,6 +52,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     tabId,
     ai,
     preferVietnameseCaptions,
+    preferAiOverOnDevice,
   } = input;
   const rangeStart = range?.startMs ?? null;
   const rangeEnd = range?.endMs ?? null;
@@ -58,7 +67,15 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
   const [youtubeCues, setYoutubeCues] = useState<{
     videoId: string;
     segments: Segment[];
+    /** `true` = `tlang=vi`, `false` = existing VI track. */
+    translated: boolean;
   } | null>(null);
+  /** Provenance of the cue used by the active riff. */
+  const [youtubeTranslated, setYoutubeTranslated] = useState<boolean | null>(
+    null,
+  );
+  /** AI failure that made `auto` continue to YouTube/on-device. */
+  const [aiFallback, setAiFallback] = useState<AiFailureKind | null>(null);
   const requestRef = useRef(0);
   /** Hides the previous riff's translation for the frame before the effect runs. */
   const translatedKeyRef = useRef<string | null>(null);
@@ -70,7 +87,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
   /**
    * The video/source/preference key whose YouTube attempt failed in `auto`.
    * Reusing the memo keeps every riff from refetching a missing/blocked track
-   * before the on-device fallback. Retry or a key change clears it.
+   * before the fallback. Retry or a key change clears it.
    */
   const youtubeFailureKeyRef = useRef<string | null>(null);
 
@@ -89,20 +106,24 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     ) {
       translatedKeyRef.current = null;
       setView(OFF);
+      setAiFallback(null);
       return;
     }
 
     translatedKeyRef.current = null;
-    const cuesKey = `${videoId}|${source}|${preferVietnameseCaptions}`;
+    setAiFallback(null);
+    const cuesKey = `${videoId}|${source}|${preferVietnameseCaptions}|${preferAiOverOnDevice}`;
     if (youtubeCuesKeyRef.current !== cuesKey) {
       youtubeCuesKeyRef.current = cuesKey;
       youtubeFailureKeyRef.current = null;
       setYoutubeCues(null);
+      setYoutubeTranslated(null);
     }
     const currentKey =
       makeTranslationKey(videoId, rangeStart, rangeEnd, source, currentText) ??
       '';
     const local = clientRef.current;
+    const autoPreferAi = source === 'auto' && preferAiOverOnDevice;
 
     setView({
       status: 'checking',
@@ -119,15 +140,24 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
         return;
       }
 
+      let youtubeAttempted = false;
+      let youtubeFirstWasNative = false;
+      let youtubeFirstFailed = false;
+      let youtubeFailureIsFinal = false;
+      let youtubeFallbackCue: string | null = null;
+
       if (activeSource === 'youtube') {
         if (source === 'auto') {
           setView((previous) => ({ ...previous, activeSource: 'youtube' }));
         }
 
         // `auto` remembers a dead-track failure so every riff does not
-        // refetch it before the on-device fallback. A per-riff `missing` cue
-        // and transient transport errors stay retryable on the next riff.
-        if (youtubeFailureKeyRef.current !== cuesKey) {
+        // refetch it before the fallback. A per-riff `missing` cue and
+        // transient transport errors stay retryable on the next riff.
+        const skipYouTube =
+          source === 'auto' && youtubeFailureKeyRef.current === cuesKey;
+        if (!skipYouTube) {
+          youtubeAttempted = true;
           const outcome = await loadYouTubeTranslation({
             videoId,
             tabId,
@@ -139,6 +169,10 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
             return;
           }
           if (outcome.kind === 'failure') {
+            youtubeFirstFailed = true;
+            youtubeFailureIsFinal = shouldRememberYouTubeFailure(
+              outcome.reason,
+            );
             if (!allowsOnDeviceFallback(source)) {
               setView({
                 status:
@@ -152,18 +186,193 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
               });
               return;
             }
-            if (shouldRememberYouTubeFailure(outcome.reason)) {
+            if (youtubeFailureIsFinal) {
               youtubeFailureKeyRef.current = cuesKey;
             }
           } else {
+            const result = outcome.result;
+            // An older content script may omit `translated`; treat unknown as
+            // YouTube auto-translation so AI is never skipped by accident.
+            const provenance = result.translated !== false;
+            youtubeFirstWasNative = !provenance;
             const translated = translationForRange(
-              outcome.result.segments,
+              result.segments,
               rangeStart,
               rangeEnd,
             );
             // One fetch already carries every cue; the riff list reuses it.
-            setYoutubeCues({ videoId, segments: outcome.result.segments });
-            if (translated) {
+            setYoutubeCues({
+              videoId,
+              segments: result.segments,
+              translated: provenance,
+            });
+            setYoutubeTranslated(provenance);
+
+            if (translated !== null) {
+              if (!autoPreferAi || !provenance) {
+                youtubeFailureKeyRef.current = null;
+                translatedKeyRef.current = currentKey;
+                setView({
+                  status: 'ready',
+                  activeSource: 'youtube',
+                  translation: translated,
+                  progress: null,
+                  failureReason: null,
+                });
+                return;
+              }
+              // `tlang=vi` is only a fallback once AI cannot run.
+              youtubeFallbackCue = translated;
+            } else if (!autoPreferAi) {
+              if (!allowsOnDeviceFallback(source)) {
+                setView({
+                  status: 'missing',
+                  activeSource: 'youtube',
+                  translation: null,
+                  progress: null,
+                  failureReason: 'missing',
+                });
+                return;
+              }
+            }
+            // `auto` + AI preference: no native cue, or a tlang cue held for
+            // the AI fallback. Continue to AI.
+          }
+        }
+      }
+
+      if (source === 'ai' || autoPreferAi) {
+        if (autoPreferAi) {
+          setView((previous) => ({ ...previous, activeSource: 'ai' }));
+        }
+        const config = await ai.getRequestConfig();
+        if (!isCurrent()) {
+          return;
+        }
+        if (config === null) {
+          if (source === 'ai') {
+            setView({
+              status: 'error',
+              activeSource: 'ai',
+              translation: null,
+              progress: null,
+              failureReason: 'not-configured',
+            });
+            return;
+          }
+          setAiFallback('not-configured');
+        } else {
+          try {
+            const translation = await translateWithAiCache({
+              videoId,
+              provider: config.provider,
+              model: config.model,
+              effort: config.effort,
+              apiKey: config.apiKey,
+              sessionId: ai.sessionId,
+              text: currentText,
+              context,
+              signal: controller.signal,
+              shouldRecord: isCurrent,
+            });
+            if (!isCurrent()) {
+              return;
+            }
+            if (translation === null) {
+              if (source === 'ai') {
+                setView({
+                  status: 'error',
+                  activeSource: 'ai',
+                  translation: null,
+                  progress: null,
+                  failureReason: 'empty',
+                });
+                return;
+              }
+              setAiFallback('empty');
+            } else {
+              // The page subtitle reads this same per-video document from the
+              // background. Flush the active riff now instead of waiting for
+              // the 1s row debounce, so the subtitle can hit the shared cache.
+              void flushAiTranslationWrites();
+              translatedKeyRef.current = currentKey;
+              setView({
+                status: 'ready',
+                activeSource: 'ai',
+                translation,
+                progress: null,
+                failureReason: null,
+              });
+              return;
+            }
+          } catch (error) {
+            if (!isCurrent() || isAiAbortError(error)) {
+              return;
+            }
+            if (source === 'ai') {
+              setView({
+                status: 'error',
+                activeSource: 'ai',
+                translation: null,
+                progress: null,
+                failureReason: aiFailureKind(error),
+              });
+              return;
+            }
+            setAiFallback(aiFailureKind(error));
+          }
+        }
+      }
+
+      if (autoPreferAi) {
+        if (youtubeFallbackCue !== null) {
+          translatedKeyRef.current = currentKey;
+          setView({
+            status: 'ready',
+            activeSource: 'youtube',
+            translation: youtubeFallbackCue,
+            progress: null,
+            failureReason: null,
+          });
+          return;
+        }
+
+        // The first YouTube answer was a native track without this cue (or
+        // the track failed transiently). Ask specifically for `tlang=vi`
+        // before dropping to on-device. A final memoized failure is not
+        // retried, preserving v1.20's per-video memo.
+        if (
+          youtubeAttempted &&
+          !youtubeFailureIsFinal &&
+          (youtubeFirstWasNative || youtubeFirstFailed)
+        ) {
+          // The card is trying YouTube again after AI, not still on AI.
+          setView((previous) => ({ ...previous, activeSource: 'youtube' }));
+          const retry = await loadYouTubeTranslation({
+            videoId,
+            tabId,
+            cache: youtubeCacheRef.current,
+            isCurrent,
+            preferNativeVi: false,
+          });
+          if (!isCurrent() || retry === null) {
+            return;
+          }
+          if (retry.kind === 'success' && retry.result.translated !== false) {
+            if (!youtubeFirstWasNative) {
+              setYoutubeCues({
+                videoId,
+                segments: retry.result.segments,
+                translated: true,
+              });
+            }
+            setYoutubeTranslated(true);
+            const translated = translationForRange(
+              retry.result.segments,
+              rangeStart,
+              rangeEnd,
+            );
+            if (translated !== null) {
               youtubeFailureKeyRef.current = null;
               translatedKeyRef.current = currentKey;
               setView({
@@ -175,88 +384,8 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
               });
               return;
             }
-            if (!allowsOnDeviceFallback(source)) {
-              setView({
-                status: 'missing',
-                activeSource: 'youtube',
-                translation: null,
-                progress: null,
-                failureReason: 'missing',
-              });
-              return;
-            }
           }
         }
-        // `auto` only: fall through to the on-device fallback.
-      }
-
-      if (activeSource === 'ai') {
-        const config = await ai.getRequestConfig();
-        if (!isCurrent()) {
-          return;
-        }
-        if (config === null) {
-          setView({
-            status: 'error',
-            activeSource: 'ai',
-            translation: null,
-            progress: null,
-            failureReason: 'not-configured',
-          });
-          return;
-        }
-
-        try {
-          const translation = await translateWithAiCache({
-            videoId,
-            provider: config.provider,
-            model: config.model,
-            effort: config.effort,
-            apiKey: config.apiKey,
-            sessionId: ai.sessionId,
-            text: currentText,
-            context,
-            signal: controller.signal,
-            shouldRecord: isCurrent,
-          });
-          if (!isCurrent()) {
-            return;
-          }
-          if (translation === null) {
-            setView({
-              status: 'error',
-              activeSource: 'ai',
-              translation: null,
-              progress: null,
-              failureReason: 'empty',
-            });
-            return;
-          }
-          // The page subtitle reads this same per-video document from the
-          // background. Flush the active riff now instead of waiting for the
-          // 1s row debounce, so the subtitle can hit the shared cache.
-          void flushAiTranslationWrites();
-          translatedKeyRef.current = currentKey;
-          setView({
-            status: 'ready',
-            activeSource: 'ai',
-            translation,
-            progress: null,
-            failureReason: null,
-          });
-        } catch (error) {
-          if (!isCurrent() || isAiAbortError(error)) {
-            return;
-          }
-          setView({
-            status: 'error',
-            activeSource: 'ai',
-            translation: null,
-            progress: null,
-            failureReason: aiFailureKind(error),
-          });
-        }
-        return;
       }
 
       if (!local) {
@@ -399,6 +528,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     retryCount,
     ai,
     preferVietnameseCaptions,
+    preferAiOverOnDevice,
   ]);
 
   const download = useCallback(() => {
@@ -489,6 +619,8 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     view,
     translatedKeyRef,
     youtubeCues,
+    youtubeTranslated,
+    aiFallback,
     retry,
     download,
   };
