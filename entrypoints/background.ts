@@ -58,7 +58,11 @@ import {
   type PageSubtitleSettings,
   type PageSubtitleSettingsMessage,
 } from '../lib/page-subtitle';
-import { getRiffStorage, isAiTranslationKey } from '../lib/storage';
+import {
+  getRiffStorage,
+  isAiKeyStorageKey,
+  isAiTranslationKey,
+} from '../lib/storage';
 import { invalidateAiTranslationCacheMemory } from '../features/translation/ai-translation-cache';
 import {
   lookupGlossWithAi,
@@ -100,7 +104,12 @@ export default defineBackground(() => {
     if (removedAiCache) {
       invalidateAiTranslationCacheMemory();
     }
-    if (!changes.index) {
+    // An AI key changes the page lookup gloss/cache signature without
+    // rewriting the index, so it must relay the settings slices too.
+    const changedAiKey = Object.keys(changes).some((key) =>
+      isAiKeyStorageKey(key),
+    );
+    if (!changes.index && !changedAiKey) {
       return;
     }
     settingsBroadcastChain = settingsBroadcastChain.then(

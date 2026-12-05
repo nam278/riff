@@ -257,6 +257,11 @@ export function aiKey(providerId: string): string {
   return `${AI_KEY_PREFIX}${providerId}`;
 }
 
+/** Whether a storage key belongs to the per-provider API key namespace. */
+export function isAiKeyStorageKey(key: string): boolean {
+  return key.startsWith(AI_KEY_PREFIX);
+}
+
 /** Per-video AI translation cache document. */
 export function aiTranslationKey(videoId: string): string {
   return `${AI_TRANSLATION_KEY_PREFIX}${videoId}`;

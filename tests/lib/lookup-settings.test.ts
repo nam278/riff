@@ -97,11 +97,8 @@ describe('page lookup settings bridge', () => {
     expect(lookupAiSignature({ ...base, aiModel: 'other' }, false)).not.toBe(
       lookupAiSignature(base, false),
     );
-    expect(
-      lookupAiSignature(
-        { ...base, aiManualBaseUrl: 'https://example.test/v1' },
-        false,
-      ),
-    ).not.toBe(lookupAiSignature(base, false));
+    expect(lookupAiSignature({ ...base, aiEffort: 'high' }, false)).not.toBe(
+      lookupAiSignature(base, false),
+    );
   });
 });

@@ -145,6 +145,29 @@ describe('panel and page lookup parity', () => {
     expect(page.translation).toBe('thử AI');
   });
 
+  it('never reuses a no-key fallback after the AI signature changes', async () => {
+    ai.request.mockRejectedValue(new LookupGlossError('not-configured'));
+
+    const fallback = await lookupForPage('try', {
+      ...SETTINGS,
+      translationSource: 'auto',
+      preferAiOverOnDevice: true,
+      aiSignature: 'no-key',
+    });
+    expect(fallback.glossSource).toBe('on-device');
+    expect(fallback.glossHint).toBe('ai-missing-key');
+
+    ai.request.mockResolvedValue('thử AI');
+    const afterKey = await lookupForPage('try', {
+      ...SETTINGS,
+      translationSource: 'auto',
+      preferAiOverOnDevice: true,
+      aiSignature: 'key',
+    });
+    expect(afterKey.glossSource).toBe('ai');
+    expect(afterKey.translation).toBe('thử AI');
+  });
+
   it('reports the same AI failure without a silent fallback', async () => {
     ai.request.mockRejectedValue(new LookupGlossError('failed'));
 

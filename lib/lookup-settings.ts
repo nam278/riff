@@ -79,21 +79,18 @@ export function pickPageLookupSettings(
 
 /**
  * Fingerprint the AI configuration that can change a lookup gloss: provider,
- * model, effort, the optional manual base URL, and whether a key exists. The
- * panel derives the same idea from its live `revision`; the page paths get this
- * value from the background because content scripts cannot read the key.
+ * model, effort and whether a key exists. The panel derives the same idea from
+ * its live `revision`; the page paths get this value from the background
+ * because content scripts cannot read the key.
  */
 export function lookupAiSignature(
-  settings: Pick<Settings, 'aiProvider' | 'aiModel' | 'aiEffort'> & {
-    aiManualBaseUrl?: string;
-  },
+  settings: Pick<Settings, 'aiProvider' | 'aiModel' | 'aiEffort'>,
   keyConfigured: boolean,
 ): string {
   return [
     settings.aiProvider,
     settings.aiModel,
     settings.aiEffort,
-    settings.aiManualBaseUrl ?? '',
     keyConfigured ? 'key' : 'no-key',
   ].join('|');
 }
