@@ -40,10 +40,12 @@ export function useRiffTranslation(
     translatedKeyRef,
     youtubeCues,
     youtubeFallbackCues,
+    youtubeFallbackPending: rawYoutubeFallbackPending,
     youtubeTranslated: rawYoutubeTranslated,
     aiFallback: rawAiFallback,
     retry,
     download,
+    ensureYoutubeFallback,
   } = useTranslationRequest(input);
 
   // A render that sees a new riff/source before the effect runs must not show
@@ -75,6 +77,7 @@ export function useRiffTranslation(
   });
   const youtubeTranslated = stale ? null : rawYoutubeTranslated;
   const aiFallback = stale ? null : rawAiFallback;
+  const youtubeFallbackPending = stale ? false : rawYoutubeFallbackPending;
 
   let hint = copy.hint;
   const fallbackVisible =
@@ -129,5 +132,7 @@ export function useRiffTranslation(
     hint,
     retry,
     download,
+    ensureYoutubeFallback,
+    youtubeFallbackPending,
   };
 }

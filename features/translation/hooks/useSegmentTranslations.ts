@@ -20,6 +20,7 @@ import {
 import type { Segment } from '@/lib/messages';
 import {
   AI_TRANSLATION_BATCH_MAX,
+  listNeedsTlangForNativeGaps,
   listUsesYoutubeCues,
   listUsesYouTubeFallback,
   mergeListTranslations,
@@ -67,6 +68,10 @@ type UseSegmentTranslationsInput = {
   youtubeCuesTranslated: boolean | null;
   /** The active riff's translation from the card; reused for its list row. */
   activeTranslation: string | null;
+  /** v1.21: lazily fetch `tlang=vi` when native-track gaps need it. */
+  ensureYoutubeFallback: () => Promise<void> | null;
+  /** The lazy `tlang=vi` fetch is in flight; hold on-device rows. */
+  youtubeFallbackPending: boolean;
   ai: AiConfig;
 };
 
@@ -121,6 +126,8 @@ export function useSegmentTranslations(
     youtubeFallbackCues,
     youtubeCuesTranslated,
     activeTranslation,
+    ensureYoutubeFallback,
+    youtubeFallbackPending,
     ai,
   } = input;
 
@@ -152,6 +159,8 @@ export function useSegmentTranslations(
   const fatalRef = useRef(false);
   /** `auto` only: a fatal AI answer disables AI rows, not on-device fallback. */
   const [aiRowsDisabled, setAiRowsDisabled] = useState(false);
+  /** Same-commit gate while the lazy tlang request starts. */
+  const fallbackFetchingRef = useRef(false);
   const drainingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   /** AI rows requested by the current prefetch batch (in flight only). */
@@ -590,12 +599,47 @@ export function useSegmentTranslations(
     return merged;
   }, [youtubeFallbackTranslations, youtubeTranslations]);
 
+  /**
+   * v1.21: the active riff may be native-covered while other visible rows are
+   * gaps. When AI cannot run for those gaps, fetch the `tlang=vi` map once and
+   * hold on-device until it settles.
+   */
+  const hasVisibleNativeGap =
+    enabled &&
+    listNeedsTlangForNativeGaps({
+      source,
+      preferAiOverOnDevice,
+      nativeTrack:
+        youtubeCuesTranslated === null ? null : youtubeCuesTranslated === false,
+      fallbackLoaded: youtubeFallbackCues !== null,
+      aiRowsDisabled,
+      activeAiFellBack: aiFellBack,
+      hasUncoveredVisibleRow:
+        youtubeTranslations !== null &&
+        visibleIds.some((id) => !youtubeTranslations.has(id)),
+    });
+  useEffect(() => {
+    if (!hasVisibleNativeGap || youtubeFallbackPending) {
+      return;
+    }
+    const running = ensureYoutubeFallback();
+    if (running === null) {
+      return;
+    }
+    fallbackFetchingRef.current = true;
+    void running.finally(() => {
+      fallbackFetchingRef.current = false;
+    });
+  }, [ensureYoutubeFallback, hasVisibleNativeGap, youtubeFallbackPending]);
+
   useEffect(() => {
     if (!enabled || !videoId || segments.length === 0) {
       return;
     }
     const aiRows = rowsUseAi;
     const onDeviceRows =
+      !fallbackFetchingRef.current &&
+      !youtubeFallbackPending &&
       !youtubeUnsettled &&
       (resolvedSource === 'on-device' ||
         tlangPrimary ||
@@ -697,6 +741,7 @@ export function useSegmentTranslations(
     videoId,
     visibleIds,
     youtubeCoveredTranslations,
+    youtubeFallbackPending,
     youtubeUnsettled,
   ]);
 
@@ -898,7 +943,10 @@ export function useSegmentTranslations(
         translations.set(activeId, activeTranslation);
       }
       let pendingView: ReadonlySet<string> = pending;
-      if (
+      if (source !== 'auto') {
+        // Explicit YouTube keeps its old render path: no cue-pending row.
+        pendingView = EMPTY.pending;
+      } else if (
         activeId &&
         !translations.has(activeId) &&
         (activeStatus === 'checking' || activeStatus === 'downloading')

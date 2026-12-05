@@ -61,6 +61,13 @@ export type RiffTranslation = TranslationView & {
   action: 'download' | 'retry' | null;
   retry: () => void;
   download: () => void;
+  /**
+   * v1.21: lazily fetch `tlang=vi` for a native track's list gaps. `null`
+   * means there is nothing to start; the list must not hold on-device rows.
+   */
+  ensureYoutubeFallback: () => Promise<void> | null;
+  /** A lazy `tlang=vi` fetch is in flight; hold on-device list rows. */
+  youtubeFallbackPending: boolean;
 };
 
 export const OFF: TranslationView = {

@@ -6,6 +6,7 @@ import {
   activeSourceFor,
   allowsOnDeviceFallback,
   isTranslationSource,
+  listNeedsTlangForNativeGaps,
   listUsesYoutubeCues,
   listUsesYouTubeFallback,
   mergeListTranslations,
@@ -259,6 +260,57 @@ describe('mergeListTranslations', () => {
       fallback: map({ b: 'tlang b' }),
     });
     expect(merged.get('b')).toBe('ai b');
+  });
+
+  it('fetches tlang for a native track gap only after AI cannot serve it', () => {
+    const base = {
+      source: 'auto' as const,
+      preferAiOverOnDevice: true,
+      nativeTrack: true,
+      fallbackLoaded: false,
+      aiRowsDisabled: false,
+      activeAiFellBack: false,
+      hasUncoveredVisibleRow: true,
+    };
+    expect(listNeedsTlangForNativeGaps(base)).toBe(false);
+    expect(
+      listNeedsTlangForNativeGaps({ ...base, aiRowsDisabled: true }),
+    ).toBe(true);
+    expect(
+      listNeedsTlangForNativeGaps({
+        ...base,
+        aiRowsDisabled: true,
+        fallbackLoaded: true,
+      }),
+    ).toBe(false);
+    expect(
+      listNeedsTlangForNativeGaps({
+        ...base,
+        aiRowsDisabled: true,
+        nativeTrack: false,
+      }),
+    ).toBe(false);
+    expect(
+      listNeedsTlangForNativeGaps({
+        ...base,
+        aiRowsDisabled: true,
+        hasUncoveredVisibleRow: false,
+      }),
+    ).toBe(false);
+    expect(
+      listNeedsTlangForNativeGaps({
+        ...base,
+        aiRowsDisabled: true,
+        activeAiFellBack: true,
+      }),
+    ).toBe(false);
+    expect(
+      listNeedsTlangForNativeGaps({
+        ...base,
+        aiRowsDisabled: true,
+        preferAiOverOnDevice: false,
+      }),
+    ).toBe(false);
   });
 
   it('keeps a successful AI row over a tlang cue', () => {

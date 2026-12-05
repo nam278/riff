@@ -273,6 +273,8 @@ export function usePanelState() {
     activeTranslation: modeCapabilities.dictation
       ? null
       : translation.translation,
+    ensureYoutubeFallback: translation.ensureYoutubeFallback,
+    youtubeFallbackPending: translation.youtubeFallbackPending,
     ai: aiConfig,
   });
   const riffDurationMs = range ? range.endMs - range.startMs : 0;

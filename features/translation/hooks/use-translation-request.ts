@@ -98,6 +98,11 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
    * before the fallback. Retry or a key change clears it.
    */
   const youtubeFailureKeyRef = useRef<string | null>(null);
+  /** One lazy `tlang` fetch per video/source/preference for native-track gaps. */
+  const youtubeFallbackAttemptRef = useRef<string | null>(null);
+  /** The key whose lazy fallback fetch is in flight; holds on-device rows. */
+  const youtubeFallbackPendingKeyRef = useRef<string | null>(null);
+  const [youtubeFallbackPending, setYoutubeFallbackPending] = useState(false);
 
   useEffect(() => {
     const request = ++requestRef.current;
@@ -124,6 +129,9 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     if (youtubeCuesKeyRef.current !== cuesKey) {
       youtubeCuesKeyRef.current = cuesKey;
       youtubeFailureKeyRef.current = null;
+      youtubeFallbackAttemptRef.current = null;
+      youtubeFallbackPendingKeyRef.current = null;
+      setYoutubeFallbackPending(false);
       setYoutubeCues(null);
       setYoutubeFallbackCues(null);
       setYoutubeTranslated(null);
@@ -628,17 +636,81 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
 
   const retry = useCallback(() => {
     youtubeFailureKeyRef.current = null;
+    youtubeFallbackAttemptRef.current = null;
     setRetryCount((count) => count + 1);
   }, []);
+
+  /**
+   * v1.21: the active riff may be covered by a native VI track while other
+   * list rows are not. Fetch the `tlang=vi` map lazily the first time the list
+   * needs it, without disturbing the active card's state. Returns `null` when
+   * there is nothing to start (already tried, or not applicable), so the
+   * caller only holds on-device rows for a fetch that is really running.
+   */
+  const ensureYoutubeFallback = useCallback((): Promise<void> | null => {
+    if (
+      !enabled ||
+      !videoId ||
+      source !== 'auto' ||
+      !preferAiOverOnDevice ||
+      youtubeCues?.translated !== false ||
+      youtubeFallbackCues !== null
+    ) {
+      return null;
+    }
+    const cuesKey = `${videoId}|${source}|${preferVietnameseCaptions}|${preferAiOverOnDevice}`;
+    if (
+      youtubeCuesKeyRef.current !== cuesKey ||
+      youtubeFallbackAttemptRef.current === cuesKey
+    ) {
+      return null;
+    }
+    youtubeFallbackAttemptRef.current = cuesKey;
+    youtubeFallbackPendingKeyRef.current = cuesKey;
+    setYoutubeFallbackPending(true);
+    return (async () => {
+      try {
+        const outcome = await loadYouTubeTranslation({
+          videoId,
+          tabId,
+          cache: youtubeCacheRef.current,
+          isCurrent: () => youtubeCuesKeyRef.current === cuesKey,
+          preferNativeVi: false,
+        });
+        if (youtubeCuesKeyRef.current !== cuesKey) {
+          return;
+        }
+        if (outcome?.kind === 'success' && outcome.result.translated !== false) {
+          setYoutubeFallbackCues({ videoId, segments: outcome.result.segments });
+        }
+      } finally {
+        if (youtubeFallbackPendingKeyRef.current === cuesKey) {
+          youtubeFallbackPendingKeyRef.current = null;
+          setYoutubeFallbackPending(false);
+        }
+      }
+    })();
+  }, [
+    enabled,
+    preferAiOverOnDevice,
+    preferVietnameseCaptions,
+    source,
+    tabId,
+    videoId,
+    youtubeCues,
+    youtubeFallbackCues,
+  ]);
 
   return {
     view,
     translatedKeyRef,
     youtubeCues,
     youtubeFallbackCues,
+    youtubeFallbackPending,
     youtubeTranslated,
     aiFallback,
     retry,
     download,
+    ensureYoutubeFallback,
   };
 }

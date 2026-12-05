@@ -193,6 +193,34 @@ export function mergeListTranslations(input: {
 }
 
 /**
+ * v1.21: whether the list should fetch the secondary `tlang=vi` map for a
+ * native track's visible gaps. The active card only fetches it when its own
+ * riff is uncovered, so a native-covered active riff needs this lazy path to
+ * keep the promised native → AI → tlang → on-device order. The fetch is
+ * worthwhile once AI cannot serve those gaps and no tlang map is loaded yet.
+ */
+export function listNeedsTlangForNativeGaps(input: {
+  source: TranslationSource;
+  preferAiOverOnDevice: boolean;
+  /** `true` = native VI track, `false` = `tlang=vi`, `null` = unresolved. */
+  nativeTrack: boolean | null;
+  fallbackLoaded: boolean;
+  aiRowsDisabled: boolean;
+  activeAiFellBack: boolean;
+  hasUncoveredVisibleRow: boolean;
+}): boolean {
+  return (
+    input.source === 'auto' &&
+    input.preferAiOverOnDevice &&
+    input.nativeTrack === true &&
+    !input.fallbackLoaded &&
+    input.aiRowsDisabled &&
+    !input.activeAiFellBack &&
+    input.hasUncoveredVisibleRow
+  );
+}
+
+/**
  * Panel hint naming the YouTube provenance. Native VI captions are the
  * learner's own track; `tlang=vi` is YouTube's machine translation.
  */
