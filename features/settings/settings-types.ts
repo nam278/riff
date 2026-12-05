@@ -10,7 +10,7 @@ import type {
 export type TranslationSettings = {
   enabled: boolean;
   source: TranslationSource;
-  /** Live status is only meaningful inside the side panel. */
+  /** Live riff status in the panel; readiness probe in the popup. */
   status: RiffTranslationStatus;
   label: string;
   hint: string | null;

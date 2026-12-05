@@ -10,6 +10,7 @@ import { popupTranslationSettings } from '@/features/settings/popup-settings-vie
 import type { SettingsSectionsProps } from '@/features/settings/settings-types';
 import { useAutoScrollPreference } from '@/features/transcript/hooks/useAutoScrollPreference';
 import { clearPersistentAiTranslationCache } from '@/features/translation/ai-translation-cache';
+import { usePopupTranslationReadiness } from '@/features/translation/hooks/usePopupTranslationReadiness';
 import { useTranslationPreference } from '@/features/translation/hooks/useTranslationPreference';
 
 const SIDE_PANEL_UNSUPPORTED =
@@ -28,6 +29,7 @@ export function usePopupController() {
   const pageSubtitle = usePageSubtitlePreference();
   const pageSubtitleStyle = usePageSubtitleStylePreference(true);
   const translation = useTranslationPreference();
+  const translationReadiness = usePopupTranslationReadiness(translation);
   const lookup = useLookupPreference();
   const btw = useBtwPreference();
   const [sidePanelError, setSidePanelError] = useState<string | null>(null);
@@ -74,7 +76,7 @@ export function usePopupController() {
     onPageSubtitleInVideoChange: pageSubtitle.setInVideo,
     pageSubtitleStyle: pageSubtitleStyle.style,
     onPageSubtitleStyleChange: pageSubtitleStyle.setStyle,
-    translation: popupTranslationSettings(translation),
+    translation: popupTranslationSettings(translation, translationReadiness),
     lookup,
     btw,
     onClearAiCache: clearAiCache,

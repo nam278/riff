@@ -1,4 +1,4 @@
-import type { TranslationSource } from '@/lib/translation';
+import type { PopupTranslationStatus } from '@/features/translation/popup-translation-readiness';
 
 import type { TranslationSettings } from './settings-types';
 
@@ -15,32 +15,41 @@ type PopupTranslationPreference = Pick<
 >;
 
 /**
- * Static source explanations for the popup. They describe what the chosen
- * source does; none of them claim a live video/download state.
+ * Last-resort copy before the readiness probe resolves. It never tells the
+ * learner to open the side panel just to read the status.
  */
-const SOURCE_HINTS: Record<TranslationSource, string> = {
-  auto: 'Tự động chọn nguồn; trạng thái dịch của video ở side panel.',
+const SOURCE_HINTS: Record<TranslationSettings['source'], string> = {
+  auto: 'Tự động chọn nguồn dịch cho video đang mở.',
   'on-device': 'Dịch trên máy, không gửi chữ ra ngoài.',
-  youtube: 'Dùng bản dịch có sẵn của YouTube.',
+  youtube: 'Dùng bản dịch/phụ đề có sẵn của YouTube.',
   ai: 'Gửi câu đang chọn tới provider AI đã cấu hình.',
 };
 
 /**
- * The popup has no active riff, so it only mirrors the saved translation
- * preference. Passing a neutral `ready` status plus a static source hint
- * keeps the bar useful without inventing a download/retry or live video state.
+ * The popup has no video/drill session, so it shows a read-only readiness
+ * probe for the selected source instead of the side panel's live riff status.
+ * When the probe has not resolved yet, it shows a checking row rather than a
+ * fabricated "ready" badge.
  */
 export function popupTranslationSettings(
   preference: PopupTranslationPreference,
+  readiness: PopupTranslationStatus | null = null,
 ): TranslationSettings {
+  const current =
+    readiness !== null &&
+    readiness.enabled === preference.enabled &&
+    readiness.source === preference.source
+      ? readiness
+      : null;
+
   return {
     enabled: preference.enabled,
     source: preference.source,
-    status: 'ready',
-    label: '',
-    hint: SOURCE_HINTS[preference.source],
-    action: null,
-    progress: null,
+    status: current?.status ?? 'checking',
+    label: current?.label ?? 'Đang kiểm tra',
+    hint: current === null ? SOURCE_HINTS[preference.source] : current.hint,
+    action: current?.action ?? null,
+    progress: current?.progress ?? null,
     preferVietnameseCaptions: preference.preferVietnameseCaptions,
     preferAiOverOnDevice: preference.preferAiOverOnDevice,
     setEnabled: preference.setEnabled,
@@ -48,10 +57,10 @@ export function popupTranslationSettings(
     setPreferVietnameseCaptions: preference.setPreferVietnameseCaptions,
     setPreferAiOverOnDevice: preference.setPreferAiOverOnDevice,
     download: () => {
-      // The popup never downloads a model or retries a video translation.
+      // Model downloads stay in the side panel; the popup is read-only.
     },
     retry: () => {
-      // See `download`: those actions belong to the side panel.
+      // Retry stays in the side panel; the popup is read-only.
     },
   };
 }
