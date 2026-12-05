@@ -46,7 +46,13 @@ type PlayerProbe = {
   videoId: string | null;
 };
 
-const YOUTUBE_PROBE_TIMEOUT_MS = 5000;
+/**
+ * The background route waits up to 5 s for the player track plus 10 s for the
+ * caption fetch, then may retry the Android fallback. Keep the popup's safety
+ * net above that budget so it does not report "unknown" while the panel would
+ * still resolve.
+ */
+const YOUTUBE_PROBE_TIMEOUT_MS = 25_000;
 
 /**
  * Caption availability is stable for a video + native-VI preference, so the
@@ -284,7 +290,6 @@ export function usePopupTranslationReadiness(
         popupTranslationReadiness({
           enabled: input.enabled,
           source: input.source,
-          preferVietnameseCaptions: input.preferVietnameseCaptions,
           preferAiOverOnDevice: input.preferAiOverOnDevice,
           player: player?.state ?? 'unknown',
           youtube,

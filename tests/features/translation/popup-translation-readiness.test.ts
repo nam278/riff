@@ -12,7 +12,6 @@ function input(
   return {
     enabled: true,
     source: 'auto',
-    preferVietnameseCaptions: true,
     preferAiOverOnDevice: false,
     player: 'watch',
     youtube: { kind: 'tlang' },
@@ -258,12 +257,12 @@ describe('popupTranslationReadiness', () => {
     });
   });
 
-  it('falls back to AI after a YouTube failure when preferred', () => {
+  it('falls back to AI when the English track exists but YouTube cannot translate it', () => {
     const status = popupTranslationReadiness(
       input({
         preferAiOverOnDevice: true,
         ai: AI,
-        youtube: { kind: 'failure', reason: 'no-captions' },
+        youtube: { kind: 'failure', reason: 'not-translatable' },
       }),
     );
 
@@ -274,40 +273,89 @@ describe('popupTranslationReadiness', () => {
     });
   });
 
-  it('falls back to on-device after a YouTube failure', () => {
+  it('falls back to on-device when the English track exists', () => {
     const available = popupTranslationReadiness(
       input({
-        youtube: { kind: 'failure', reason: 'no-captions' },
+        youtube: { kind: 'failure', reason: 'not-translatable' },
         onDevice: 'available',
       }),
     );
     const downloadable = popupTranslationReadiness(
       input({
-        youtube: { kind: 'failure', reason: 'no-captions' },
+        youtube: { kind: 'failure', reason: 'not-translatable' },
         onDevice: 'downloadable',
       }),
     );
     const unavailable = popupTranslationReadiness(
       input({
-        youtube: { kind: 'failure', reason: 'no-captions' },
+        youtube: { kind: 'failure', reason: 'not-translatable' },
         onDevice: 'unsupported',
+      }),
+    );
+    const unknown = popupTranslationReadiness(
+      input({
+        youtube: { kind: 'failure', reason: 'not-translatable' },
+        onDevice: 'unknown',
       }),
     );
 
     expect(available).toMatchObject({
       status: 'ready',
       label: 'On-device',
-      hint: 'Video không có phụ đề để dịch. Đang dịch trên máy.',
+      hint: 'Video này không có bản dịch tiếng Việt. Đang dịch trên máy.',
     });
     expect(downloadable).toMatchObject({
       status: 'downloadable',
       label: 'Cần tải gói',
-      hint: 'Video không có phụ đề để dịch. Cần tải gói on-device trong side panel → Dịch.',
+      hint: 'Video này không có bản dịch tiếng Việt. Cần tải gói on-device trong side panel → Dịch.',
     });
     expect(unavailable).toMatchObject({
       status: 'error',
       label: 'Không có nguồn dịch',
-      hint: 'Video không có phụ đề để dịch. On-device cũng không khả dụng.',
+      hint: 'Video này không có bản dịch tiếng Việt. On-device cũng không khả dụng.',
+    });
+    expect(unknown).toMatchObject({
+      status: 'checking',
+      label: 'Đang kiểm tra',
+      hint: 'Video này không có bản dịch tiếng Việt. Đang kiểm tra gói dịch on-device…',
+    });
+  });
+
+  it('does not claim AI or on-device when the video has no captions', () => {
+    for (const reason of [
+      'no-captions',
+      'blocked',
+      'login-required',
+      'live-unsupported',
+    ] as const) {
+      const status = popupTranslationReadiness(
+        input({
+          preferAiOverOnDevice: true,
+          ai: AI,
+          youtube: { kind: 'failure', reason },
+          onDevice: 'available',
+        }),
+      );
+
+      expect(status).toMatchObject({
+        status: 'error',
+        label: 'Không có nguồn dịch',
+        action: null,
+      });
+      expect(status.hint).not.toContain('AI');
+      expect(status.hint).not.toContain('on-device');
+    }
+  });
+
+  it('treats a no-video failure as still settling', () => {
+    const status = popupTranslationReadiness(
+      input({ youtube: { kind: 'failure', reason: 'no-video' } }),
+    );
+
+    expect(status).toMatchObject({
+      status: 'off',
+      label: 'Chưa rõ nguồn',
+      hint: 'Không kiểm tra được phụ đề YouTube; mở video rồi thử lại.',
     });
   });
 

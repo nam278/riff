@@ -46,7 +46,6 @@ export type PopupAiState = {
 export type PopupTranslationReadinessInput = {
   enabled: boolean;
   source: TranslationSource;
-  preferVietnameseCaptions: boolean;
   preferAiOverOnDevice: boolean;
   player: PopupPlayerState;
   /** `null` when the source does not need YouTube captions. */
@@ -54,6 +53,19 @@ export type PopupTranslationReadinessInput = {
   ai: PopupAiState | null;
   onDevice: PopupOnDeviceState | null;
 };
+
+/**
+ * Failures where the English track exists (or the VI request is the only
+ * failure), so AI/on-device can still translate. Every other caption failure
+ * means there is no English track to translate; claiming a fallback source
+ * would be a readiness lie.
+ */
+const YOUTUBE_FALLBACK_REASONS: ReadonlySet<TranscriptFailureReason> = new Set([
+  'not-translatable',
+  'empty-track',
+  'parse-failed',
+  'fetch-failed',
+]);
 
 /** The slice of `TranslationSettings` the popup can fill from a probe. */
 export type PopupTranslationStatus = {
@@ -231,6 +243,16 @@ function autoStatus(
   }
 
   if (youtube.kind === 'failure') {
+    if (!YOUTUBE_FALLBACK_REASONS.has(youtube.reason)) {
+      const settling = youtube.reason === 'no-video';
+      return status(input, {
+        status: settling ? 'off' : 'error',
+        label: settling ? 'Chưa rõ nguồn' : 'Không có nguồn dịch',
+        hint: settling
+          ? 'Không kiểm tra được phụ đề YouTube; mở video rồi thử lại.'
+          : youtubeTranslationHint(youtube.reason),
+      });
+    }
     if (input.preferAiOverOnDevice && input.ai?.configured) {
       return status(input, {
         status: 'ready',
@@ -278,7 +300,6 @@ function onDeviceFallback(
       });
     case 'unsupported':
     case 'unavailable':
-    case 'unknown':
       return status(input, {
         status: 'error',
         label: 'Không có nguồn dịch',
@@ -288,7 +309,7 @@ function onDeviceFallback(
       return status(input, {
         status: 'checking',
         label: 'Đang kiểm tra',
-        hint: 'Đang kiểm tra gói dịch on-device…',
+        hint: `${youtubeHint} Đang kiểm tra gói dịch on-device…`,
       });
   }
 }
