@@ -44,6 +44,7 @@ import {
 } from '@/lib/page-subtitle';
 import { DEFAULT_SETTINGS } from '@/lib/storage';
 import {
+  allowsOnDeviceFallback,
   nextAiContextTargets,
   previousSegmentText,
   readOnDeviceTranslation,
@@ -768,7 +769,7 @@ export default defineContentScript({
         if (youtubeText !== null) {
           return youtubeText;
         }
-        if (source === 'youtube') {
+        if (!allowsOnDeviceFallback(source)) {
           return null;
         }
         // `auto` only: YouTube failed or has no cue for this sentence.

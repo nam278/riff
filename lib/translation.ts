@@ -92,6 +92,25 @@ export function allowsOnDeviceFallback(source: TranslationSource): boolean {
   return source === 'auto';
 }
 
+/**
+ * The riff list keeps showing the YouTube cue map whenever it exists for
+ * `auto`, even when the active card fell back to on-device for a cue gap.
+ * Explicit YouTube only uses the map its own request resolved.
+ */
+export function listUsesYoutubeCues(
+  source: TranslationSource,
+  resolvedSource: ResolvedTranslationSource | null,
+  hasCues: boolean,
+): boolean {
+  if (!hasCues) {
+    return false;
+  }
+  if (source === 'auto') {
+    return true;
+  }
+  return source === 'youtube' && resolvedSource === 'youtube';
+}
+
 const PENDING_SOURCE: Record<
   TranslationSource,
   ResolvedTranslationSource | null
@@ -325,10 +344,10 @@ export function shouldRememberYouTubeFailure(
     case 'login-required':
     case 'live-unsupported':
     case 'blocked':
-    case 'parse-failed':
       return true;
     case 'no-video':
     case 'empty-track':
+    case 'parse-failed':
     case 'fetch-failed':
     case 'missing':
     case 'route-failed':

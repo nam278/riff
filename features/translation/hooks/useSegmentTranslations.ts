@@ -20,6 +20,7 @@ import {
 import type { Segment } from '@/lib/messages';
 import {
   AI_TRANSLATION_BATCH_MAX,
+  listUsesYoutubeCues,
   nextAiContextTargets,
   orderSegmentTranslationQueue,
   previousSegmentText,
@@ -429,14 +430,29 @@ export function useSegmentTranslations(
     clearPrefetchBatch();
   }, [activeId, clearPrefetchBatch]);
 
+  // `auto` keeps the YouTube cue map as the list's primary source and only
+  // queues cue-missing rows for the on-device fallback. An explicit YouTube
+  // source keeps its no-fallback list behavior.
+  const youtubeListCues =
+    enabled && listUsesYoutubeCues(source, resolvedSource, youtubeCues !== null)
+      ? youtubeCues
+      : null;
+  const youtubeTranslations = useMemo(() => {
+    if (youtubeListCues === null) {
+      return null;
+    }
+    return segmentTranslationsFromCues(segments, youtubeListCues);
+  }, [segments, youtubeListCues]);
+
   useEffect(() => {
     if (!enabled || !videoId || segments.length === 0) {
       return;
     }
-    if (
-      resolvedSource !== 'on-device' &&
-      resolvedSource !== 'ai'
-    ) {
+    const aiRows = resolvedSource === 'ai';
+    const onDeviceRows =
+      resolvedSource === 'on-device' ||
+      (source === 'auto' && youtubeTranslations !== null);
+    if (!aiRows && !onDeviceRows) {
       return;
     }
     // The active card goes first; wait only while it is still working. A
@@ -465,11 +481,18 @@ export function useSegmentTranslations(
       enqueuedRef.current.delete(activeId);
     }
 
+    const youtubeCovered =
+      source === 'auto' && youtubeTranslations !== null
+        ? new Set(youtubeTranslations.keys())
+        : null;
     const queue = orderSegmentTranslationQueue({
       segments,
       activeId,
       visibleIds,
-      translated: new Set(translated.keys()),
+      translated: new Set([
+        ...translated.keys(),
+        ...(youtubeCovered ?? []),
+      ]),
       // Prefetched rows are either in this batch or already handled; do not
       // request them again just because scrolling made them visible.
       enqueued: new Set([...enqueuedRef.current, ...prefetchedRef.current]),
@@ -482,9 +505,9 @@ export function useSegmentTranslations(
 
     for (const item of queue) {
       const cached =
-        resolvedSource === 'on-device'
-          ? readOnDeviceTranslation(item.text)
-          : undefined;
+        resolvedSource === 'ai'
+          ? undefined
+          : readOnDeviceTranslation(item.text);
       if (cached !== undefined) {
         setTranslated((previous) => {
           if (previous.get(item.id) === cached) {
@@ -511,9 +534,11 @@ export function useSegmentTranslations(
     enabled,
     resolvedSource,
     segments,
+    source,
     translated,
     videoId,
     visibleIds,
+    youtubeTranslations,
   ]);
 
   // After the active riff settles, warm the next three AI rows in one batch,
@@ -685,24 +710,40 @@ export function useSegmentTranslations(
     visibleIds,
   ]);
 
-  const youtubeTranslations = useMemo(() => {
-    if (!enabled || resolvedSource !== 'youtube' || youtubeCues === null) {
-      return null;
-    }
-    return segmentTranslationsFromCues(segments, youtubeCues);
-  }, [enabled, resolvedSource, segments, youtubeCues]);
-
   return useMemo(() => {
     if (!enabled) {
       return EMPTY;
     }
 
     if (youtubeTranslations) {
-      const translations = new Map(youtubeTranslations);
+      if (source !== 'auto') {
+        const translations = new Map(youtubeTranslations);
+        if (activeId && activeTranslation) {
+          translations.set(activeId, activeTranslation);
+        }
+        return { translations, pending: EMPTY.pending };
+      }
+
+      // Auto keeps cue-backed rows on YouTube and fills only the gaps with the
+      // on-device fallback.
+      const translations = new Map(translated);
+      for (const [id, text] of youtubeTranslations) {
+        translations.set(id, text);
+      }
       if (activeId && activeTranslation) {
         translations.set(activeId, activeTranslation);
       }
-      return { translations, pending: EMPTY.pending };
+      let pendingView: ReadonlySet<string> = pending;
+      if (
+        activeId &&
+        !translations.has(activeId) &&
+        (activeStatus === 'checking' || activeStatus === 'downloading')
+      ) {
+        const withActive = new Set(pending);
+        withActive.add(activeId);
+        pendingView = withActive;
+      }
+      return { translations, pending: pendingView };
     }
 
     const translations = new Map(translated);
@@ -726,6 +767,7 @@ export function useSegmentTranslations(
     activeTranslation,
     enabled,
     pending,
+    source,
     translated,
     youtubeTranslations,
   ]);

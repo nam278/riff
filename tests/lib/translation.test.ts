@@ -6,6 +6,7 @@ import {
   activeSourceFor,
   allowsOnDeviceFallback,
   isTranslationSource,
+  listUsesYoutubeCues,
   TRANSLATION_TARGET_LANG,
   YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
@@ -143,11 +144,21 @@ describe('translation source rules', () => {
     expect(allowsOnDeviceFallback('ai')).toBe(false);
   });
 
+  it('keeps auto list cues while explicit YouTube needs its own resolve', () => {
+    expect(listUsesYoutubeCues('auto', 'youtube', true)).toBe(true);
+    expect(listUsesYoutubeCues('auto', 'on-device', true)).toBe(true);
+    expect(listUsesYoutubeCues('auto', 'on-device', false)).toBe(false);
+    expect(listUsesYoutubeCues('youtube', 'youtube', true)).toBe(true);
+    expect(listUsesYoutubeCues('youtube', 'youtube', false)).toBe(false);
+    expect(listUsesYoutubeCues('on-device', 'on-device', true)).toBe(false);
+    expect(listUsesYoutubeCues('ai', 'ai', true)).toBe(false);
+  });
+
   it('remembers only dead-track failures, never per-riff gaps', () => {
     expect(shouldRememberYouTubeFailure('no-captions')).toBe(true);
     expect(shouldRememberYouTubeFailure('not-translatable')).toBe(true);
     expect(shouldRememberYouTubeFailure('login-required')).toBe(true);
-    expect(shouldRememberYouTubeFailure('parse-failed')).toBe(true);
+    expect(shouldRememberYouTubeFailure('parse-failed')).toBe(false);
     expect(shouldRememberYouTubeFailure('missing')).toBe(false);
     expect(shouldRememberYouTubeFailure('fetch-failed')).toBe(false);
     expect(shouldRememberYouTubeFailure('empty-track')).toBe(false);
