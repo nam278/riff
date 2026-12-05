@@ -13,33 +13,34 @@ export default function App() {
   return (
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
       <header className="shrink-0 border-b-2 border-foreground px-3 py-2.5">
-        <div className="min-w-0">
-          <h1 className="comic-title text-2xl leading-none">RIFF!</h1>
-          <p className="mt-0.5 text-[10px] font-bold text-muted-foreground">
-            Cài đặt nhanh — lưu ngay trên máy.
-          </p>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="comic-title shrink-0 text-2xl leading-none">RIFF!</h1>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              onClick={popup.openSidePanel}
+              size="xs"
+              type="button"
+              variant="outline"
+            >
+              <PanelRight aria-hidden="true" />
+              Mở side panel
+            </Button>
+            <Button
+              disabled={!popup.inPageGate.enabled}
+              onClick={popup.openInPage}
+              size="xs"
+              type="button"
+            >
+              <PanelTopOpen aria-hidden="true" />
+              Hiện trên trang
+            </Button>
+          </div>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button
-            onClick={popup.openSidePanel}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <PanelRight aria-hidden="true" />
-            Mở side panel
-          </Button>
-          <Button
-            disabled={!popup.inPageGate.enabled}
-            onClick={popup.openInPage}
-            size="sm"
-            type="button"
-          >
-            <PanelTopOpen aria-hidden="true" />
-            Hiện trên trang
-          </Button>
-        </div>
+        <p className="mt-1 text-[10px] font-bold text-muted-foreground">
+          Cài đặt nhanh — lưu ngay trên máy.
+        </p>
 
         {popup.inPageGate.hint !== null ? (
           <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
