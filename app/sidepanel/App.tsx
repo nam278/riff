@@ -34,10 +34,10 @@ export default function App() {
     );
   }
 
-  return <ActivePanel />;
+  return <ActivePanel inPageFrame={panelSurface.inPageFrame} />;
 }
 
-function ActivePanel() {
-  const panel = usePanelController();
+function ActivePanel({ inPageFrame }: { inPageFrame: boolean }) {
+  const panel = usePanelController({ inPageFrame });
   return <PanelView panel={panel} />;
 }

@@ -4,6 +4,7 @@ import {
   decidePanelAppMode,
   isInPagePanelFrame,
   panelSurfaceFromIndex,
+  planInPageSidePanelHandoff,
 } from '@/app/sidepanel/rules';
 
 describe('isInPagePanelFrame', () => {
@@ -61,5 +62,47 @@ describe('decidePanelAppMode', () => {
     expect(decidePanelAppMode({ surface: 'side', inPageFrame: true })).toBe(
       'loading',
     );
+  });
+});
+
+describe('in-page mic policy handoff', () => {
+  it('opens the Chrome side panel before the iframe is torn down', () => {
+    const plan = planInPageSidePanelHandoff({
+      inPageFrame: true,
+      sidePanelOpenAvailable: true,
+    });
+
+    expect(plan).toEqual({
+      action: 'open',
+      // The gesture belongs to this iframe, so `open()` must be first; the
+      // surface write that follows unmounts the iframe.
+      steps: [
+        'open-chrome-side-panel',
+        'write-side-surface',
+        'close-in-page-host',
+      ],
+    });
+  });
+
+  it('never offers the handoff outside the in-page iframe', () => {
+    expect(
+      planInPageSidePanelHandoff({
+        inPageFrame: false,
+        sidePanelOpenAvailable: true,
+      }),
+    ).toEqual({ action: 'not-in-page' });
+  });
+
+  it('names Chrome 116 when sidePanel.open is missing', () => {
+    const plan = planInPageSidePanelHandoff({
+      inPageFrame: true,
+      sidePanelOpenAvailable: false,
+    });
+
+    expect(plan.action).toBe('unsupported');
+    if (plan.action === 'unsupported') {
+      expect(plan.message).toContain('116');
+      expect(plan.message).toContain('side panel');
+    }
   });
 });

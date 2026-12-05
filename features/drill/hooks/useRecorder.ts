@@ -30,6 +30,7 @@ import {
   audioSettingsWarning,
   autoStopMs,
   classifyMicError,
+  classifyMicFailure,
   collectRecorderChunk,
   createRecorderState,
   isRecorderActive,
@@ -40,10 +41,13 @@ import {
   recorderReduce,
   stopRecorder,
   type MicErrorKind,
+  type MicFailureKind,
   type Take,
 } from '@/lib/recorder';
 
 import {
+  microphoneFeatureAllowed,
+  queryMicPermission,
   sleep,
   waitForVideoPaused,
   waitForYouTubeTabActive,
@@ -275,6 +279,19 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     if (optionsRef.current.disabled) {
       return;
     }
+
+    // v1.24: a page Permissions-Policy blocks the iframe outright. Opening the
+    // mic-permission tab cannot fix that, so show the side-panel fallback
+    // instead of sending the learner through a dead-end grant flow.
+    if (
+      optionsRef.current.inPageFrame &&
+      microphoneFeatureAllowed() === false
+    ) {
+      dispatch({ type: 'MIC_POLICY_BLOCKED' });
+      optionsRef.current.onDrillEvent({ type: 'MIC_DENIED' });
+      return;
+    }
+
     busyRef.current = true;
     const runId = (runIdRef.current += 1);
     clearTimers();
@@ -319,16 +336,31 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       dispatch({ type: 'PERMISSION_GRANTED' });
 
       let stream: MediaStream;
+      const micRequestStartedAt = performance.now();
       try {
         stream = await ensureStream();
       } catch (error) {
-        const kind = classifyMicError(
-          error instanceof Error ? error : { name: undefined },
-        );
-        setPermission(kind === 'denied' ? 'denied' : 'unknown');
-        dispatch({ type: 'MIC_DENIED', error: kind });
+        // The side panel keeps the pre-v1.24 classification exactly; only the
+        // in-page iframe can be blocked by the embedding page's policy.
+        const failure: MicFailureKind = optionsRef.current.inPageFrame
+          ? classifyMicFailure({
+              errorName: error instanceof Error ? error.name : undefined,
+              microphoneAllowed: microphoneFeatureAllowed(),
+              permissionState: await queryMicPermission(),
+              elapsedMs: performance.now() - micRequestStartedAt,
+            })
+          : classifyMicError(
+              error instanceof Error ? error : { name: undefined },
+            );
+        if (failure === 'policy-blocked') {
+          dispatch({ type: 'MIC_POLICY_BLOCKED' });
+          optionsRef.current.onDrillEvent({ type: 'MIC_DENIED' });
+          return;
+        }
+        setPermission(failure === 'denied' ? 'denied' : 'unknown');
+        dispatch({ type: 'MIC_DENIED', error: failure });
         optionsRef.current.onDrillEvent({ type: 'MIC_DENIED' });
-        toast.error(recorderErrorMessage(kind === 'denied' ? 'mic-denied' : kind === 'not-found' ? 'mic-not-found' : 'mic-failed'));
+        toast.error(recorderErrorMessage(failure === 'denied' ? 'mic-denied' : failure === 'not-found' ? 'mic-not-found' : 'mic-failed'));
         return;
       }
       if (runId !== runIdRef.current) {

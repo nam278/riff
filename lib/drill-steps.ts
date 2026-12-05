@@ -147,6 +147,10 @@ export function guidedStatusLine(input: GuidedStatusInput): string {
       break;
   }
 
+  if (input.recorderError === 'mic-policy-blocked') {
+    // The iframe cannot prompt at all; the card offers the side-panel path.
+    return recorderErrorMessage(input.recorderError);
+  }
   if (input.micBlocked) {
     return 'Micro đang bị chặn — mở cài đặt micro để cấp quyền.';
   }

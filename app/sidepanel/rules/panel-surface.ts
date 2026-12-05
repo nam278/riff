@@ -16,6 +16,43 @@ import {
 
 export type PanelAppMode = 'loading' | 'dormant' | 'active';
 
+/**
+ * v1.24 issue #88: the in-page mic fallback. YouTube's Permissions-Policy can
+ * block the mic in the embedded iframe, so the only working path is the Chrome
+ * side panel. The order matters: `open()` runs inside the click gesture before
+ * the surface write, because that write unmounts the iframe.
+ */
+export const IN_PAGE_HANDOFF_STEPS = [
+  'open-chrome-side-panel',
+  'write-side-surface',
+  'close-in-page-host',
+] as const;
+
+export type InPageHandoffStep = (typeof IN_PAGE_HANDOFF_STEPS)[number];
+
+export type InPageSidePanelHandoffPlan =
+  | { action: 'open'; steps: typeof IN_PAGE_HANDOFF_STEPS }
+  | { action: 'unsupported'; message: string }
+  | { action: 'not-in-page' };
+
+export const IN_PAGE_SIDE_PANEL_UNSUPPORTED =
+  'Cần Chrome 116 trở lên để mở side panel.';
+
+export function planInPageSidePanelHandoff(input: {
+  /** True only for the host's `sidepanel.html?surface=in-page` iframe. */
+  inPageFrame: boolean;
+  /** `typeof chrome.sidePanel?.open === 'function'` (Chrome 116+). */
+  sidePanelOpenAvailable: boolean;
+}): InPageSidePanelHandoffPlan {
+  if (!input.inPageFrame) {
+    return { action: 'not-in-page' };
+  }
+  if (!input.sidePanelOpenAvailable) {
+    return { action: 'unsupported', message: IN_PAGE_SIDE_PANEL_UNSUPPORTED };
+  }
+  return { action: 'open', steps: IN_PAGE_HANDOFF_STEPS };
+}
+
 export function isInPagePanelFrame(search: string): boolean {
   try {
     return new URLSearchParams(search).get('surface') === 'in-page';

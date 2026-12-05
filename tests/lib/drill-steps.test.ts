@@ -234,6 +234,20 @@ describe('guided status line', () => {
     ).toBe('Luyện lại — mở Tuỳ chọn để chọn điểm cần nghe lại.');
   });
 
+  it('names a Permissions-Policy block before the generic mic block', () => {
+    expect(
+      guidedStatusLine({
+        ...baseStatus,
+        step: 'error',
+        phase: 'error',
+        // A policy-blocked iframe can also report the site permission as
+        // denied; the cause is still the page, so it wins over the block copy.
+        micBlocked: true,
+        recorderError: 'mic-policy-blocked',
+      }),
+    ).toContain('side panel');
+  });
+
   it('keeps the no-range and mic-error copy explicit', () => {
     expect(
       guidedStatusLine({

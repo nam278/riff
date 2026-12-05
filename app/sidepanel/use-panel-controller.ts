@@ -11,13 +11,17 @@ import {
   PRACTICE_MODE_CAPABILITIES,
   type PracticeMode,
 } from '@/lib/modes';
+import { useMicPolicyHandoff } from './hooks/useMicPolicyHandoff';
 import { transcriptFailureCopy } from './rules';
 import { usePanelDrill } from './use-panel-drill';
 import { usePanelState } from './use-panel-state';
 
-export function usePanelController() {
+export function usePanelController(options: { inPageFrame: boolean }) {
   const state = usePanelState();
-  const drill = usePanelDrill(state);
+  const drill = usePanelDrill(state, { inPageFrame: options.inPageFrame });
+  const micHandoff = useMicPolicyHandoff({
+    inPageFrame: options.inPageFrame,
+  });
 
   const {
     btw,
@@ -161,6 +165,7 @@ export function usePanelController() {
   return {
     ...state,
     ...drill,
+    onRecordInSidePanel: micHandoff.onRecordInSidePanel,
     handleModeChange,
     handleSegmentSelect,
     disabledReason,

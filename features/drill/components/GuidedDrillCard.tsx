@@ -2,6 +2,7 @@ import {
   AudioLines,
   Check,
   Mic,
+  PanelRight,
   Play,
   RotateCcw,
   Scissors,
@@ -111,6 +112,12 @@ export type GuidedDrillCardProps = {
   onTake2: () => void;
   onOpenManual: () => void;
   onOpenMicSettings: () => void;
+  /**
+   * v1.24: present only inside the in-page iframe. The page's
+   * Permissions-Policy can block the mic there, so the only fix is recording
+   * in the Chrome side panel.
+   */
+  onRecordInSidePanel: (() => void) | null;
   onRateChange: (rate: number) => void;
   onRateCommit: (rate: number) => void;
 };
@@ -160,6 +167,7 @@ export function GuidedDrillCard({
   onTake2,
   onOpenManual,
   onOpenMicSettings,
+  onRecordInSidePanel,
   onRateChange,
   onRateCommit,
 }: GuidedDrillCardProps) {
@@ -179,6 +187,7 @@ export function GuidedDrillCard({
   const busy = isRecorderActive(recorder.stage);
   const activeTake = takes.find((take) => take.id === activeTakeId) ?? null;
   const activePlaying = playback.running || samplePlaying;
+  const micPolicyBlocked = recorder.error === 'mic-policy-blocked';
 
   const take2Eligible =
     drillPhase === 'reviewing' &&
@@ -243,6 +252,26 @@ export function GuidedDrillCard({
 
   const stopLabel =
     recorder.stage === 'recording' ? 'Dừng thu' : 'Huỷ';
+  // A Permissions-Policy block cannot be granted away inside the iframe, so
+  // this card replaces the mic-settings path instead of looking fixable.
+  const policyHandoff = micPolicyBlocked ? (
+    <div className="rounded-lg border-2 border-foreground/60 bg-secondary/50 p-2">
+      <p className="text-[11px] leading-snug font-bold">
+        Trang YouTube chặn micro trong panel nhúng (Permissions-Policy).
+      </p>
+      {onRecordInSidePanel ? (
+        <Button
+          aria-label="Ghi trong side panel Chrome"
+          className={cn(actionClass, 'mt-1.5 w-full')}
+          onClick={onRecordInSidePanel}
+          type="button"
+        >
+          <PanelRight aria-hidden="true" />
+          Ghi trong side panel Chrome
+        </Button>
+      ) : null}
+    </div>
+  ) : null;
   const primaryRecordingAction = capturing ? (
     <Button
       aria-label={
@@ -267,6 +296,8 @@ export function GuidedDrillCard({
     >
       Đang lưu…
     </Button>
+  ) : micPolicyBlocked ? (
+    policyHandoff
   ) : recorder.micBlocked ? (
     <Button
       aria-label="Mở cài đặt micro của extension"
@@ -592,6 +623,8 @@ export function GuidedDrillCard({
           compareActions
         ) : step === 'rated' ? (
           ratedActions
+        ) : micPolicyBlocked ? (
+          policyHandoff
         ) : recorder.micBlocked ? (
           <Button
             aria-label="Mở cài đặt micro của extension"
