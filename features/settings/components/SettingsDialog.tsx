@@ -26,7 +26,7 @@ export function SettingsDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="grid max-h-[85dvh] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden">
+      <DialogContent className="grid h-[85dvh] max-h-[580px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden">
         <DialogHeader>
           <DialogTitle className="comic-title text-2xl">Cài đặt</DialogTitle>
           <DialogDescription className="text-sm">

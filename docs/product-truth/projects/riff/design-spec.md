@@ -723,7 +723,7 @@ riff/
 14. Bật/tắt Bản dịch trong Cài đặt, nhớ giữa video và lần mở panel; VI trong danh sách đổi đúng khi đổi riff, reset khi đổi video; thanh trạng thái chỉ hiện khi cần.
 15. Nguồn Tự động/On-device/YouTube: Tự động mặc định track VI có sẵn → `tlang=vi` → on-device (khi available) cho cả panel và thanh phụ đề; bật **Ưu tiên AI trong Tự động** thì chèn AI sau track VI có sẵn và trước `tlang`, AI lỗi/không key fallback có hint; Chrome có/không có Translator, video có/không có track VI và `tlang`, tải gói ngôn ngữ, lỗi `not-translatable`; nguồn tường minh không đổi.
 16. Manual A/B không hiện thanh dịch; A/B/A, Đạt/Chưa, mic flow không đổi.
-17. Mở Cài đặt bằng bánh răng; đổi theme/kiểu/tự cuộn/nguồn dịch/lookup trigger, đóng mở lại panel vẫn giữ. Click icon extension mở popup Cài đặt cùng sáu tab; sửa toggle trong popup rồi mở side panel thấy giá trị mới; nút **Mở side panel** mở panel và đóng popup.
+17. Mở Cài đặt bằng bánh răng; đổi theme/kiểu/tự cuộn/nguồn dịch/lookup trigger, đóng mở lại panel vẫn giữ; dialog cao cố định khi đổi tab. Click icon extension mở popup Cài đặt cùng sáu tab; sửa toggle trong popup rồi mở side panel thấy giá trị mới; nút **Mở side panel** mở panel và đóng popup; xoá cache AI trong popup có toast xác nhận/lỗi.
 18. Bôi đen một từ và một cụm trong transcript → card đúng vị trí, nghĩa VI; từ đơn có definition/phát âm; click thường hoặc nút Phát vẫn phát câu; click đúp chỉ mở card khi bật trigger; API lỗi có Thử lại.
 19. Bôi đen trên một trang không phải YouTube → card hiện trong Shadow DOM đúng vị trí, không vỡ CSS trang; chọn trong input/contenteditable không kích hoạt; tắt “Tra từ trên mọi trang” thì không còn card.
 20. Đổi kiểu Comic ↔ Gọn ở cả sáng/tối → token, border, shadow và font đổi đúng; reload panel không nháy skin.
@@ -826,7 +826,7 @@ riff/
 
 ## 16. Cài đặt + tra từ/cụm từ + kiểu giao diện + AI (v1.4–v1.22)
 
-**Cài đặt** là một dialog trong side panel, mở bằng bánh răng ở header; từ v1.22 cùng bộ setting này cũng là **popup** mở bằng click icon extension. Không có trang options riêng. Header còn logo, chip mode, **Xem/Luyện/Nghe chép**, video đã lưu và bánh răng. Theme, kiểu giao diện, bật/tắt + nguồn dịch, tự cuộn, phụ đề trên trang/style và trigger tra từ nằm trong cả hai surface; thay đổi áp dụng ngay, lưu `chrome.storage.local`. Cả hai chia **sáu tab ngang** — Giao diện, Học, Phụ đề, AI, Dịch, Tra từ — thanh tab cố định dưới header, cuộn ngang khi panel/popup hẹp và tự đưa tab đang mở vào tầm nhìn; nội dung tab cuộn trong surface; tab đang mở giữ nguyên khi đóng/mở lại dialog trong cùng phiên panel.
+**Cài đặt** là một dialog trong side panel, mở bằng bánh răng ở header; từ v1.22 cùng bộ setting này cũng là **popup** mở bằng click icon extension. Không có trang options riêng. Header còn logo, chip mode, **Xem/Luyện/Nghe chép**, video đã lưu và bánh răng. Theme, kiểu giao diện, bật/tắt + nguồn dịch, tự cuộn, phụ đề trên trang/style và trigger tra từ nằm trong cả hai surface; thay đổi áp dụng ngay, lưu `chrome.storage.local`. Cả hai chia **sáu tab ngang** — Giao diện, Học, Phụ đề, AI, Dịch, Tra từ — thanh tab cố định dưới header, cuộn ngang khi panel/popup hẹp và tự đưa tab đang mở vào tầm nhìn; dialog trong panel cao cố định 580px (co còn 85dvh khi cửa sổ thấp) để đổi tab không nhảy chiều cao; nội dung tab cuộn trong surface; tab đang mở giữ nguyên khi đóng/mở lại dialog trong cùng phiên panel.
 
 | Tab | Nội dung |
 | --- | --- |
