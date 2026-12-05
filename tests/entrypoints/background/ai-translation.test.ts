@@ -32,6 +32,8 @@ const { cache, storage, ai } = vi.hoisted(() => {
       model,
       getProvider: vi.fn(),
       listModels: vi.fn(),
+      complete: vi.fn(),
+      aiFailureKind: vi.fn(() => 'failed'),
     },
   };
 });
@@ -50,9 +52,12 @@ vi.mock('@/lib/ai', () => ({
   listModels: ai.listModels,
   resolveAiModel: () => ai.model,
   resolveAiEffort: () => 'low',
+  complete: ai.complete,
+  aiFailureKind: ai.aiFailureKind,
 }));
 
 import {
+  lookupGlossWithAi,
   translatePageSubtitleBatchWithAi,
   translatePageSubtitleWithAi,
 } from '@/entrypoints/background/ai-translation';
@@ -92,6 +97,8 @@ beforeEach(() => {
   storage.getAiKey.mockReset().mockResolvedValue('secret');
   ai.getProvider.mockReset().mockReturnValue(provider);
   ai.listModels.mockReset().mockResolvedValue([model]);
+  ai.complete.mockReset();
+  ai.aiFailureKind.mockReset().mockReturnValue('failed');
 });
 
 describe('background AI translation seam', () => {
@@ -301,5 +308,39 @@ describe('background in-flight dedup', () => {
       translatePageSubtitleBatchWithAi('video-1', [targets[0]!]),
     ).resolves.toEqual(['Xin chào.']);
     expect(cache.translateBatchWithAiCache).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('background AI lookup gloss', () => {
+  it('uses the shared model without touching the video translation cache', async () => {
+    ai.complete.mockResolvedValue({
+      text: ' thử ',
+      model: model.id,
+      usage: null,
+    });
+
+    await expect(lookupGlossWithAi('try')).resolves.toBe('thử');
+
+    expect(ai.complete).toHaveBeenCalledTimes(1);
+    expect(ai.complete).toHaveBeenCalledWith(
+      provider,
+      expect.objectContaining({
+        apiKey: 'secret',
+        model,
+        effort: 'low',
+        sessionId: 'session',
+      }),
+    );
+    expect(cache.translateWithAiCache).not.toHaveBeenCalled();
+    expect(cache.translateBatchWithAiCache).not.toHaveBeenCalled();
+  });
+
+  it('reports a missing key instead of calling the provider', async () => {
+    storage.getAiKey.mockResolvedValue(null);
+
+    await expect(lookupGlossWithAi('try')).rejects.toMatchObject({
+      kind: 'not-configured',
+    });
+    expect(ai.complete).not.toHaveBeenCalled();
   });
 });

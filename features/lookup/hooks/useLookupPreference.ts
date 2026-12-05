@@ -15,7 +15,16 @@ type LookupValues = Omit<
   'setEnabled' | 'setSelection' | 'setDoubleClick' | 'setAutoOpen' | 'setPage'
 >;
 
-function fromSettings(settings: PageLookupSettings): LookupValues {
+function fromSettings(
+  settings: Pick<
+    PageLookupSettings,
+    | 'lookupEnabled'
+    | 'lookupSelection'
+    | 'lookupDoubleClick'
+    | 'lookupAutoOpen'
+    | 'lookupPage'
+  >,
+): LookupValues {
   return {
     enabled: settings.lookupEnabled,
     selection: settings.lookupSelection,

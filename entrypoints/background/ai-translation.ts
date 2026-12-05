@@ -25,6 +25,8 @@ import {
   type AiModel,
   type AiProvider,
 } from '@/lib/ai';
+import { requestAiGloss } from '@/features/lookup/ai-gloss';
+import { LookupGlossError } from '@/lib/lookup';
 import type { PageSubtitleAiBatchTarget } from '@/lib/page-subtitle';
 import { getRiffStorage } from '@/lib/storage';
 
@@ -278,4 +280,19 @@ export async function translatePageSubtitleBatchWithAi(
     return null;
   }
   return translations as string[];
+}
+
+/**
+ * AI gloss for a word/phrase the learner explicitly looked up (#93). It is a
+ * single request with the shared translation prompt and deliberately bypasses
+ * the per-video translation cache: lookup has its own session cache and must
+ * never read or write video translation entries.
+ */
+export async function lookupGlossWithAi(text: string): Promise<string> {
+  const config = await resolvePageSubtitleAiConfig();
+  if (config === null) {
+    throw new LookupGlossError('not-configured');
+  }
+
+  return requestAiGloss({ ...config, sessionId, text });
 }

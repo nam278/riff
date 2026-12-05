@@ -11,7 +11,6 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import {
   LookupError,
   isLookupTextValid,
-  lookupText as lookupDirect,
   normalizeLookupText,
   type LookupAnchor,
   type LookupResult,
@@ -48,10 +47,10 @@ type UseTextLookupOptions = {
    */
   ignoreSelector?: string;
   /**
-   * Page lookups inject a background relay because content-script fetches are
-   * subject to the host page's CSP. The panel keeps the direct fetch.
+   * Panel and page paths own different transport/CSP limits; both inject the
+   * orchestrator built from the shared gloss plan.
    */
-  lookup?: (text: string) => Promise<LookupResult>;
+  lookup: (text: string) => Promise<LookupResult>;
 };
 
 const TRIGGER_SCOPE = '[data-lookup-scope]';
@@ -135,7 +134,7 @@ export function useTextLookup({
   shadowRoot = null,
   selectionRoot = null,
   ignoreSelector,
-  lookup = lookupDirect,
+  lookup,
 }: UseTextLookupOptions): {
   cards: LookupCard[];
   activeCard: LookupCard | null;

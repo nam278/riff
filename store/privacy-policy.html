@@ -145,11 +145,15 @@
         </li>
         <li>
           <strong>Word lookup.</strong> When you select text and use lookup, the
-          selected word or phrase is sent to <code>dictionaryapi.dev</code>
-          (definitions) and MyMemory (translation). The page-wide lookup is
-          optional; it is enabled by default and can be turned off in
+          selected word or phrase is sent to <code>dictionaryapi.dev</code> for
+          English definitions. The Vietnamese gloss runs on-device when the
+          language pack is already available, or through the AI provider only
+          when the effective translation source is AI or
+          <code>auto</code> + Ưu tiên AI. Lookup never downloads a language pack
+          and never calls AI silently. The page-wide lookup is optional; it is
+          enabled by default and can be turned off in
           <strong>Settings → Tra từ</strong>. Lookup results are cached in the
-          panel session only.
+          page/panel session only.
         </li>
         <li>
           <strong>AI translation (optional).</strong> When you choose the AI
@@ -204,9 +208,8 @@
           state and show the subtitle strip.
         </li>
         <li>
-          <strong><code>dictionaryapi.dev</code> and
-          <code>api.mymemory.translated.net</code></strong> — look up text you
-          select.
+          <strong><code>dictionaryapi.dev</code></strong> — look up English
+          definitions for text you select.
         </li>
         <li>
           <strong><code>opencode.ai</code></strong> — AI translation and
@@ -226,10 +229,10 @@
 
       <h2>Third parties</h2>
       <p>
-        YouTube (Google), <code>dictionaryapi.dev</code>, MyMemory, and OpenCode
-        Go have their own privacy policies. Riff does not control them. If you
-        use AI features, your text and key are processed by OpenCode Go under
-        your account.
+        YouTube (Google), <code>dictionaryapi.dev</code>, and OpenCode Go have
+        their own privacy policies. Riff does not control them. If you use AI
+        features, your text and key are processed by OpenCode Go under your
+        account.
       </p>
 
       <h2>Children</h2>
@@ -266,8 +269,9 @@
       <p>
         Riff không có tài khoản hay server Riff. Dữ liệu học tập (settings, video
         đã lưu, progress, cache, API key) nằm trên máy. Riff chỉ gửi text ra ngoài
-        khi bạn chủ động dùng: tra từ (<code>dictionaryapi.dev</code>/MyMemory),
-        dịch AI hoặc <code>/btw</code> (OpenCode Go bằng key của bạn). Không
+        khi bạn chủ động dùng: tra từ (<code>dictionaryapi.dev</code>; nghĩa VI
+        chạy on-device hoặc qua AI khi bật), dịch AI hoặc <code>/btw</code>
+        (OpenCode Go bằng key của bạn). Không
         analytics, không quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc
         định và có thể tắt trong <strong>Cài đặt → Tra từ</strong>.
       </p>

@@ -12,6 +12,7 @@ import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useDictation } from '@/features/dictation/hooks/useDictation';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
+import { createPanelLookup } from '@/features/lookup/panel-lookup';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
@@ -186,6 +187,23 @@ export function usePanelState() {
     }
   }, [btwChat.setOpen, btwPreference.enabled]);
 
+  const lookupText = useCallback(
+    (text: string) =>
+      createPanelLookup(
+        {
+          translationEnabled: translationPreference.enabled,
+          translationSource: translationPreference.source,
+          preferAiOverOnDevice: translationPreference.preferAiOverOnDevice,
+        },
+        aiConfig,
+      )(text),
+    [
+      aiConfig,
+      translationPreference.enabled,
+      translationPreference.preferAiOverOnDevice,
+      translationPreference.source,
+    ],
+  );
   const lookup = useTextLookup({
     // Nghe chép exposes lookup only on the answer area after checking or
     // revealing; hidden sentences never get a lookup hook.
@@ -196,6 +214,7 @@ export function usePanelState() {
     doubleClick: lookupPreference.doubleClick,
     autoOpen: lookupPreference.autoOpen,
     videoId: view.videoId,
+    lookup: lookupText,
   });
   // Hidden text is never sent to a translator. In Nghe chép only the exposed
   // sentence is a translation source.

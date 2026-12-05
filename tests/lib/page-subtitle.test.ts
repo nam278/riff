@@ -145,6 +145,10 @@ describe('pickPageSubtitleSettings', () => {
         lookupPage: false,
         theme: 'dark',
         themeStyle: 'studio',
+        translationEnabled: true,
+        translationSource: 'ai',
+        preferAiOverOnDevice: false,
+        aiSignature: '',
       },
     });
   });

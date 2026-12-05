@@ -7,6 +7,7 @@
 
 import type { Settings } from './storage';
 import { isThemeStyle } from './theme';
+import { isTranslationSource } from './translation';
 
 export type PageLookupSettings = Pick<
   Settings,
@@ -17,7 +18,16 @@ export type PageLookupSettings = Pick<
   | 'lookupPage'
   | 'theme'
   | 'themeStyle'
->;
+  | 'translationEnabled'
+  | 'translationSource'
+  | 'preferAiOverOnDevice'
+> & {
+  /**
+   * Provider/model/effort/key fingerprint. The content script cannot read the
+   * AI key, so the background computes this and a change busts the lookup cache.
+   */
+  aiSignature: string;
+};
 
 export type LookupSettingsRequest = { type: 'GET_LOOKUP_SETTINGS' };
 
@@ -42,9 +52,16 @@ const PAGE_LOOKUP_FIELDS = [
   'lookupPage',
   'theme',
   'themeStyle',
+  'translationEnabled',
+  'translationSource',
+  'preferAiOverOnDevice',
+  'aiSignature',
 ] as const satisfies readonly (keyof PageLookupSettings)[];
 
-export function pickPageLookupSettings(settings: Settings): PageLookupSettings {
+export function pickPageLookupSettings(
+  settings: Settings,
+  aiSignature = '',
+): PageLookupSettings {
   return {
     lookupEnabled: settings.lookupEnabled,
     lookupSelection: settings.lookupSelection,
@@ -53,7 +70,29 @@ export function pickPageLookupSettings(settings: Settings): PageLookupSettings {
     lookupPage: settings.lookupPage,
     theme: settings.theme,
     themeStyle: settings.themeStyle,
+    translationEnabled: settings.translationEnabled,
+    translationSource: settings.translationSource,
+    preferAiOverOnDevice: settings.preferAiOverOnDevice,
+    aiSignature,
   };
+}
+
+/**
+ * Fingerprint the AI configuration that can change a lookup gloss: provider,
+ * model, effort and whether a key exists. The panel derives the same idea from
+ * its live `revision`; the page paths get this value from the background
+ * because content scripts cannot read the key.
+ */
+export function lookupAiSignature(
+  settings: Pick<Settings, 'aiProvider' | 'aiModel' | 'aiEffort'>,
+  keyConfigured: boolean,
+): string {
+  return [
+    settings.aiProvider,
+    settings.aiModel,
+    settings.aiEffort,
+    keyConfigured ? 'key' : 'no-key',
+  ].join('|');
 }
 
 export function isPageLookupEnabled(settings: PageLookupSettings): boolean {
@@ -103,7 +142,11 @@ export function isPageLookupSettings(
     (value.theme === 'light' ||
       value.theme === 'dark' ||
       value.theme === 'system') &&
-    isThemeStyle(value.themeStyle)
+    isThemeStyle(value.themeStyle) &&
+    typeof value.translationEnabled === 'boolean' &&
+    isTranslationSource(value.translationSource) &&
+    typeof value.preferAiOverOnDevice === 'boolean' &&
+    typeof value.aiSignature === 'string'
   );
 }
 

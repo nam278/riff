@@ -308,9 +308,10 @@ export function SettingsContent({
                 onChange={lookup.setAutoOpen}
               />
               <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
-                Tra từ gửi chữ đã chọn tới dictionaryapi.dev và MyMemory;
-                bật “mọi trang” thì chữ bôi đen trên bất kỳ trang nào cũng
-                được gửi. Bản dịch transcript và phát âm vẫn chạy trên máy.
+                Tra từ gửi chữ đã chọn tới dictionaryapi.dev. Nghĩa tiếng Việt
+                chạy on-device khi gói đã có, hoặc qua AI khi bạn chọn nguồn
+                AI/Ưu tiên AI; không tự tải gói hay tự gọi AI. Bật “mọi trang”
+                thì chữ bôi đen trên bất kỳ trang nào cũng có thể được gửi.
               </p>
             </>
           ) : null}

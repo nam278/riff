@@ -42,9 +42,12 @@ for the features you use:
   player state, and metadata to build riffs and show the subtitle strip. These
   requests use your YouTube session; YouTube's privacy policy applies.
 - **Word lookup.** When you select text and use lookup, the selected word or phrase
-  is sent to `dictionaryapi.dev` (definitions) and MyMemory (translation). The
+  is sent to `dictionaryapi.dev` for English definitions. The Vietnamese gloss
+  runs on-device when the language pack is already available, or through the AI
+  provider only when the effective translation source is AI or `auto` + Ưu tiên
+  AI. Lookup never downloads a language pack and never calls AI silently. The
   page-wide lookup is optional; it is enabled by default and can be turned off in
-  **Settings → Tra từ**. Lookup results are cached in the panel session only.
+  **Settings → Tra từ**. Lookup results are cached in the page/panel session only.
 - **AI translation (optional).** When you choose the AI source and configure an
   OpenCode Go key, the active riff or current sentence is sent to OpenCode Go
   (`opencode.ai`) with your key, together with the immediately preceding
@@ -78,8 +81,7 @@ security, legal compliance, or with your consent.
   host uses a closed shadow root and mounts only after you choose **Hiện trên
   trang**. This adds no host permission and no outbound data path.
 - **`youtube.com`** — read captions and player state and show the subtitle strip.
-- **`dictionaryapi.dev` and `api.mymemory.translated.net`** — look up text you
-  select.
+- **`dictionaryapi.dev`** — look up English definitions for text you select.
 - **`opencode.ai`** — AI translation and `/btw` with your own key.
 - **Content script on all sites** — optional page-wide lookup. It reacts only to
   your text selection when the feature is enabled and does not read or modify page
@@ -89,9 +91,9 @@ security, legal compliance, or with your consent.
 
 ## Third parties
 
-YouTube (Google), `dictionaryapi.dev`, MyMemory, and OpenCode Go have their own
-privacy policies. Riff does not control them. If you use AI features, your text and
-key are processed by OpenCode Go under your account.
+YouTube (Google), `dictionaryapi.dev`, and OpenCode Go have their own privacy
+policies. Riff does not control them. If you use AI features, your text and key are
+processed by OpenCode Go under your account.
 
 ## Children
 
@@ -119,6 +121,6 @@ requirements.
 
 Riff không có tài khoản hay server Riff. Dữ liệu học tập (settings, video đã lưu,
 progress, cache, API key) nằm trên máy. Riff chỉ gửi text ra ngoài khi bạn chủ động
-dùng: tra từ (`dictionaryapi.dev`/MyMemory), dịch AI hoặc `/btw` (OpenCode Go bằng
-key của bạn). Không analytics, không quảng cáo, không bán dữ liệu. Tra từ toàn trang
+dùng: tra từ (`dictionaryapi.dev`; nghĩa VI chạy on-device hoặc qua AI khi bật),
+dịch AI hoặc `/btw` (OpenCode Go bằng key của bạn). Không analytics, không quảng cáo, không bán dữ liệu. Tra từ toàn trang
 bật mặc định và có thể tắt trong **Cài đặt → Tra từ**.

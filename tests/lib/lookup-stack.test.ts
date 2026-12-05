@@ -15,7 +15,9 @@ const RESULT: LookupResult = {
   translation: 'xin chào',
   phonetic: '/həˈləʊ/',
   definitions: [],
-  source: 'translation',
+  glossSource: 'none',
+  glossHint: null,
+  aiFallback: false,
 };
 
 function card(

@@ -21,8 +21,7 @@ experience, not separate purposes.
 | `web_accessible_resources` (`sidepanel.html`, YouTube only) | Lets the in-page host load Riff's own panel document as a cross-origin iframe on `youtube.com`. | Exposes only `sidepanel.html` to YouTube; the page cannot read the iframe (extension origin) or extension storage. The host is a closed shadow root and mounts only after **Hiện trên trang**. No new host permissions or outbound paths. |
 | `https://www.youtube.com/*` | Reads the current video's captions/player clock, shows the read-only subtitle strip, and runs page-wide lookup on YouTube. | Does not read or modify the page outside Riff's own UI and the selected text. |
 | `https://api.dictionaryapi.dev/*` | Fetches English definitions for text the learner explicitly selects for lookup. | No request unless lookup runs. |
-| `https://api.mymemory.translated.net/*` | Fetches a Vietnamese translation for text the learner explicitly selects for lookup. | No request unless lookup runs. |
-| `https://opencode.ai/*` | Optional AI translation and `/btw` chat using the learner's own OpenCode Go key. | Does not run unless the learner enables AI, adds a key, and chooses the AI source or chat. |
+| `https://opencode.ai/*` | Optional AI translation, AI lookup gloss, and `/btw` chat using the learner's own OpenCode Go key. | Does not run unless the learner enables AI, adds a key, and chooses the AI source/Ưu tiên AI or chat. |
 | Content script on `<all_urls>` | Page-wide lookup: lets the learner look up a selected word on any site, not only in the transcript. | Only reacts to a text selection while the feature is enabled; ignores gestures inside Riff's subtitle strip; does not read or change page content otherwise. |
 
 Riff requests no `tabs`, `webRequest`, `cookies`, `history`, `bookmarks`,
@@ -53,8 +52,9 @@ Select every category that applies in the dashboard. Riff's handling:
 - Riff does **not** allow humans to read user data, except when the user asks
   for support and shares it, or when required for security/legal compliance.
 - Data is transferred to third parties only to provide the feature the learner
-  requested: YouTube (captions/player), `dictionaryapi.dev` and MyMemory
-  (lookup), and OpenCode Go (optional AI). Each has its own privacy policy.
+  requested: YouTube (captions/player), `dictionaryapi.dev` (definitions), and
+  OpenCode Go (optional AI translation, lookup gloss and `/btw`). Each has its
+  own privacy policy.
 - Riff complies with the Chrome Web Store User Data Policy, including the
   Limited Use requirements.
 
