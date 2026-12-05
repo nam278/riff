@@ -1,5 +1,4 @@
-import type { SharedTranslationStatus } from '@/features/translation/translation-status-bridge';
-import type { TranslationSource } from '@/lib/translation';
+import type { PopupTranslationStatus } from '@/features/translation/popup-translation-readiness';
 
 import type { TranslationSettings } from './settings-types';
 
@@ -15,65 +14,53 @@ type PopupTranslationPreference = Pick<
   | 'setPreferAiOverOnDevice'
 >;
 
-export type PopupTranslationActions = {
-  download: () => void;
-  retry: () => void;
-};
-
 /**
- * Static source explanations for the popup when no side panel is open. They
- * describe what the chosen source does; none of them claim a live video or
- * download state.
+ * Last-resort copy before the readiness probe resolves. It never tells the
+ * learner to open the side panel just to read the status.
  */
-const SOURCE_HINTS: Record<TranslationSource, string> = {
-  auto: 'Tự động chọn nguồn; trạng thái dịch của video ở side panel.',
+const SOURCE_HINTS: Record<TranslationSettings['source'], string> = {
+  auto: 'Tự động chọn nguồn dịch cho video đang mở.',
   'on-device': 'Dịch trên máy, không gửi chữ ra ngoài.',
-  youtube: 'Dùng bản dịch có sẵn của YouTube.',
+  youtube: 'Dùng bản dịch/phụ đề có sẵn của YouTube.',
   ai: 'Gửi câu đang chọn tới provider AI đã cấu hình.',
 };
 
-const NOOP_ACTIONS: PopupTranslationActions = {
-  download: () => {
-    // No side panel is open to run the action.
-  },
-  retry: () => {
-    // See `download`.
-  },
-};
-
 /**
- * The popup has no video/drill state of its own. While a side panel is open,
- * it mirrors that panel's translation status (including real download/retry
- * actions) over a short-lived port. With no panel, it falls back to a neutral
- * `ready` badge and the static source hint instead of inventing video state.
+ * The popup has no video/drill session, so it shows a read-only readiness
+ * probe for the selected source instead of the side panel's live riff status.
+ * When the probe has not resolved yet, it shows a checking row rather than a
+ * fabricated "ready" badge.
  */
 export function popupTranslationSettings(
   preference: PopupTranslationPreference,
-  shared: SharedTranslationStatus | null = null,
-  actions: PopupTranslationActions = NOOP_ACTIONS,
+  readiness: PopupTranslationStatus | null = null,
 ): TranslationSettings {
-  const live =
-    shared !== null &&
-    shared.enabled === preference.enabled &&
-    shared.source === preference.source
-      ? shared
+  const current =
+    readiness !== null &&
+    readiness.enabled === preference.enabled &&
+    readiness.source === preference.source
+      ? readiness
       : null;
 
   return {
     enabled: preference.enabled,
     source: preference.source,
-    status: live ? live.status : 'ready',
-    label: live ? live.label : 'Sẵn sàng',
-    hint: live ? live.hint : SOURCE_HINTS[preference.source],
-    action: live ? live.action : null,
-    progress: live ? live.progress : null,
+    status: current?.status ?? 'checking',
+    label: current?.label ?? 'Đang kiểm tra',
+    hint: current === null ? SOURCE_HINTS[preference.source] : current.hint,
+    action: current?.action ?? null,
+    progress: current?.progress ?? null,
     preferVietnameseCaptions: preference.preferVietnameseCaptions,
     preferAiOverOnDevice: preference.preferAiOverOnDevice,
     setEnabled: preference.setEnabled,
     setSource: preference.setSource,
     setPreferVietnameseCaptions: preference.setPreferVietnameseCaptions,
     setPreferAiOverOnDevice: preference.setPreferAiOverOnDevice,
-    download: actions.download,
-    retry: actions.retry,
+    download: () => {
+      // Model downloads stay in the side panel; the popup is read-only.
+    },
+    retry: () => {
+      // Retry stays in the side panel; the popup is read-only.
+    },
   };
 }

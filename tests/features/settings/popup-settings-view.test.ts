@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { popupTranslationSettings } from '@/features/settings/popup-settings-view';
-import type { SharedTranslationStatus } from '@/features/translation/translation-status-bridge';
+import type { PopupTranslationStatus } from '@/features/translation/popup-translation-readiness';
 
 function preference() {
   return {
@@ -16,15 +16,15 @@ function preference() {
   };
 }
 
-function shared(
-  overrides: Partial<SharedTranslationStatus> = {},
-): SharedTranslationStatus {
+function readiness(
+  overrides: Partial<PopupTranslationStatus> = {},
+): PopupTranslationStatus {
   return {
     enabled: true,
     source: 'auto',
     status: 'ready',
-    label: 'Sẵn sàng',
-    hint: null,
+    label: 'Tự động',
+    hint: 'Phụ đề VI có sẵn → YouTube tự dịch → on-device.',
     action: null,
     progress: null,
     ...overrides,
@@ -50,86 +50,81 @@ describe('popupTranslationSettings', () => {
     );
   });
 
-  it('falls back to a neutral ready badge when no panel is open', () => {
+  it('shows checking before the readiness probe resolves', () => {
     const settings = popupTranslationSettings(preference());
 
-    expect(settings.status).toBe('ready');
-    expect(settings.label).toBe('Sẵn sàng');
+    expect(settings.status).toBe('checking');
+    expect(settings.label).toBe('Đang kiểm tra');
     expect(settings.action).toBeNull();
     expect(settings.progress).toBeNull();
   });
 
-  it('mirrors the open panel status, hint and progress', () => {
+  it('shows the matching readiness status, label and hint', () => {
     const settings = popupTranslationSettings(
       preference(),
-      shared({
-        status: 'downloading',
-        label: 'Đang tải 42%',
-        hint: 'Đang tải gói dịch — giữ side panel mở.',
-        progress: 0.42,
+      readiness({
+        status: 'downloadable',
+        label: 'Cần tải gói',
+        hint: 'Cần tải gói dịch Anh → Việt; tải trong side panel → Dịch.',
       }),
     );
 
-    expect(settings.status).toBe('downloading');
-    expect(settings.label).toBe('Đang tải 42%');
-    expect(settings.hint).toBe('Đang tải gói dịch — giữ side panel mở.');
-    expect(settings.progress).toBe(0.42);
+    expect(settings.status).toBe('downloadable');
+    expect(settings.label).toBe('Cần tải gói');
+    expect(settings.hint).toBe(
+      'Cần tải gói dịch Anh → Việt; tải trong side panel → Dịch.',
+    );
+    expect(settings.action).toBeNull();
   });
 
-  it('keeps a live null hint instead of the static fallback', () => {
+  it('keeps a null readiness hint instead of the static fallback', () => {
     const settings = popupTranslationSettings(
       preference(),
-      shared({ hint: null }),
+      readiness({ hint: null }),
     );
 
     expect(settings.hint).toBeNull();
   });
 
-  it('forwards real download and retry actions', () => {
-    const actions = { download: vi.fn(), retry: vi.fn() };
+  it('never exposes a download or retry action from the popup', () => {
     const settings = popupTranslationSettings(
       preference(),
-      shared({
+      readiness({
         status: 'error',
-        label: 'Lỗi dịch',
-        hint: 'Không dịch được câu này. Thử lại nhé.',
-        action: 'retry',
+        label: 'Thiếu API key',
+        hint: 'Chưa có API key.',
       }),
-      actions,
     );
 
-    expect(settings.action).toBe('retry');
-    expect(settings.download).toBe(actions.download);
-    expect(settings.retry).toBe(actions.retry);
+    expect(settings.action).toBeNull();
+    expect(settings.download).toBeTypeOf('function');
+    expect(settings.retry).toBeTypeOf('function');
   });
 
-  it('ignores a panel snapshot for another source or enabled state', () => {
+  it('ignores a readiness snapshot for another source or enabled state', () => {
     const wrongSource = popupTranslationSettings(
       preference(),
-      shared({ source: 'youtube' }),
+      readiness({ source: 'youtube' }),
     );
     const wrongEnabled = popupTranslationSettings(
       preference(),
-      shared({ enabled: false }),
+      readiness({ enabled: false }),
     );
 
-    expect(wrongSource.status).toBe('ready');
-    expect(wrongSource.label).toBe('Sẵn sàng');
+    expect(wrongSource.status).toBe('checking');
+    expect(wrongSource.label).toBe('Đang kiểm tra');
     expect(wrongSource.hint).toBe(
-      'Tự động chọn nguồn; trạng thái dịch của video ở side panel.',
+      'Tự động chọn nguồn dịch cho video đang mở.',
     );
-    expect(wrongEnabled.status).toBe('ready');
+    expect(wrongEnabled.status).toBe('checking');
   });
 
   it.each([
-    [
-      'auto',
-      'Tự động chọn nguồn; trạng thái dịch của video ở side panel.',
-    ],
+    ['auto', 'Tự động chọn nguồn dịch cho video đang mở.'],
     ['on-device', 'Dịch trên máy, không gửi chữ ra ngoài.'],
-    ['youtube', 'Dùng bản dịch có sẵn của YouTube.'],
+    ['youtube', 'Dùng bản dịch/phụ đề có sẵn của YouTube.'],
     ['ai', 'Gửi câu đang chọn tới provider AI đã cấu hình.'],
-  ] as const)('explains the %s source without a live status', (source, hint) => {
+  ] as const)('explains the %s source before the probe resolves', (source, hint) => {
     const settings = popupTranslationSettings({ ...preference(), source });
 
     expect(settings.hint).toBe(hint);

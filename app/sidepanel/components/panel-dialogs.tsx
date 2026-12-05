@@ -10,7 +10,6 @@ import {
 import { BtwDialog } from '@/features/ai/components/BtwDialog';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
-import { usePublishTranslationStatus } from '@/features/translation/hooks/useTranslationStatusBridge';
 
 import type { PanelController } from '../use-panel-controller';
 
@@ -42,18 +41,6 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     translation,
     translationPreference,
   } = panel;
-
-  usePublishTranslationStatus({
-    enabled: translationPreference.enabled,
-    source: translationPreference.source,
-    status: translation.status,
-    label: translation.label,
-    hint: translation.hint,
-    action: translation.action,
-    progress: translation.progress,
-    download: translation.download,
-    retry: translation.retry,
-  });
 
   return (
     <>

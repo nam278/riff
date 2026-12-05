@@ -20,7 +20,7 @@ Repo duy nhất của sản phẩm: extension Chrome MV3 xây bằng WXT, React 
 | Surface | Entrypoint | Vai trò |
 | --- | --- | --- |
 | Side panel | `app/sidepanel/` + `features/` | UI shell, recording, drill orchestration, storage |
-| Toolbar popup | `app/popup/` + `features/settings/` | Cài đặt sáu tab dùng chung với dialog; nút mở side panel; không có video state |
+| Toolbar popup | `app/popup/` + `features/settings/` | Cài đặt sáu tab dùng chung với dialog; nút mở side panel; tab Dịch readiness read-only (không có drill state) |
 | Content script — isolated | `entrypoints/content.ts` | Điều khiển `#movie_player video`, phát một lượt riff, báo video state/events |
 | Page subtitle | `entrypoints/page-subtitle.content.tsx` | Strip phụ đề trong Shadow DOM: mặc định row dưới player, bật **Phụ đề trong video** thì overlay trong player; tự fetch caption, theo dõi player, dịch, áp style EN/VI + nền và tra từ trong thanh |
 | Content script — MAIN world | `entrypoints/youtube-main.content.ts` | Đọc player response + `getAudioTrack`, gửi caption track/metadata |
@@ -41,13 +41,13 @@ Các domain dưới đây là vùng trách nhiệm, chưa phải thư mục tài
 | **page subtitle** | Strip đọc-only: row dưới player (mặc định) hoặc overlay trong player khi bật **Phụ đề trong video**; tự fetch caption qua background, theo player clock, EN + VI từ YouTube/on-device/AI, style EN/VI + nền toàn cục, tra từ trong thanh, ẩn ở Nghe chép/ads/không câu | Playback/loop, transcript parse, chọn nguồn dịch |
 | **ai** | Adapter OpenAI-compatible dùng chung: provider preset (OpenCode Go), model catalog/usage, API key/model/effort, failure mapping; translation và `/btw` chỉ là consumer | Prompt dịch, transcript parsing, UI bản dịch |
 | **lookup** | Tra từ/cụm từ: selection trigger (panel + mọi trang), Free Dictionary API + MyMemory, TTS, card, cache/error | Loop, drill, storage transcript |
-| **settings** | Cài đặt sáu tab dùng chung cho dialog trong side panel và popup từ icon: kiểu Comic/Gọn, sáng/tối, tự cuộn, phụ đề trên trang + placement + style EN/VI + nền, bản dịch, AI provider/key/model/effort/usage, trigger lookup; popup thêm nút mở side panel; persist `Settings` | Loop, drill, video/translation state của panel |
+| **settings** | Cài đặt sáu tab dùng chung cho dialog trong side panel và popup từ icon: kiểu Comic/Gọn, sáng/tối, tự cuộn, phụ đề trên trang + placement + style EN/VI + nền, bản dịch, AI provider/key/model/effort/usage, trigger lookup; popup thêm nút mở side panel và readiness dịch read-only; persist `Settings` | Loop, drill, live translation state của panel |
 | **library** | `chrome.storage.local`: video, progress, loop mark, riff status | UI, playback |
 
 ## 4. Nguyên tắc
 
 - **`lib/` thuần TypeScript**, không import `chrome.*` trừ `lib/storage.ts` — để test bằng Vitest và port sau này.
-- **Side panel là UI điều khiển duy nhất**; popup từ icon chỉ mirror Cài đặt và mở side panel, không có video/drill/translation state. Trên trang YouTube chỉ có strip phụ đề đọc-only (row dưới mặc định, overlay khi bật **Phụ đề trong video**), không overlay điều khiển. Thanh tự chạy theo player và vẫn hiện khi panel đóng.
+- **Side panel là UI điều khiển duy nhất**; popup từ icon mirror Cài đặt, mở side panel và có readiness dịch read-only (không có drill/live riff state). Trên trang YouTube chỉ có strip phụ đề đọc-only (row dưới mặc định, overlay khi bật **Phụ đề trong video**), không overlay điều khiển. Thanh tự chạy theo player và vẫn hiện khi panel đóng.
 - **Content script chỉ phụ thuộc** `#movie_player video` + `getVideoData()`; ad state class là ngoại lệ có tài liệu.
 - **Transcript là best-effort**; luôn có manual A/B. Caption lấy qua MAIN world/runtime pot, fallback ANDROID 20.x.
 - **Bản dịch là tuỳ chọn**: on-device không gửi text ra ngoài; nguồn YouTube dùng track VI có sẵn trước, không có mới thêm `tlang=vi` vào caption hiện có; nguồn AI là BYOK opt-in, chỉ gửi text của riff hoặc câu đang hiện, kèm câu EN ngay trước làm ngữ cảnh và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề (một batch; panel gọi trực tiếp, thanh phụ đề qua background); nguồn AI tường minh không tự fallback, còn `Tự động` + **Ưu tiên AI trong Tự động** chuyển bước có hint.
