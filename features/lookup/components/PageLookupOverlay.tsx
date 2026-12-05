@@ -14,13 +14,8 @@ import {
 } from 'react';
 
 import { LookupStack } from '@/features/lookup/components/LookupStack';
+import { lookupForPage } from '@/features/lookup/page-lookup-ports';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
-import {
-  LookupError,
-  isLookupResponse,
-  type LookupRequest,
-  type LookupResult,
-} from '@/lib/lookup';
 import {
   isPageLookupEnabled,
   type PageLookupSettings,
@@ -106,24 +101,9 @@ export function PageLookupOverlay({
 
   const resolved: ResolvedTheme = resolveTheme(settings.theme, prefersDark);
 
-  const lookupViaBackground = useCallback(
-    async (text: string): Promise<LookupResult> => {
-      const request: LookupRequest = { type: 'LOOKUP_TEXT', text };
-      let response: unknown;
-      try {
-        response = await chrome.runtime.sendMessage(request);
-      } catch {
-        throw new LookupError('network');
-      }
-      if (!isLookupResponse(response)) {
-        throw new LookupError('failed');
-      }
-      if (!response.ok) {
-        throw new LookupError(response.error);
-      }
-      return response.result;
-    },
-    [],
+  const lookupText = useCallback(
+    (text: string) => lookupForPage(text, settings),
+    [settings],
   );
 
   const lookup = useTextLookup({
@@ -136,7 +116,7 @@ export function PageLookupOverlay({
     shadowRoot,
     selectionRoot,
     ignoreSelector,
-    lookup: lookupViaBackground,
+    lookup: lookupText,
   });
 
   const { closeAll } = lookup;

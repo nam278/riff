@@ -65,7 +65,7 @@ Use `store/privacy-practices.md` for the exact wording.
 - **Single purpose:** practising English with YouTube videos (repeat-after,
   watch, dictation, bilingual subtitles, lookup).
 - **Permission justifications:** `storage`, `sidePanel`, YouTube,
-  `dictionaryapi.dev`, MyMemory, `opencode.ai`, and the `<all_urls>` content
+  `dictionaryapi.dev`, `opencode.ai`, and the `<all_urls>` content
   script. Explain that page-wide lookup is opt-out and only reads selected text.
 - **Data usage:** check **Authentication information**, **Personal
   communications**, **User activity**, and **Website content**. Do not check

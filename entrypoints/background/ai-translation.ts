@@ -9,13 +9,19 @@
  */
 
 import { AI_REQUEST_TIMEOUT_MS } from '@/features/ai/constants';
-import { aiTranslationCacheKey } from '@/features/translation/ai-translation';
+import {
+  aiTranslationCacheKey,
+  buildAiTranslationMessages,
+  normalizeAiTranslation,
+} from '@/features/translation/ai-translation';
 import {
   flushAiTranslationWrites,
   translateBatchWithAiCache,
   translateWithAiCache,
 } from '@/features/translation/ai-translation-cache';
 import {
+  aiFailureKind,
+  complete,
   createAiSessionId,
   getAiProvider,
   listModels,
@@ -25,6 +31,7 @@ import {
   type AiModel,
   type AiProvider,
 } from '@/lib/ai';
+import { LookupGlossError } from '@/lib/lookup';
 import type { PageSubtitleAiBatchTarget } from '@/lib/page-subtitle';
 import { getRiffStorage } from '@/lib/storage';
 
@@ -278,4 +285,39 @@ export async function translatePageSubtitleBatchWithAi(
     return null;
   }
   return translations as string[];
+}
+
+/**
+ * AI gloss for a word/phrase the learner explicitly looked up (#93). It is a
+ * single request with the shared translation prompt and deliberately bypasses
+ * the per-video translation cache: lookup has its own session cache and must
+ * never read or write video translation entries.
+ */
+export async function lookupGlossWithAi(text: string): Promise<string> {
+  const config = await resolvePageSubtitleAiConfig();
+  if (config === null) {
+    throw new LookupGlossError('not-configured');
+  }
+
+  try {
+    const completion = await complete(config.provider, {
+      apiKey: config.apiKey,
+      model: config.model,
+      effort: config.effort,
+      messages: buildAiTranslationMessages(text),
+      sessionId,
+    });
+    const translation = normalizeAiTranslation(completion.text);
+    if (translation.length === 0) {
+      throw new LookupGlossError('failed');
+    }
+    return translation;
+  } catch (error) {
+    if (error instanceof LookupGlossError) {
+      throw error;
+    }
+    throw new LookupGlossError(
+      aiFailureKind(error) === 'not-configured' ? 'not-configured' : 'failed',
+    );
+  }
 }

@@ -54,7 +54,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 
 - Gom theme, tự cuộn, bản dịch và trigger tra từ vào **dialog Cài đặt** trong panel; bỏ icon theme/translation khỏi header.
 - Bôi đen từ/cụm tiếng Anh trong transcript → card tra từ; click đúp một từ là trigger tuỳ chọn.
-- Từ đơn: nghĩa VI + phiên âm + definition/ví dụ từ `dictionaryapi.dev`; cụm từ: nghĩa VI từ MyMemory. Không key/backend, cache session. Phát âm bằng TTS trên máy (audio CDN của dictionary trả 404).
+- Từ đơn: nghĩa VI + phiên âm + definition/ví dụ từ `dictionaryapi.dev`; cụm từ: nghĩa VI. Không key/backend, cache session. Phát âm bằng TTS trên máy (audio CDN của dictionary trả 404).
 - Trigger, tự mở card và bật/tắt tra từ lưu toàn cục; card đóng khi click ngoài/scroll/Escape/đổi video/mode.
 - Ghi rõ privacy: lookup gửi chữ đã chọn ra API ngoài; bản dịch transcript vẫn local/YouTube.
 

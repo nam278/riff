@@ -71,7 +71,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **lookup stack** | Chuỗi card tra từ cùng nhánh: card gốc từ ô nhập tay/selection ngoài card, rồi card con khi tra tiếp trong card trước. Tối đa 3 card; quá 3 thì query mới thay card trên cùng. Chỉ sống trong session, không lưu storage. |
 | **card con (lookup)** | Card mở từ bôi đen/click đúp trong definition/example của card cha, neo vào vùng chọn và lệch 12px/lớp. Panel và page đều giữ card cha bên dưới; X đóng card hiện tại và các card con. |
 | **on-device translation** | Dịch EN→VI bằng Chrome Translator API ngay trên máy; không gửi text/audio lên server. Gói ngôn ngữ do Chrome quản lý. |
-| **lookup API** | Hai dịch vụ công khai cho tra từ: `dictionaryapi.dev` (definition/phát âm) và MyMemory (EN–VI). Không key; chỉ nhận chữ đã chọn khi người học chủ động tra. |
+| **lookup API** | Một dịch vụ công khai cho definition/phát âm từ đơn: `dictionaryapi.dev`. Nghĩa VI chạy on-device hoặc qua provider AI (BYOK) theo nguồn dịch đang chọn. Chỉ nhận chữ đã chọn khi người học chủ động tra. |
 
 ## 2. Không được nhầm với
 

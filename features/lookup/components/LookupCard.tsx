@@ -7,10 +7,16 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   MAX_LOOKUP_LENGTH,
+  isSingleWord,
   normalizeLookupText,
   type LookupAnchor,
   type LookupErrorCode,
 } from '@/lib/lookup';
+import {
+  lookupGlossFallbackCopy,
+  lookupGlossHintCopy,
+  lookupGlossSourceLabel,
+} from '../copy';
 import type { LookupCard as LookupCardNode } from '@/lib/lookup-stack';
 import { cn } from '@/lib/utils';
 
@@ -230,6 +236,7 @@ function LookupBody({
   }
 
   const { result } = card;
+  const fallbackCopy = lookupGlossFallbackCopy(result.glossHint);
 
   return (
     <div className="flex min-h-0 flex-col gap-2">
@@ -239,6 +246,12 @@ function LookupBody({
           lang="vi"
         >
           {result.translation}
+        </p>
+      ) : null}
+
+      {result.translation && fallbackCopy ? (
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          {fallbackCopy}
         </p>
       ) : null}
 
@@ -274,14 +287,35 @@ function LookupBody({
         </ul>
       ) : null}
 
-      {!result.translation && result.definitions.length === 0 ? (
-        <p className="text-xs font-bold text-muted-foreground">
-          Không có nghĩa tiếng Việt cho lựa chọn này.
+      {!result.translation && result.definitions.length > 0 ? (
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          {lookupGlossHintCopy(result.glossHint)}
+        </p>
+      ) : null}
+
+      {!result.translation &&
+      result.definitions.length === 0 &&
+      isSingleWord(result.text) ? (
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          Không tìm thấy trong từ điển.{' '}
+          {lookupGlossHintCopy(result.glossHint)}
+        </p>
+      ) : null}
+
+      {!result.translation &&
+      result.definitions.length === 0 &&
+      !isSingleWord(result.text) ? (
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          {lookupGlossHintCopy(result.glossHint)}
         </p>
       ) : null}
 
       <p className="text-[10px] font-bold text-muted-foreground">
-        Tra từ online · dictionaryapi.dev + MyMemory · phát âm trên máy
+        Tra từ · dictionaryapi.dev
+        {lookupGlossSourceLabel(result.glossSource)
+          ? ` · nghĩa VI: ${lookupGlossSourceLabel(result.glossSource)}`
+          : ''}
+        {' · '}phát âm trên máy
       </p>
     </div>
   );

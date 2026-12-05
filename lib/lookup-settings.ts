@@ -7,6 +7,7 @@
 
 import type { Settings } from './storage';
 import { isThemeStyle } from './theme';
+import { isTranslationSource } from './translation';
 
 export type PageLookupSettings = Pick<
   Settings,
@@ -17,6 +18,9 @@ export type PageLookupSettings = Pick<
   | 'lookupPage'
   | 'theme'
   | 'themeStyle'
+  | 'translationEnabled'
+  | 'translationSource'
+  | 'preferAiOverOnDevice'
 >;
 
 export type LookupSettingsRequest = { type: 'GET_LOOKUP_SETTINGS' };
@@ -42,6 +46,9 @@ const PAGE_LOOKUP_FIELDS = [
   'lookupPage',
   'theme',
   'themeStyle',
+  'translationEnabled',
+  'translationSource',
+  'preferAiOverOnDevice',
 ] as const satisfies readonly (keyof PageLookupSettings)[];
 
 export function pickPageLookupSettings(settings: Settings): PageLookupSettings {
@@ -53,6 +60,9 @@ export function pickPageLookupSettings(settings: Settings): PageLookupSettings {
     lookupPage: settings.lookupPage,
     theme: settings.theme,
     themeStyle: settings.themeStyle,
+    translationEnabled: settings.translationEnabled,
+    translationSource: settings.translationSource,
+    preferAiOverOnDevice: settings.preferAiOverOnDevice,
   };
 }
 
@@ -103,7 +113,10 @@ export function isPageLookupSettings(
     (value.theme === 'light' ||
       value.theme === 'dark' ||
       value.theme === 'system') &&
-    isThemeStyle(value.themeStyle)
+    isThemeStyle(value.themeStyle) &&
+    typeof value.translationEnabled === 'boolean' &&
+    isTranslationSource(value.translationSource) &&
+    typeof value.preferAiOverOnDevice === 'boolean'
   );
 }
 

@@ -32,9 +32,12 @@ import {
 } from '../lib/in-page-panel';
 import {
   LookupError,
-  isLookupRequest,
-  lookupText,
-  type LookupResponse,
+  LookupGlossError,
+  isLookupAiGlossRequest,
+  isLookupDictionaryRequest,
+  lookupDictionary,
+  type LookupAiGlossResponse,
+  type LookupDictionaryResponse,
 } from '../lib/lookup';
 import {
   isLookupSettingsRequest,
@@ -57,6 +60,7 @@ import {
 import { getRiffStorage, isAiTranslationKey } from '../lib/storage';
 import { invalidateAiTranslationCacheMemory } from '../features/translation/ai-translation-cache';
 import {
+  lookupGlossWithAi,
   translatePageSubtitleBatchWithAi,
   translatePageSubtitleWithAi,
 } from './background/ai-translation';
@@ -131,16 +135,40 @@ function handleMessage(
   sender: chrome.runtime.MessageSender,
   sendResponse: (response?: unknown) => void,
 ): boolean | undefined {
-  // Page lookups fetch from here: a content script's fetch inherits the host
-  // page's CSP, which can block both API hosts on strict sites.
-  if (isLookupRequest(message)) {
-    void lookupText(message.text).then(
-      (result) => sendResponse({ ok: true, result } satisfies LookupResponse),
+  // Page lookups fetch the dictionary from here: a content script's fetch
+  // inherits the host page's CSP, which can block the API host on strict sites.
+  if (isLookupDictionaryRequest(message)) {
+    void lookupDictionary(message.text).then(
+      (dictionary) =>
+        sendResponse({
+          ok: true,
+          dictionary,
+        } satisfies LookupDictionaryResponse),
       (error: unknown) =>
         sendResponse({
           ok: false,
           error: error instanceof LookupError ? error.code : 'failed',
-        } satisfies LookupResponse),
+        } satisfies LookupDictionaryResponse),
+    );
+    return true;
+  }
+
+  // AI gloss runs in the background because the key must never enter a page
+  // content script. The content script already checked on-device availability
+  // and only asks for AI when the explicit/preferred source chose it.
+  if (isLookupAiGlossRequest(message)) {
+    void lookupGlossWithAi(message.text).then(
+      (translation) =>
+        sendResponse({
+          ok: true,
+          translation,
+        } satisfies LookupAiGlossResponse),
+      (error: unknown) =>
+        sendResponse({
+          ok: false,
+          error:
+            error instanceof LookupGlossError ? error.kind : 'failed',
+        } satisfies LookupAiGlossResponse),
     );
     return true;
   }

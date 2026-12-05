@@ -20,6 +20,9 @@ const SETTINGS: PageLookupSettings = {
   lookupPage: true,
   theme: 'system',
   themeStyle: 'comic',
+  translationEnabled: false,
+  translationSource: 'auto',
+  preferAiOverOnDevice: false,
 };
 
 describe('page lookup settings bridge', () => {
