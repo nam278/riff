@@ -496,7 +496,7 @@ const settingsSchema = z
     pageSubtitle: z.boolean().default(true),
     // Optional so pre-v1.16 indexes default below; explicit v1.16 values survive.
     pageSubtitleInVideo: z.boolean().default(false),
-    // Optional so indexes written before v1.17 keep the v1.16 look.
+    // Optional so pre-v1.17 indexes get the v1.17 defaults; v1.23 edge auto.
     pageSubtitleStyle: pageSubtitleStyleSchema,
     // Optional so indexes written before v1.4 default lookup on with drag select.
     lookupEnabled: z.boolean().default(true),

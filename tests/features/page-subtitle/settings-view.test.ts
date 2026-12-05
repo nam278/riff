@@ -270,6 +270,16 @@ describe('shadow mode transitions', () => {
     ).toBe(0);
   });
 
+  it('seeds the concrete-edge baseline on the row', () => {
+    const raised = patchLineStyle(setLineEdge(style(), 'en', 'raised'), 'en', {
+      shadow: 'auto',
+    });
+
+    expect(
+      setLineShadowMode(raised, 'en', 'custom', 'below').en.shadow,
+    ).toBe(PAGE_SUBTITLE_EDGE_SEED);
+  });
+
   it('stores auto again and keeps an existing custom level', () => {
     const custom = patchLineStyle(style(), 'en', { shadow: 35 });
     expect(

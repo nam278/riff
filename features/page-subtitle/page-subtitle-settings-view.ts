@@ -205,8 +205,8 @@ export function setLineColorMode(
 }
 
 /**
- * Auto → custom seeds 60 on the overlay and 0 on the row, exactly the current
- * auto look. Custom → auto stores `auto` again.
+ * Auto → custom seeds the current auto intensity: the surface default for an
+ * auto edge, or 60 for a concrete edge. Custom → auto stores `auto` again.
  */
 export function setLineShadowMode(
   style: PageSubtitleStyle,
@@ -222,7 +222,10 @@ export function setLineShadowMode(
     return patchLineStyle(style, line, { shadow: 'auto' });
   }
   return patchLineStyle(style, line, {
-    shadow: PAGE_SUBTITLE_AUTO_SHADOW[surface],
+    shadow:
+      current.edge === 'auto'
+        ? PAGE_SUBTITLE_AUTO_SHADOW[surface]
+        : PAGE_SUBTITLE_EDGE_SEED,
   });
 }
 
