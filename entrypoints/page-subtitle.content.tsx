@@ -46,9 +46,10 @@ import { DEFAULT_SETTINGS } from '@/lib/storage';
 import {
   nextAiContextTargets,
   previousSegmentText,
-  resolveTranslationSource,
+  readOnDeviceTranslation,
   sharedTranslatorClient,
   translationForRange,
+  writeOnDeviceTranslation,
   type AiTranslationContextTarget,
   type TranslatorAvailability,
 } from '@/lib/translation';
@@ -755,21 +756,23 @@ export default defineContentScript({
       }
 
       let source = current.translationSource;
-      if (source === 'auto') {
-        source = resolveTranslationSource(
-          'auto',
-          await readOnDeviceAvailability(),
-        );
-      }
-
-      if (source === 'youtube') {
+      if (source === 'youtube' || source === 'auto') {
         const cues = await ensureYouTubeCues(
           videoId,
           current.preferVietnameseCaptions,
         );
-        return cues === null
-          ? null
-          : translationForRange(cues, segment.startMs, segment.endMs);
+        const youtubeText =
+          cues === null
+            ? null
+            : translationForRange(cues, segment.startMs, segment.endMs);
+        if (youtubeText !== null) {
+          return youtubeText;
+        }
+        if (source === 'youtube') {
+          return null;
+        }
+        // `auto` only: YouTube failed or has no cue for this sentence.
+        source = 'on-device';
       }
 
       if (source === 'on-device') {
@@ -781,8 +784,14 @@ export default defineContentScript({
         if (availability !== 'available') {
           return null;
         }
+        const cached = readOnDeviceTranslation(segment.text);
+        if (cached !== undefined) {
+          return cached;
+        }
         try {
-          return await client.translate(segment.text);
+          const translated = await client.translate(segment.text);
+          writeOnDeviceTranslation(segment.text, translated);
+          return translated;
         } catch {
           return null;
         }

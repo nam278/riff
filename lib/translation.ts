@@ -67,13 +67,13 @@ export function translationSourceLabel(source: TranslationSource): string {
 }
 
 /**
- * Auto means on-device only when the model is already usable. Downloadable,
- * downloading and unavailable all fall through to YouTube without starting a
- * model download.
+ * The first source a preference asks for. `auto` starts with YouTube: the
+ * native VI track when `preferVietnameseCaptions` is on, otherwise
+ * `tlang=vi`. Callers fall back to on-device only when that YouTube fetch
+ * fails or the riff has no matching cue; explicit sources never fall back.
  */
-export function resolveTranslationSource(
+export function primaryTranslationSource(
   source: TranslationSource,
-  availability: TranslatorAvailability | 'unsupported',
 ): ResolvedTranslationSource {
   switch (source) {
     case 'youtube':
@@ -83,8 +83,13 @@ export function resolveTranslationSource(
     case 'ai':
       return 'ai';
     case 'auto':
-      return availability === 'available' ? 'on-device' : 'youtube';
+      return 'youtube';
   }
+}
+
+/** Only `auto` may fall back from YouTube to on-device. */
+export function allowsOnDeviceFallback(source: TranslationSource): boolean {
+  return source === 'auto';
 }
 
 const PENDING_SOURCE: Record<
@@ -304,6 +309,32 @@ export type YouTubeTranslationFailure =
   | TranscriptFailureReason
   | 'missing'
   | 'route-failed';
+
+/**
+ * Failures worth remembering for the whole video/source/preference in `auto`
+ * so a dead track is not refetched for every riff. Transient transport
+ * failures stay retryable; a per-riff `missing` cue is not a track failure and
+ * must never poison later riffs.
+ */
+export function shouldRememberYouTubeFailure(
+  reason: YouTubeTranslationFailure,
+): boolean {
+  switch (reason) {
+    case 'no-captions':
+    case 'not-translatable':
+    case 'login-required':
+    case 'live-unsupported':
+    case 'blocked':
+    case 'parse-failed':
+      return true;
+    case 'no-video':
+    case 'empty-track':
+    case 'fetch-failed':
+    case 'missing':
+    case 'route-failed':
+      return false;
+  }
+}
 
 /** YouTube alignment/transport failures plus shared AI adapter failures. */
 export type TranslationFailure = YouTubeTranslationFailure | AiFailureKind;

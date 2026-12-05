@@ -1,11 +1,12 @@
 /**
  * Riff translation orchestration (tickets #16–#17).
  *
- * Resolves the preferred source (`auto` uses on-device only when the model is
- * already available), translates the active riff with Chrome's on-device
- * Translator or YouTube's `tlang=vi` captions, and keeps the English drill
- * state untouched. Every async result is checked against a request id so a
- * late reply can never overwrite a newer riff/video/source.
+ * Resolves the preferred source (`auto` tries YouTube first and falls back to
+ * on-device only when YouTube fails or has no cue), translates the active riff
+ * with Chrome's on-device Translator or YouTube's `tlang=vi` captions, and
+ * keeps the English drill state untouched. Every async result is checked
+ * against a request id so a late reply can never overwrite a newer
+ * riff/video/source.
  */
 
 import { isAiFailureKind } from '@/lib/ai';

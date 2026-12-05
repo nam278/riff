@@ -12,7 +12,7 @@ Extension Chrome: mở video → side panel lấy caption và chia câu → nghe
 - **Luyện** — repeat-after: nghe một riff đúng một lượt, video dừng, rồi ghi âm nhắc lại; nghe A/B/A, đánh dấu Đạt/Chưa. Không caption vẫn luyện được bằng A/B thủ công.
 - **Nghe chép** — nghe một câu rồi gõ lại cả câu; chữ và bản dịch bị ẩn tới khi **Kiểm tra** hoặc **Xem đáp án**. Kết quả là word-level diff với `Đúng X/Y từ`, `gần đúng` và `từ thừa`; **Thử lại**/**Câu sau**, toggle **Bỏ qua từ thừa đầu/cuối** (mặc định bật, cho audio lọt sang câu bên cạnh) và **tổng kết** cuối video. Phiên theo video chỉ sống trong bộ nhớ panel: không lưu lịch sử/kết quả, không chấm phát âm, không AI grading.
 
-Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube / AI**. **Ưu tiên phụ đề VI có sẵn** (mặc định bật) dùng track VI của video trước; không có mới lấy bản dịch tự động của YouTube. Nguồn AI là BYOK: nhập API key OpenCode Go trong **Cài đặt → AI**, chọn model và effort; chỉ câu đang chọn, câu trước đó làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề được dịch trước trong một batch được gửi tới OpenCode (ở Nghe chép, chỉ câu đã kiểm tra/xem đáp án và không gửi câu trước). Kiểu giao diện **Comic / Gọn**, chế độ **Sáng / Tối / Hệ thống**, tự cuộn, tab **Phụ đề** (bật/tắt, trong video hoặc dưới video, style EN/VI + nền, preview), bản dịch và trigger tra từ nằm trong **Cài đặt** (bánh răng ở header).
+Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube / AI**. **Tự động** thử YouTube trước — track VI có sẵn nếu bật **Ưu tiên phụ đề VI có sẵn** (mặc định bật), không có thì `tlang=vi` — rồi mới fallback on-device khi YouTube lỗi hoặc thiếu cue. Nguồn AI là BYOK: nhập API key OpenCode Go trong **Cài đặt → AI**, chọn model và effort; chỉ câu đang chọn, câu trước đó làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề được dịch trước trong một batch được gửi tới OpenCode (ở Nghe chép, chỉ câu đã kiểm tra/xem đáp án và không gửi câu trước). Kiểu giao diện **Comic / Gọn**, chế độ **Sáng / Tối / Hệ thống**, tự cuộn, tab **Phụ đề** (bật/tắt, trong video hoặc dưới video, style EN/VI + nền, preview), bản dịch và trigger tra từ nằm trong **Cài đặt** (bánh răng ở header).
 
 **Tra từ:** bôi đen text tiếng Anh trong transcript, trong đáp án Nghe chép đã mở, hoặc trên bất kỳ trang web nào (click đúp một từ cũng tra được; bật/tắt trong Cài đặt). Từ đơn có phiên âm, definition, ví dụ, nghĩa VI và phát âm bằng TTS trên máy; cụm từ có nghĩa VI. Kết quả cache trong phiên. Chữ đã chọn được gửi tới `dictionaryapi.dev` và MyMemory; có thể tắt trong Cài đặt. Tra trên mọi trang cần quyền đọc trang khi cài; tắt toggle thì card không dựng và không có yêu cầu tra nào từ trang.
 
@@ -87,7 +87,7 @@ pnpm zip
 # .output/riff-<version>-chrome.zip
 ```
 
-Package hiện tại là `1.19.0`. Bản `1.17.0` đã submit Chrome Web Store và đang chờ duyệt; `1.18.0` và `1.19.0` sẽ submit sau khi bản trước được duyệt.
+Package hiện tại là `1.20.0`. Bản `1.17.0` đã submit Chrome Web Store và đang chờ duyệt; `1.18.0`, `1.19.0` và `1.20.0` sẽ submit sau khi bản trước được duyệt.
 
 ## License
 

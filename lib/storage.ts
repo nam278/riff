@@ -126,7 +126,7 @@ export type Settings = {
   themeStyle: ThemeStyle;
   /** v1.2 translation card; off by default. */
   translationEnabled: boolean;
-  /** v1.2 translation source; `auto` uses on-device only when ready. */
+  /** v1.2 translation source; v1.20 `auto` tries YouTube before on-device. */
   translationSource: TranslationSource;
   /** Prefer an existing Vietnamese caption track over YouTube auto-translation. */
   preferVietnameseCaptions: boolean;
