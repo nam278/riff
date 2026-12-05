@@ -32,6 +32,7 @@ import {
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
 import { PRACTICE_MODES, type PracticeMode } from './modes';
 import {
+  PAGE_SUBTITLE_EDGE_STYLES,
   PAGE_SUBTITLE_FONT_FAMILIES,
   PAGE_SUBTITLE_HEX_COLOR_PATTERN,
   PAGE_SUBTITLE_OPACITY_MAX,
@@ -421,6 +422,7 @@ function pageSubtitleLineStyleSchema(defaultWeight: number) {
             .max(PAGE_SUBTITLE_SHADOW_MAX),
         ])
         .default('auto'),
+      edge: z.enum(PAGE_SUBTITLE_EDGE_STYLES).default('auto'),
     })
     .strict();
 }

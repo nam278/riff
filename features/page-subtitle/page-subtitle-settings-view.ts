@@ -18,9 +18,11 @@ import {
   PAGE_SUBTITLE_WEIGHT_MAX,
   PAGE_SUBTITLE_WEIGHT_MIN,
   createDefaultPageSubtitleStyle,
+  isPageSubtitleEdgeStyle,
   isPageSubtitleHexColor,
   resolvePageSubtitleStyle,
   type PageSubtitleBackground,
+  type PageSubtitleEdgeStyle,
   type PageSubtitleFontFamily,
   type PageSubtitleLineStyle,
   type PageSubtitleResolvedTheme,
@@ -49,6 +51,23 @@ export const PAGE_SUBTITLE_FONT_OPTIONS: ReadonlyArray<{
   { value: 'serif', label: 'Serif' },
   { value: 'mono', label: 'Mono' },
 ];
+
+export const PAGE_SUBTITLE_EDGE_OPTIONS: ReadonlyArray<{
+  value: PageSubtitleEdgeStyle;
+  label: string;
+}> = [
+  { value: 'auto', label: 'Tự động' },
+  { value: 'none', label: 'Không' },
+  { value: 'drop-shadow', label: 'Đổ bóng' },
+  { value: 'raised', label: 'Nổi' },
+  { value: 'depressed', label: 'Chìm' },
+  { value: 'outline', label: 'Viền' },
+];
+
+export const PAGE_SUBTITLE_EDGE_HINT =
+  'Tự động dùng Đổ bóng trong video và Không ở thanh dưới; chọn một kiểu để áp cho cả hai surface.';
+
+export const PAGE_SUBTITLE_EDGE_SEED = 60;
 
 export const PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS: ReadonlyArray<{
   value: PageSubtitleCustomMode;
@@ -154,6 +173,11 @@ export function patchLineStyle(
         ? patch.color
         : current.color;
   }
+  if (patch.edge !== undefined) {
+    next.edge = isPageSubtitleEdgeStyle(patch.edge)
+      ? patch.edge
+      : current.edge;
+  }
 
   return { ...style, [line]: next };
 }
@@ -201,6 +225,39 @@ export function setLineShadowMode(
   return patchLineStyle(style, line, {
     shadow: PAGE_SUBTITLE_AUTO_SHADOW[surface],
   });
+}
+
+/**
+ * Pick a character edge. The style is global for both surfaces, and a
+ * concrete edge on the under-player row would be invisible at the auto
+ * intensity (0), so a concrete edge seeds a visible baseline. Auto/none keep
+ * the stored intensity for a later switch.
+ */
+export function setLineEdge(
+  style: PageSubtitleStyle,
+  line: PageSubtitleLineId,
+  edge: PageSubtitleEdgeStyle,
+): PageSubtitleStyle {
+  const current = style[line];
+  if (current.edge === edge) {
+    return style;
+  }
+
+  const next = patchLineStyle(style, line, { edge });
+  if (edge !== 'auto' && edge !== 'none' && current.shadow === 'auto') {
+    return patchLineStyle(next, line, { shadow: PAGE_SUBTITLE_EDGE_SEED });
+  }
+  return next;
+}
+
+/** The concrete edge `auto` resolves to on the previewed surface. */
+export function resolveLineEdge(
+  style: PageSubtitleStyle,
+  line: PageSubtitleLineId,
+  surface: PageSubtitleSurface,
+  theme: PageSubtitleResolvedTheme,
+): Exclude<PageSubtitleEdgeStyle, 'auto'> {
+  return resolvePageSubtitleStyle(style, surface, theme)[line].edge;
 }
 
 /**

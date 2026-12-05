@@ -3,9 +3,9 @@
  *
  * The persisted style is global and covers both surfaces: the in-player
  * overlay and the row under the player. This module is pure so the content
- * script and (later) the Settings preview resolve the same CSS values without
- * Chrome or the DOM. Defaults must keep the v1.16 look: white overlay text
- * with a soft black shadow, and a YouTube-themed flat row.
+ * script and the Settings preview resolve the same CSS values without Chrome
+ * or the DOM. Defaults keep white overlay text with YouTube's Drop Shadow
+ * character edge, and a YouTube-themed flat row.
  *
  * The resolver takes the resolved YouTube theme instead of reading
  * `--yt-spec-*` so auto colours are concrete and testable; the content script
@@ -23,6 +23,19 @@ export const PAGE_SUBTITLE_FONT_FAMILIES = [
 export type PageSubtitleFontFamily =
   (typeof PAGE_SUBTITLE_FONT_FAMILIES)[number];
 
+/** YouTube-style character edge presets. `auto` resolves per surface. */
+export const PAGE_SUBTITLE_EDGE_STYLES = [
+  'auto',
+  'none',
+  'drop-shadow',
+  'raised',
+  'depressed',
+  'outline',
+] as const;
+
+export type PageSubtitleEdgeStyle =
+  (typeof PAGE_SUBTITLE_EDGE_STYLES)[number];
+
 export type PageSubtitleLineStyle = {
   fontFamily: PageSubtitleFontFamily;
   /** 300–900; Bangers only has a real 400 face. */
@@ -32,8 +45,10 @@ export type PageSubtitleLineStyle = {
   color: 'auto' | string;
   /** 75–160; multiplies the surface's responsive base size. */
   sizePercent: number;
-  /** `auto` or 0–100; the shadow is always black. */
+  /** `auto` or 0–100 edge intensity; the edge is always black. */
   shadow: 'auto' | number;
+  /** YouTube-style character edge; `auto` is Drop Shadow in-video, None on the row. */
+  edge: PageSubtitleEdgeStyle;
 };
 
 export type PageSubtitleBackground = {
@@ -93,6 +108,7 @@ export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle = {
     color: 'auto',
     sizePercent: 100,
     shadow: 'auto',
+    edge: 'auto',
   },
   vi: {
     fontFamily: 'youtube',
@@ -101,6 +117,7 @@ export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle = {
     color: 'auto',
     sizePercent: 100,
     shadow: 'auto',
+    edge: 'auto',
   },
   background: {
     mode: 'auto',
@@ -154,7 +171,8 @@ function isPageSubtitleLineStyle(
         value.shadow,
         PAGE_SUBTITLE_SHADOW_MIN,
         PAGE_SUBTITLE_SHADOW_MAX,
-      ))
+      )) &&
+    isPageSubtitleEdgeStyle(value.edge)
   );
 }
 
@@ -181,6 +199,12 @@ export function isPageSubtitleFontFamily(
   return PAGE_SUBTITLE_FONT_FAMILIES.includes(
     value as PageSubtitleFontFamily,
   );
+}
+
+export function isPageSubtitleEdgeStyle(
+  value: unknown,
+): value is PageSubtitleEdgeStyle {
+  return PAGE_SUBTITLE_EDGE_STYLES.includes(value as PageSubtitleEdgeStyle);
 }
 
 export function isPageSubtitleStyle(
@@ -219,7 +243,8 @@ function sameLineStyle(
     left.italic === right.italic &&
     left.color === right.color &&
     left.sizePercent === right.sizePercent &&
-    left.shadow === right.shadow
+    left.shadow === right.shadow &&
+    left.edge === right.edge
   );
 }
 
@@ -227,12 +252,24 @@ export type PageSubtitleSurface = 'in-video' | 'below';
 export type PageSubtitleResolvedTheme = 'light' | 'dark';
 
 /**
- * Shadow levels that reproduce the v1.16 auto look; the settings shadow slider
- * seeds these when a line switches from auto to custom.
+ * Edge intensity levels used by `auto`; the settings intensity slider seeds
+ * these when a line switches from auto to custom.
  */
 export const PAGE_SUBTITLE_AUTO_SHADOW: Record<PageSubtitleSurface, number> = {
   'in-video': 60,
   below: 0,
+};
+
+/**
+ * Auto edge reproduces YouTube's caption Drop Shadow in the player and keeps
+ * the under-player row flat. Choosing a custom edge overrides this.
+ */
+export const PAGE_SUBTITLE_AUTO_EDGE: Record<
+  PageSubtitleSurface,
+  Exclude<PageSubtitleEdgeStyle, 'auto'>
+> = {
+  'in-video': 'drop-shadow',
+  below: 'none',
 };
 
 export type ResolvedPageSubtitleLine = {
@@ -242,6 +279,8 @@ export type ResolvedPageSubtitleLine = {
   fontStyle: 'normal' | 'italic';
   /** Multiplier applied to the surface's responsive base size. */
   sizeScale: number;
+  /** The concrete edge after resolving `auto`. */
+  edge: Exclude<PageSubtitleEdgeStyle, 'auto'>;
   textShadow: string;
 };
 
@@ -325,6 +364,8 @@ function resolveLine(
     line.shadow === 'auto'
       ? PAGE_SUBTITLE_AUTO_SHADOW[surface]
       : line.shadow;
+  const edge =
+    line.edge === 'auto' ? PAGE_SUBTITLE_AUTO_EDGE[surface] : line.edge;
 
   return {
     color: line.color === 'auto' ? autoColor : line.color,
@@ -332,33 +373,70 @@ function resolveLine(
     fontWeight: line.fontWeight,
     fontStyle: line.italic ? 'italic' : 'normal',
     sizeScale: line.sizePercent / 100,
-    textShadow: pageSubtitleTextShadow(shadow),
+    edge,
+    textShadow: pageSubtitleEdgeShadow(edge, shadow),
   };
 }
 
-const SHADOW_LAYERS = [
-  { geometry: '0 0 1px', alpha: 0.9 },
-  { geometry: '0 1px 2px', alpha: 0.85 },
-  { geometry: '0 2px 8px', alpha: 0.6 },
-  { geometry: '0 0 18px', alpha: 0.4 },
-] as const;
+type EdgeLayer = { geometry: string; alpha: number };
+
+/** YouTube-style character edges. Geometry is em-based so it scales with text. */
+const EDGE_LAYERS: Record<
+  Exclude<PageSubtitleEdgeStyle, 'auto' | 'none'>,
+  readonly EdgeLayer[]
+> = {
+  'drop-shadow': [
+    { geometry: '0 0.08em 0.12em', alpha: 0.9 },
+    { geometry: '0 0.14em 0.35em', alpha: 0.7 },
+    { geometry: '0 0.3em 0.7em', alpha: 0.45 },
+  ],
+  raised: [
+    { geometry: '0 0.05em 0', alpha: 0.95 },
+    { geometry: '0 0.1em 0', alpha: 0.8 },
+    { geometry: '0 0.16em 0.12em', alpha: 0.6 },
+    { geometry: '0 0.28em 0.5em', alpha: 0.35 },
+  ],
+  depressed: [
+    { geometry: '0 -0.05em 0', alpha: 0.95 },
+    { geometry: '0 -0.1em 0', alpha: 0.8 },
+    { geometry: '0 -0.16em 0.12em', alpha: 0.6 },
+    { geometry: '0 -0.28em 0.5em', alpha: 0.35 },
+  ],
+  outline: [
+    { geometry: '-0.06em -0.06em 0', alpha: 0.95 },
+    { geometry: '0.06em -0.06em 0', alpha: 0.95 },
+    { geometry: '-0.06em 0.06em 0', alpha: 0.95 },
+    { geometry: '0.06em 0.06em 0', alpha: 0.95 },
+    { geometry: '0 0.2em 0.3em', alpha: 0.45 },
+  ],
+};
 
 /**
- * The v1.16 soft outline is the 60 baseline. 0 turns it off; 1–100 scales the
- * black opacity (clamped at 1) without changing the geometry, so the default
- * overlay text-shadow stays byte-identical.
+ * Resolve one edge style at a 0–100 intensity. 0 or `none` turns it off; 60
+ * is the baseline (the auto overlay level), and higher values scale the black
+ * alpha up to 1 without changing the geometry.
  */
-export function pageSubtitleTextShadow(level: number): string {
-  if (!Number.isFinite(level) || level <= 0) {
+export function pageSubtitleEdgeShadow(
+  edge: Exclude<PageSubtitleEdgeStyle, 'auto'>,
+  level: number,
+): string {
+  if (
+    edge === 'none' ||
+    !Number.isFinite(level) ||
+    level <= 0
+  ) {
     return 'none';
   }
+  const layers = EDGE_LAYERS[edge];
   const scale =
     Math.min(level, PAGE_SUBTITLE_SHADOW_MAX) /
     PAGE_SUBTITLE_AUTO_SHADOW['in-video'];
-  return SHADOW_LAYERS.map(({ geometry, alpha }) => {
-    const value = Math.min(1, alpha * scale);
-    return `${geometry} rgba(0, 0, 0, ${formatAlpha(value)})`;
-  }).join(', ');
+  return layers
+    .map(({ geometry, alpha }) => {
+      const value = Math.min(1, alpha * scale);
+      return `${geometry} rgba(0, 0, 0, ${formatAlpha(value)})`;
+    })
+    .join(', ');
 }
 
 export function hexToRgba(hex: string, opacityPercent: number): string {

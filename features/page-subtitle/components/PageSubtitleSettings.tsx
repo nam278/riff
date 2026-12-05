@@ -22,6 +22,7 @@ import {
   PAGE_SUBTITLE_SIZE_MIN,
   PAGE_SUBTITLE_WEIGHT_MAX,
   PAGE_SUBTITLE_WEIGHT_MIN,
+  isPageSubtitleEdgeStyle,
   isPageSubtitleFontFamily,
   resolvePageSubtitleStyle,
   type PageSubtitleResolvedTheme,
@@ -33,6 +34,8 @@ import {
   PAGE_SUBTITLE_AUTO_BACKGROUND_HINT,
   PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT,
   PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS,
+  PAGE_SUBTITLE_EDGE_HINT,
+  PAGE_SUBTITLE_EDGE_OPTIONS,
   PAGE_SUBTITLE_FONT_OPTIONS,
   PAGE_SUBTITLE_LINE_LABELS,
   PAGE_SUBTITLE_OPACITY_STEP,
@@ -45,10 +48,12 @@ import {
   pageSubtitleFontHint,
   patchBackground,
   patchLineStyle,
+  resolveLineEdge,
   resetLineStyle,
   resetPageSubtitleStyle,
   setBackgroundMode,
   setLineColorMode,
+  setLineEdge,
   setLineShadowMode,
   type PageSubtitleCustomMode,
   type PageSubtitleLineId,
@@ -154,9 +159,9 @@ function ModeGroup({
 }
 
 /**
- * One stacked EN/VI card. Font, weight, italic, colour, size and shadow all
- * patch the full style; colour/shadow mode flips seed the current resolved
- * value so the live preview does not jump.
+ * One stacked EN/VI card. Font, weight, italic, colour, size, edge and edge
+ * intensity all patch the full style; colour mode flips seed the current
+ * resolved value so the live preview does not jump.
  */
 function PageSubtitleLineCard({
   line,
@@ -178,6 +183,7 @@ function PageSubtitleLineCard({
   const fontHint = pageSubtitleFontHint(value.fontFamily);
   const resolvedColor = resolvePageSubtitleStyle(style, surface, theme)[line]
     .color;
+  const resolvedEdge = resolveLineEdge(style, line, surface, theme);
   const committedColor = value.color === 'auto' ? resolvedColor : value.color;
   const [hexDraft, setHexDraft] = useState(committedColor);
 
@@ -337,32 +343,70 @@ function PageSubtitleLineCard({
 
       <div className="flex flex-col gap-1">
         <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-          Đổ bóng
+          Kiểu viền
         </span>
-        <ModeGroup
-          ariaLabel={`Đổ bóng ${label}: tự động hoặc tuỳ chỉnh`}
-          onChange={(mode) =>
-            onStyleChange(setLineShadowMode(style, line, mode, surface))
-          }
-          value={shadowMode}
-        />
-        {shadowMode === 'custom' && typeof value.shadow === 'number' ? (
-          <div className="mt-1">
-            <SliderField
-              ariaLabel={`Độ đậm bóng ${label}`}
-              display={String(value.shadow)}
-              label="Độ đậm bóng"
-              max={PAGE_SUBTITLE_SHADOW_MAX}
-              min={PAGE_SUBTITLE_SHADOW_MIN}
-              onChange={(shadow) =>
-                onStyleChange(patchLineStyle(style, line, { shadow }))
-              }
-              step={PAGE_SUBTITLE_SHADOW_STEP}
-              value={value.shadow}
-            />
-          </div>
-        ) : null}
+        <Select
+          items={PAGE_SUBTITLE_EDGE_OPTIONS.map((option) => ({
+            value: option.value,
+            label: option.label,
+          }))}
+          onValueChange={(next) => {
+            if (isPageSubtitleEdgeStyle(next)) {
+              onStyleChange(setLineEdge(style, line, next));
+            }
+          }}
+          value={value.edge}
+        >
+          <SelectTrigger
+            aria-label={`Kiểu viền ${label}`}
+            className="w-full border-2 border-foreground font-bold"
+            size="sm"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PAGE_SUBTITLE_EDGE_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          {PAGE_SUBTITLE_EDGE_HINT}
+        </p>
       </div>
+
+      {resolvedEdge === 'none' ? null : (
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+            Độ đậm viền
+          </span>
+          <ModeGroup
+            ariaLabel={`Độ đậm viền ${label}: tự động hoặc tuỳ chỉnh`}
+            onChange={(mode) =>
+              onStyleChange(setLineShadowMode(style, line, mode, surface))
+            }
+            value={shadowMode}
+          />
+          {shadowMode === 'custom' && typeof value.shadow === 'number' ? (
+            <div className="mt-1">
+              <SliderField
+                ariaLabel={`Độ đậm viền ${label}`}
+                display={String(value.shadow)}
+                label="Độ đậm viền"
+                max={PAGE_SUBTITLE_SHADOW_MAX}
+                min={PAGE_SUBTITLE_SHADOW_MIN}
+                onChange={(shadow) =>
+                  onStyleChange(patchLineStyle(style, line, { shadow }))
+                }
+                step={PAGE_SUBTITLE_SHADOW_STEP}
+                value={value.shadow}
+              />
+            </div>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }

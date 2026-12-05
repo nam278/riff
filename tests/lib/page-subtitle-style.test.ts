@@ -7,14 +7,14 @@ import {
   createDefaultPageSubtitleStyle,
   hexToRgba,
   isPageSubtitleStyle,
-  pageSubtitleTextShadow,
+  pageSubtitleEdgeShadow,
   resolvePageSubtitleStyle,
   samePageSubtitleStyle,
   type PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
 
-const V116_OVERLAY_SHADOW =
-  '0 0 1px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.85), 0 2px 8px rgba(0, 0, 0, 0.6), 0 0 18px rgba(0, 0, 0, 0.4)';
+const AUTO_OVERLAY_SHADOW =
+  '0 0.08em 0.12em rgba(0, 0, 0, 0.9), 0 0.14em 0.35em rgba(0, 0, 0, 0.7), 0 0.3em 0.7em rgba(0, 0, 0, 0.45)';
 
 function style(overrides: Partial<PageSubtitleStyle> = {}): PageSubtitleStyle {
   return {
@@ -24,7 +24,7 @@ function style(overrides: Partial<PageSubtitleStyle> = {}): PageSubtitleStyle {
 }
 
 describe('page subtitle style defaults', () => {
-  it('matches the v1.16 look before any customisation', () => {
+  it('defaults to the YouTube-style drop shadow before any customisation', () => {
     expect(DEFAULT_PAGE_SUBTITLE_STYLE).toEqual({
       en: {
         fontFamily: 'youtube',
@@ -33,6 +33,7 @@ describe('page subtitle style defaults', () => {
         color: 'auto',
         sizePercent: 100,
         shadow: 'auto',
+        edge: 'auto',
       },
       vi: {
         fontFamily: 'youtube',
@@ -41,6 +42,7 @@ describe('page subtitle style defaults', () => {
         color: 'auto',
         sizePercent: 100,
         shadow: 'auto',
+        edge: 'auto',
       },
       background: {
         mode: 'auto',
@@ -86,7 +88,7 @@ describe('page subtitle style defaults', () => {
 });
 
 describe('resolvePageSubtitleStyle', () => {
-  it('resolves the v1.16 overlay exactly', () => {
+  it('resolves the overlay to the YouTube-style drop shadow', () => {
     const resolved = resolvePageSubtitleStyle(
       createDefaultPageSubtitleStyle(),
       'in-video',
@@ -100,7 +102,8 @@ describe('resolvePageSubtitleStyle', () => {
         fontWeight: 500,
         fontStyle: 'normal',
         sizeScale: 1,
-        textShadow: V116_OVERLAY_SHADOW,
+        edge: 'drop-shadow',
+        textShadow: AUTO_OVERLAY_SHADOW,
       },
       vi: {
         color: '#ffffff',
@@ -108,7 +111,8 @@ describe('resolvePageSubtitleStyle', () => {
         fontWeight: 400,
         fontStyle: 'normal',
         sizeScale: 1,
-        textShadow: V116_OVERLAY_SHADOW,
+        edge: 'drop-shadow',
+        textShadow: AUTO_OVERLAY_SHADOW,
       },
       background: {
         background: 'transparent',
@@ -125,6 +129,8 @@ describe('resolvePageSubtitleStyle', () => {
     );
     expect(light.en.color).toBe('#0f0f0f');
     expect(light.vi.color).toBe('#606060');
+    expect(light.en.edge).toBe('none');
+    expect(light.vi.edge).toBe('none');
     expect(light.en.textShadow).toBe('none');
     expect(light.vi.textShadow).toBe('none');
     expect(light.background).toEqual({
@@ -247,34 +253,69 @@ describe('resolvePageSubtitleStyle', () => {
   });
 });
 
-describe('pageSubtitleTextShadow', () => {
-  it('turns the shadow off at zero and at auto on the row', () => {
-    expect(pageSubtitleTextShadow(0)).toBe('none');
+describe('pageSubtitleEdgeShadow', () => {
+  it('turns the edge off at zero, none, and auto on the row', () => {
+    expect(pageSubtitleEdgeShadow('drop-shadow', 0)).toBe('none');
+    expect(pageSubtitleEdgeShadow('none', 60)).toBe('none');
     const auto = resolvePageSubtitleStyle(
       createDefaultPageSubtitleStyle(),
       'below',
       'light',
     );
+    expect(auto.en.edge).toBe('none');
     expect(auto.en.textShadow).toBe('none');
   });
 
-  it('keeps the 60 baseline identical to v1.16', () => {
-    expect(pageSubtitleTextShadow(60)).toBe(V116_OVERLAY_SHADOW);
+  it('uses the YouTube drop shadow at the 60 baseline', () => {
+    expect(pageSubtitleEdgeShadow('drop-shadow', 60)).toBe(
+      AUTO_OVERLAY_SHADOW,
+    );
     const auto = resolvePageSubtitleStyle(
       createDefaultPageSubtitleStyle(),
       'in-video',
       'light',
     );
-    expect(auto.en.textShadow).toBe(V116_OVERLAY_SHADOW);
+    expect(auto.en.textShadow).toBe(AUTO_OVERLAY_SHADOW);
   });
 
-  it('scales the black intensity above the baseline', () => {
-    expect(pageSubtitleTextShadow(100)).toBe(
-      '0 0 1px rgba(0, 0, 0, 1), 0 1px 2px rgba(0, 0, 0, 1), 0 2px 8px rgba(0, 0, 0, 1), 0 0 18px rgba(0, 0, 0, 0.667)',
+  it('scales the black intensity above and below the baseline', () => {
+    expect(pageSubtitleEdgeShadow('drop-shadow', 100)).toBe(
+      '0 0.08em 0.12em rgba(0, 0, 0, 1), 0 0.14em 0.35em rgba(0, 0, 0, 1), 0 0.3em 0.7em rgba(0, 0, 0, 0.75)',
     );
-    expect(pageSubtitleTextShadow(30)).toBe(
-      '0 0 1px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.425), 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 18px rgba(0, 0, 0, 0.2)',
+    expect(pageSubtitleEdgeShadow('drop-shadow', 30)).toBe(
+      '0 0.08em 0.12em rgba(0, 0, 0, 0.45), 0 0.14em 0.35em rgba(0, 0, 0, 0.35), 0 0.3em 0.7em rgba(0, 0, 0, 0.225)',
     );
+  });
+
+  it.each([
+    [
+      'raised',
+      '0 0.05em 0 rgba(0, 0, 0, 0.95), 0 0.1em 0 rgba(0, 0, 0, 0.8), 0 0.16em 0.12em rgba(0, 0, 0, 0.6), 0 0.28em 0.5em rgba(0, 0, 0, 0.35)',
+    ],
+    [
+      'depressed',
+      '0 -0.05em 0 rgba(0, 0, 0, 0.95), 0 -0.1em 0 rgba(0, 0, 0, 0.8), 0 -0.16em 0.12em rgba(0, 0, 0, 0.6), 0 -0.28em 0.5em rgba(0, 0, 0, 0.35)',
+    ],
+    [
+      'outline',
+      '-0.06em -0.06em 0 rgba(0, 0, 0, 0.95), 0.06em -0.06em 0 rgba(0, 0, 0, 0.95), -0.06em 0.06em 0 rgba(0, 0, 0, 0.95), 0.06em 0.06em 0 rgba(0, 0, 0, 0.95), 0 0.2em 0.3em rgba(0, 0, 0, 0.45)',
+    ],
+  ] as const)('maps the %s edge', (edge, expected) => {
+    expect(pageSubtitleEdgeShadow(edge, 60)).toBe(expected);
+  });
+
+  it('lets a custom edge override the auto mapping on both surfaces', () => {
+    const custom = style();
+    custom.en = { ...custom.en, edge: 'outline', shadow: 60 };
+    custom.vi = { ...custom.vi, edge: 'raised', shadow: 60 };
+
+    const overlay = resolvePageSubtitleStyle(custom, 'in-video', 'light');
+    const row = resolvePageSubtitleStyle(custom, 'below', 'light');
+
+    expect(overlay.en.edge).toBe('outline');
+    expect(overlay.en.textShadow).toContain('-0.06em');
+    expect(row.vi.edge).toBe('raised');
+    expect(row.vi.textShadow).toContain('0.05em');
   });
 });
 
@@ -322,6 +363,12 @@ describe('isPageSubtitleStyle', () => {
     expect(
       isPageSubtitleStyle({
         ...base,
+        en: { ...base.en, edge: 'neon' },
+      }),
+    ).toBe(false);
+    expect(
+      isPageSubtitleStyle({
+        ...base,
         en: { ...base.en, color: 'red' },
       }),
     ).toBe(false);
@@ -364,6 +411,12 @@ describe('samePageSubtitleStyle', () => {
       samePageSubtitleStyle(base, {
         ...base,
         vi: { ...base.vi, italic: true },
+      }),
+    ).toBe(false);
+    expect(
+      samePageSubtitleStyle(base, {
+        ...base,
+        en: { ...base.en, edge: 'outline' },
       }),
     ).toBe(false);
     expect(
