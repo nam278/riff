@@ -55,10 +55,10 @@ export type PopupTranslationReadinessInput = {
 };
 
 /**
- * Failures where the English track exists (or the VI request is the only
- * failure), so AI/on-device can still translate. Every other caption failure
- * means there is no English track to translate; claiming a fallback source
- * would be a readiness lie.
+ * Failures that do not rule out an English track (the VI request or a
+ * transient fetch failed), so AI/on-device may still translate. Every other
+ * caption failure rules the track out; claiming a fallback source would be a
+ * readiness lie.
  */
 const YOUTUBE_FALLBACK_REASONS: ReadonlySet<TranscriptFailureReason> = new Set([
   'not-translatable',

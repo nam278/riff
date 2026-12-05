@@ -257,12 +257,17 @@ describe('popupTranslationReadiness', () => {
     });
   });
 
-  it('falls back to AI when the English track exists but YouTube cannot translate it', () => {
+  it.each([
+    'not-translatable',
+    'empty-track',
+    'parse-failed',
+    'fetch-failed',
+  ] as const)('falls back to AI after a %s YouTube failure', (reason) => {
     const status = popupTranslationReadiness(
       input({
         preferAiOverOnDevice: true,
         ai: AI,
-        youtube: { kind: 'failure', reason: 'not-translatable' },
+        youtube: { kind: 'failure', reason },
       }),
     );
 

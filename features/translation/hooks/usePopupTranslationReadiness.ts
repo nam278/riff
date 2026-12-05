@@ -48,9 +48,9 @@ type PlayerProbe = {
 
 /**
  * The background route waits up to 5 s for the player track plus 10 s for the
- * caption fetch, then may retry the Android fallback. Keep the popup's safety
- * net above that budget so it does not report "unknown" while the panel would
- * still resolve.
+ * caption fetch, then may retry the Android fallback. This safety net sits
+ * above the content-script wait; the Android retry can still exceed it, in
+ * which case the row truthfully stays "unknown".
  */
 const YOUTUBE_PROBE_TIMEOUT_MS = 25_000;
 
