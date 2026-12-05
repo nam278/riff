@@ -34,6 +34,15 @@ const { cache, storage, ai } = vi.hoisted(() => {
       listModels: vi.fn(),
       complete: vi.fn(),
       aiFailureKind: vi.fn(() => 'failed'),
+      resolveAiProvider: vi.fn(() => provider),
+      manualAiModel: vi.fn(() => model),
+      manualProvider: {
+        id: 'manual',
+        label: 'Tự cấu hình',
+        modelsUrl: '',
+        chatBaseUrl: '',
+        requiresKey: false,
+      },
     },
   };
 });
@@ -47,9 +56,12 @@ const { provider, model } = ai;
 
 vi.mock('@/lib/ai', () => ({
   OPENCODE_GO_PROVIDER: ai.provider,
+  MANUAL_AI_PROVIDER: ai.manualProvider,
   createAiSessionId: () => 'session',
   getAiProvider: ai.getProvider,
   listModels: ai.listModels,
+  manualAiModel: ai.manualAiModel,
+  resolveAiProvider: ai.resolveAiProvider,
   resolveAiModel: () => ai.model,
   resolveAiEffort: () => 'low',
   complete: ai.complete,

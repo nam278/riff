@@ -90,6 +90,7 @@ describe('page lookup settings bridge', () => {
       aiProvider: 'opencode-go',
       aiModel: 'model',
       aiEffort: 'low',
+      aiManualBaseUrl: '',
     };
     expect(lookupAiSignature(base, false)).not.toBe(
       lookupAiSignature(base, true),
@@ -100,5 +101,11 @@ describe('page lookup settings bridge', () => {
     expect(lookupAiSignature({ ...base, aiEffort: 'high' }, false)).not.toBe(
       lookupAiSignature(base, false),
     );
+    expect(
+      lookupAiSignature(
+        { ...base, aiManualBaseUrl: 'https://api.example.com/v1' },
+        false,
+      ),
+    ).not.toBe(lookupAiSignature(base, false));
   });
 });

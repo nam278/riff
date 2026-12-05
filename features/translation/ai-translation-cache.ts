@@ -195,6 +195,7 @@ export async function translateWithAiCache(input: {
     providerId: input.provider.id,
     modelId: input.model.id,
     effort: input.effort,
+    providerBaseUrl: input.provider.chatBaseUrl,
     text: input.text,
     context: input.context,
   });
@@ -268,6 +269,7 @@ export async function translateBatchWithAiCache(input: {
       providerId: input.provider.id,
       modelId: input.model.id,
       effort: input.effort,
+      providerBaseUrl: input.provider.chatBaseUrl,
       text: target.text,
       context: target.context,
     }),

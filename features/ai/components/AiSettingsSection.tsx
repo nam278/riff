@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Eye, EyeOff, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -22,6 +22,7 @@ import {
   aiFailureCopy,
   aiModelPrice,
   effortLabel,
+  manualEndpointErrorCopy,
   usageMeterCopy,
   usageMeterLabel,
 } from '../copy';
@@ -79,7 +80,18 @@ export function AiSettingsSection({
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [manualId, setManualId] = useState('');
+  const [endpointDraft, setEndpointDraft] = useState('');
   const [cacheBusy, setCacheBusy] = useState(false);
+
+  useEffect(() => {
+    setEndpointDraft(ai.manualBaseUrl);
+  }, [ai.manualBaseUrl]);
+
+  useEffect(() => {
+    if (ai.isManual) {
+      setManualId(ai.modelId);
+    }
+  }, [ai.isManual, ai.modelId]);
 
   const efforts = ai.selectedModel?.efforts ?? [];
   const manualModel =
@@ -87,8 +99,9 @@ export function AiSettingsSection({
     ai.modelId.trim().length > 0 &&
     !ai.models.some((model) => model.id === ai.modelId);
   const showManualInput =
-    ai.modelsStatus === 'error' ||
-    (ai.modelsStatus === 'ready' && ai.models.length === 0);
+    !ai.isManual &&
+    (ai.modelsStatus === 'error' ||
+      (ai.modelsStatus === 'ready' && ai.models.length === 0));
   const usageMeters = METERS.flatMap((key) => {
     const meter = ai.usage?.[key] ?? null;
     return meter === null ? [] : [{ key, meter }];
@@ -126,7 +139,13 @@ export function AiSettingsSection({
       return;
     }
     ai.chooseModel(manualId);
-    setManualId('');
+  };
+
+  const saveEndpoint = async () => {
+    const result = await ai.saveManualBaseUrl(endpointDraft);
+    if (result.ok) {
+      toast.success('Đã lưu endpoint tự cấu hình.');
+    }
   };
 
   const clearCache = async () => {
@@ -173,6 +192,49 @@ export function AiSettingsSection({
         </Select>
       </div>
 
+      {ai.isManual ? (
+        <div className="flex flex-col gap-1.5">
+          <Label
+            className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase"
+            htmlFor="ai-base-url"
+          >
+            Base URL
+          </Label>
+          <div className="flex items-center gap-1">
+            <Input
+              aria-label="Base URL của endpoint AI"
+              autoComplete="off"
+              className="h-7 border-2 border-foreground text-sm font-bold"
+              id="ai-base-url"
+              onChange={(event) => setEndpointDraft(event.target.value)}
+              placeholder="https://api.example.com/v1"
+              spellCheck={false}
+              value={endpointDraft}
+            />
+            <Button
+              disabled={
+                ai.manualSaveBusy || endpointDraft.trim().length === 0
+              }
+              onClick={() => void saveEndpoint()}
+              size="xs"
+              type="button"
+            >
+              Lưu endpoint
+            </Button>
+          </div>
+          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+            Client tự nối <code>/chat/completions</code>. HTTPS bắt buộc; HTTP
+            chỉ dùng được với localhost/127.0.0.1. Quyền chỉ xin cho origin của
+            endpoint này.
+          </p>
+          {manualEndpointErrorCopy(ai.manualSaveError) ? (
+            <p className="text-[10px] leading-snug font-bold text-destructive">
+              {manualEndpointErrorCopy(ai.manualSaveError)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <Label
@@ -200,7 +262,9 @@ export function AiSettingsSection({
             placeholder={
               ai.keyConfigured
                 ? 'Dán key mới để thay key đã lưu'
-                : `Dán API key ${ai.providerLabel}`
+                : ai.isManual
+                  ? 'Dán key nếu endpoint cần (tuỳ chọn)'
+                  : `Dán API key ${ai.providerLabel}`
             }
             spellCheck={false}
             type={showKey ? 'text' : 'password'}
@@ -244,7 +308,9 @@ export function AiSettingsSection({
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
             {ai.keyConfigured
               ? 'Key đã được lưu trên máy. Nhập key mới nếu muốn thay.'
-              : `Chưa có key. Lấy key từ ${ai.providerLabel} rồi dán vào đây.`}
+              : ai.isManual
+                ? 'Key tuỳ chọn: local server có thể không cần. Có key thì gửi dạng Bearer.'
+                : `Chưa có key. Lấy key từ ${ai.providerLabel} rồi dán vào đây.`}
           </p>
         )}
         {keyError ? (
@@ -259,7 +325,7 @@ export function AiSettingsSection({
           <Label className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
             Model
           </Label>
-          {ai.modelsStatus === 'ready' ? (
+          {!ai.isManual && ai.modelsStatus === 'ready' ? (
             <Button
               aria-label="Tải lại danh sách model"
               onClick={ai.refreshModels}
@@ -272,13 +338,44 @@ export function AiSettingsSection({
           ) : null}
         </div>
 
-        {ai.modelsStatus === 'loading' || ai.modelsStatus === 'idle' ? (
+        {ai.isManual ? (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-1">
+              <Input
+                aria-label="Model ID tự cấu hình"
+                autoComplete="off"
+                className="h-7 border-2 border-foreground text-sm font-bold"
+                onChange={(event) => setManualId(event.target.value)}
+                placeholder="model-id"
+                spellCheck={false}
+                value={manualId}
+              />
+              <Button
+                disabled={manualId.trim().length === 0}
+                onClick={useManualModel}
+                size="xs"
+                type="button"
+              >
+                Dùng
+              </Button>
+            </div>
+            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+              Provider tự cấu hình không có catalog; nhập đúng Model ID mà
+              endpoint chấp nhận.
+            </p>
+          </div>
+        ) : null}
+
+        {!ai.isManual &&
+        (ai.modelsStatus === 'loading' || ai.modelsStatus === 'idle') ? (
           <p className="text-[11px] font-bold text-muted-foreground">
             Đang tải danh sách model…
           </p>
         ) : null}
 
-        {ai.modelsStatus === 'ready' && ai.models.length > 0 ? (
+        {!ai.isManual &&
+        ai.modelsStatus === 'ready' &&
+        ai.models.length > 0 ? (
           <Select
             items={ai.modelOptions.map((model) => ({
               value: model.id,
@@ -317,19 +414,21 @@ export function AiSettingsSection({
           </Select>
         ) : null}
 
-        {ai.modelsStatus === 'error' ? (
+        {!ai.isManual && ai.modelsStatus === 'error' ? (
           <p className="text-[10px] leading-snug font-bold text-destructive">
             {aiFailureCopy(ai.modelsError ?? 'failed', ai.providerLabel)}
           </p>
         ) : null}
 
-        {ai.modelsStatus === 'ready' && ai.models.length === 0 ? (
+        {!ai.isManual &&
+        ai.modelsStatus === 'ready' &&
+        ai.models.length === 0 ? (
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
             Catalog không trả về model chat. Nhập ID thủ công hoặc thử lại.
           </p>
         ) : null}
 
-        {ai.selectedModel ? (
+        {!ai.isManual && ai.selectedModel ? (
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
             {aiModelPrice(ai.selectedModel)}
             {manualModel ? ' · ID thủ công' : ''}
@@ -402,6 +501,7 @@ export function AiSettingsSection({
         </div>
       ) : null}
 
+      {!ai.isManual ? (
       <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-black tracking-[0.08em] uppercase">
@@ -457,6 +557,8 @@ export function AiSettingsSection({
         )}
       </div>
 
+      ) : null}
+
       <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
         <div className="min-w-0">
           <p className="text-[11px] font-black tracking-[0.08em] uppercase">
@@ -493,6 +595,14 @@ export function AiSettingsSection({
         `/btw`.
         {ai.providerNote ? ` ${ai.providerNote}` : ''}
       </p>
+
+      {ai.isManual ? (
+        <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+          Base URL và key (nếu có) chỉ lưu trên máy này. Request đi thẳng tới
+          origin bạn đã cấp quyền; đổi endpoint sẽ xoá key manual cũ để không
+          gửi credential sang host mới.
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -17,11 +17,12 @@ import {
 } from '@/features/translation/ai-translation-cache';
 import {
   createAiSessionId,
-  getAiProvider,
   listModels,
-  OPENCODE_GO_PROVIDER,
+  MANUAL_AI_PROVIDER,
+  manualAiModel,
   resolveAiEffort,
   resolveAiModel,
+  resolveAiProvider,
   type AiModel,
   type AiProvider,
 } from '@/lib/ai';
@@ -73,12 +74,24 @@ type PageSubtitleAiConfig = {
 async function resolvePageSubtitleAiConfig(): Promise<PageSubtitleAiConfig | null> {
   const storage = getRiffStorage();
   const index = await storage.getIndex();
-  const provider =
-    getAiProvider(index.settings.aiProvider) ?? OPENCODE_GO_PROVIDER;
+  const provider = resolveAiProvider(index.settings);
 
   const apiKey = await storage.getAiKey(provider.id);
-  if (apiKey === null) {
+  if (provider.requiresKey && apiKey === null) {
     return null;
+  }
+
+  if (provider.id === MANUAL_AI_PROVIDER.id) {
+    const model = manualAiModel(provider, index.settings.aiModel);
+    if (provider.chatBaseUrl.length === 0 || model === null) {
+      return null;
+    }
+    return {
+      provider,
+      model,
+      effort: '',
+      apiKey: apiKey ?? '',
+    };
   }
 
   const models = await readCatalog(provider);
@@ -91,7 +104,7 @@ async function resolvePageSubtitleAiConfig(): Promise<PageSubtitleAiConfig | nul
     provider,
     model,
     effort: resolveAiEffort(model, index.settings.aiEffort),
-    apiKey,
+    apiKey: apiKey ?? '',
   };
 }
 
@@ -125,6 +138,7 @@ function translationKey(
     providerId: config.provider.id,
     modelId: config.model.id,
     effort: config.effort,
+    providerBaseUrl: config.provider.chatBaseUrl,
     text,
     context,
   });

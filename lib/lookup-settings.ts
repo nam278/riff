@@ -84,13 +84,17 @@ export function pickPageLookupSettings(
  * because content scripts cannot read the key.
  */
 export function lookupAiSignature(
-  settings: Pick<Settings, 'aiProvider' | 'aiModel' | 'aiEffort'>,
+  settings: Pick<
+    Settings,
+    'aiProvider' | 'aiModel' | 'aiEffort' | 'aiManualBaseUrl'
+  >,
   keyConfigured: boolean,
 ): string {
   return [
     settings.aiProvider,
     settings.aiModel,
     settings.aiEffort,
+    settings.aiManualBaseUrl,
     keyConfigured ? 'key' : 'no-key',
   ].join('|');
 }

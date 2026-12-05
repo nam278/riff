@@ -34,7 +34,7 @@ Local-first and private
 • No Riff account, no Riff server, no analytics and no ads.
 • Settings, saved videos, progress and transcripts stay in Chrome local storage.
 • The optional in-page panel is Riff's own extension iframe on youtube.com; the page cannot read it.
-• Word lookup, AI translation and /btw chat are the only outbound text paths. AI uses your own OpenCode Go key and sends text only when you choose it.
+• Word lookup, AI translation and /btw chat are the only outbound text paths. AI uses your own OpenCode Go key or an OpenAI-compatible endpoint you configure, and sends text only when you choose it.
 
 Riff is free, open source (MIT), and works in Chrome 114+ on youtube.com. It needs a video with English captions; videos without captions can still be drilled manually with A/B points.
 ```

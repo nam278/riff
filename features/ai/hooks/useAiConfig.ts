@@ -12,15 +12,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   createAiSessionId,
-  getAiProvider,
   listModels,
+  MANUAL_AI_PROVIDER,
+  manualAiModel,
   OPENCODE_GO_PROVIDER,
   resolveAiEffort,
   resolveAiModel,
+  resolveAiProvider,
   type AiModel,
   type AiProvider,
 } from '@/lib/ai';
-import { getRiffStorage, INDEX_KEY } from '@/lib/storage';
+import {
+  getRiffStorage,
+  INDEX_KEY,
+  isAiKeyStorageKey,
+} from '@/lib/storage';
 
 import { AI_REQUEST_TIMEOUT_MS } from '../constants';
 
@@ -38,7 +44,7 @@ export type AiConfig = {
   providerLabel: string;
   /** Changes when provider/model/effort or an API key changes. */
   revision: number;
-  /** Read the current settings and key; null means no key is configured. */
+  /** Read the current settings and key; null means the AI config is incomplete. */
   getRequestConfig: () => Promise<AiRequestConfig | null>;
 };
 
@@ -51,6 +57,7 @@ function settingsSignature(value: unknown): string | null {
       aiProvider?: unknown;
       aiModel?: unknown;
       aiEffort?: unknown;
+      aiManualBaseUrl?: unknown;
     };
   }).settings;
   if (settings === undefined) {
@@ -60,6 +67,7 @@ function settingsSignature(value: unknown): string | null {
     String(settings.aiProvider),
     String(settings.aiModel),
     String(settings.aiEffort),
+    String(settings.aiManualBaseUrl),
   ].join('|');
 }
 
@@ -90,12 +98,17 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       let provider = OPENCODE_GO_PROVIDER;
       try {
         const index = await getRiffStorage().getIndex();
-        provider = getAiProvider(index.settings.aiProvider) ?? provider;
+        provider = resolveAiProvider(index.settings);
         if (!cancelled) {
           setProviderLabel(provider.label);
         }
       } catch {
         // Keep the default preset; the request path reads settings again.
+      }
+
+      if (provider.id === MANUAL_AI_PROVIDER.id) {
+        modelsRef.current = [];
+        return;
       }
 
       try {
@@ -140,7 +153,7 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
         return;
       }
       const keyChanged = Object.keys(changes).some((key) =>
-        key.startsWith('ai:key:'),
+        isAiKeyStorageKey(key),
       );
       if (keyChanged) {
         // Fixing/replacing the key must clear a fatal row queue even when
@@ -187,11 +200,23 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
     try {
       const storage = getRiffStorage();
       const index = await storage.getIndex();
-      const provider =
-        getAiProvider(index.settings.aiProvider) ?? OPENCODE_GO_PROVIDER;
+      const provider = resolveAiProvider(index.settings);
       const apiKey = await storage.getAiKey(provider.id);
-      if (apiKey === null) {
+      if (provider.requiresKey && apiKey === null) {
         return null;
+      }
+
+      if (provider.id === MANUAL_AI_PROVIDER.id) {
+        const model = manualAiModel(provider, index.settings.aiModel);
+        if (provider.chatBaseUrl.length === 0 || model === null) {
+          return null;
+        }
+        return {
+          provider,
+          model,
+          effort: '',
+          apiKey: apiKey ?? '',
+        };
       }
 
       // The catalog gives the model's real base URL and effort list. Wait for
@@ -215,7 +240,7 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
         provider,
         model,
         effort: resolveAiEffort(model, index.settings.aiEffort),
-        apiKey,
+        apiKey: apiKey ?? '',
       };
     } catch {
       return null;

@@ -17,13 +17,17 @@ import {
   getAiProvider,
   getUsage,
   listModels,
+  MANUAL_AI_PROVIDER,
   manualAiModel,
+  normalizeManualBaseUrl,
   OPENCODE_GO_PROVIDER,
+  resolveAiProvider,
   type AiFailureKind,
   type AiModel,
   type AiProvider,
   type AiUsageSnapshot,
 } from '@/lib/ai';
+import type { ManualEndpointSaveError } from '../copy';
 import { getRiffStorage, type Settings } from '@/lib/storage';
 
 import { AI_REQUEST_TIMEOUT_MS } from '../constants';
@@ -31,11 +35,21 @@ import { pickEffortFor, resolveAiSelection } from '../settings-view';
 
 type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
+export type ManualEndpointSaveResult =
+  | { ok: true; baseUrl: string }
+  | { ok: false; reason: ManualEndpointSaveError };
+
 export type AiSettingsController = {
   provider: AiProvider;
   providerId: string;
   /** Provider label for status copy; matches `provider.label`. */
   providerLabel: string;
+  /** True for the learner-configured OpenAI-compatible endpoint. */
+  isManual: boolean;
+  /** Saved manual base URL, empty until the learner grants its origin. */
+  manualBaseUrl: string;
+  manualSaveBusy: boolean;
+  manualSaveError: ManualEndpointSaveError | null;
   /** Optional provider disclosure/policy line. */
   providerNote: string | null;
   modelId: string;
@@ -56,6 +70,7 @@ export type AiSettingsController = {
   refreshModels: () => void;
   saveKey: (key: string) => Promise<void>;
   deleteKey: () => Promise<void>;
+  saveManualBaseUrl: (raw: string) => Promise<ManualEndpointSaveResult>;
   refreshUsage: () => void;
 };
 
@@ -73,6 +88,10 @@ export function useAiSettings(): AiSettingsController {
   const [providerId, setProviderId] = useState(DEFAULT_AI_PROVIDER_ID);
   const [modelId, setModelId] = useState(DEFAULT_AI_MODEL_ID);
   const [effort, setEffort] = useState(DEFAULT_AI_EFFORT);
+  const [manualBaseUrl, setManualBaseUrl] = useState('');
+  const [manualSaveBusy, setManualSaveBusy] = useState(false);
+  const [manualSaveError, setManualSaveError] =
+    useState<ManualEndpointSaveError | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [keyConfigured, setKeyConfigured] = useState(false);
   const [keyReadFailed, setKeyReadFailed] = useState(false);
@@ -86,7 +105,15 @@ export function useAiSettings(): AiSettingsController {
   const pickedRef = useRef(false);
   const usageRequestRef = useRef(0);
 
-  const provider = getAiProvider(providerId) ?? OPENCODE_GO_PROVIDER;
+  const provider = useMemo(
+    () =>
+      resolveAiProvider({
+        aiProvider: providerId,
+        aiManualBaseUrl: manualBaseUrl,
+      }),
+    [manualBaseUrl, providerId],
+  );
+  const isManual = provider.id === MANUAL_AI_PROVIDER.id;
 
   useEffect(() => {
     let cancelled = false;
@@ -105,6 +132,7 @@ export function useAiSettings(): AiSettingsController {
           );
           setModelId(index.settings.aiModel);
           setEffort(index.settings.aiEffort);
+          setManualBaseUrl(index.settings.aiManualBaseUrl);
         }
       } catch {
         // Storage unavailable: keep the provider defaults.
@@ -148,6 +176,13 @@ export function useAiSettings(): AiSettingsController {
   }, [provider.id, settingsLoaded]);
 
   useEffect(() => {
+    if (isManual) {
+      setModels([]);
+      setModelsStatus('ready');
+      setModelsError(null);
+      return;
+    }
+
     let cancelled = false;
     let timedOut = false;
     const controller = new AbortController();
@@ -182,10 +217,10 @@ export function useAiSettings(): AiSettingsController {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [provider, modelsVersion]);
+  }, [isManual, provider, modelsVersion]);
 
   useEffect(() => {
-    if (!settingsLoaded || modelsStatus !== 'ready') {
+    if (!settingsLoaded || modelsStatus !== 'ready' || isManual) {
       return;
     }
     const next = resolveAiSelection({ models, modelId, effort });
@@ -197,9 +232,15 @@ export function useAiSettings(): AiSettingsController {
       setEffort(next.effort);
       persist({ aiEffort: next.effort });
     }
-  }, [effort, modelId, models, modelsStatus, settingsLoaded]);
+  }, [effort, isManual, modelId, models, modelsStatus, settingsLoaded]);
 
   const refreshUsage = useCallback(() => {
+    if (provider.id === MANUAL_AI_PROVIDER.id) {
+      setUsage(null);
+      setUsageStatus('ready');
+      setUsageError(null);
+      return;
+    }
     const request = ++usageRequestRef.current;
     setUsageStatus('loading');
     setUsageError(null);
@@ -248,11 +289,17 @@ export function useAiSettings(): AiSettingsController {
   }, [provider]);
 
   useEffect(() => {
-    if (!settingsLoaded || !keyConfigured || usageStatus !== 'idle') {
+    if (isManual || !settingsLoaded || !keyConfigured || usageStatus !== 'idle') {
       return;
     }
     refreshUsage();
-  }, [keyConfigured, refreshUsage, settingsLoaded, usageStatus]);
+  }, [
+    isManual,
+    keyConfigured,
+    refreshUsage,
+    settingsLoaded,
+    usageStatus,
+  ]);
 
   const selectProvider = useCallback((nextProviderId: string) => {
     if (getAiProvider(nextProviderId) === null) {
@@ -297,6 +344,47 @@ export function useAiSettings(): AiSettingsController {
     setEffort(nextEffort);
     persist({ aiEffort: nextEffort });
   }, []);
+
+  const saveManualBaseUrl = useCallback(
+    async (raw: string): Promise<ManualEndpointSaveResult> => {
+      const normalized = normalizeManualBaseUrl(raw);
+      if (!normalized.ok) {
+        setManualSaveError(normalized.reason);
+        return normalized;
+      }
+
+      setManualSaveBusy(true);
+      setManualSaveError(null);
+      try {
+        const granted = await chrome.permissions.request({
+          origins: [normalized.endpoint.permissionPattern],
+        });
+        if (!granted) {
+          setManualSaveError('permission');
+          return { ok: false, reason: 'permission' };
+        }
+
+        const previous = manualBaseUrl;
+        await getRiffStorage().updateSettings({
+          aiManualBaseUrl: normalized.endpoint.baseUrl,
+        });
+        if (previous !== normalized.endpoint.baseUrl) {
+          // A credential saved for the old host must never travel to the new
+          // one; the endpoint change is a deliberate reset.
+          await getRiffStorage().setAiKey(MANUAL_AI_PROVIDER.id, null);
+          setKeyConfigured(false);
+        }
+        setManualBaseUrl(normalized.endpoint.baseUrl);
+        return { ok: true, baseUrl: normalized.endpoint.baseUrl };
+      } catch {
+        setManualSaveError('failed');
+        return { ok: false, reason: 'failed' };
+      } finally {
+        setManualSaveBusy(false);
+      }
+    },
+    [manualBaseUrl],
+  );
 
   const refreshModels = useCallback(() => {
     setModelsVersion((version) => version + 1);
@@ -370,6 +458,11 @@ export function useAiSettings(): AiSettingsController {
     refreshModels,
     saveKey,
     deleteKey,
+    saveManualBaseUrl,
     refreshUsage,
+    isManual,
+    manualBaseUrl,
+    manualSaveBusy,
+    manualSaveError,
   };
 }

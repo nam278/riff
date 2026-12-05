@@ -116,8 +116,9 @@
           state used by the open panel;
         </li>
         <li>
-          your own OpenCode Go API key, if you add one, in the extension's
-          trusted local storage;
+          your own AI credentials, if you add them, in the extension's trusted
+          local storage: the OpenCode Go API key and, for a custom
+          OpenAI-compatible endpoint, its Base URL and optional API key;
         </li>
         <li>
           AI translation cache (up to 30 days, capped at 50 videos and 2,000
@@ -157,17 +158,21 @@
         </li>
         <li>
           <strong>AI translation (optional).</strong> When you choose the AI
-          source and configure an OpenCode Go key, the active riff or current
-          sentence is sent to OpenCode Go (<code>opencode.ai</code>) with your
-          key. The key is stored locally and sent only to OpenCode Go; it is not
-          sent to Riff. AI translations are cached locally per video.
+          source and configure a provider, the active riff or current sentence
+          is sent to that provider. The provider is either OpenCode Go
+          (<code>opencode.ai</code>) with your key, or a custom
+          OpenAI-compatible endpoint you save in Settings (Base URL + Model ID,
+          API key optional), reachable only after you grant that origin.
+          Credentials are stored locally and sent only to the provider you
+          configured; they are not sent to Riff. AI translations are cached
+          locally per video.
         </li>
         <li>
           <strong><code>/btw</code> chat (optional).</strong> When enabled and
           configured, your question, the context you choose (current sentence or
           full transcript, truncated), and an optional custom system prompt are
-          sent to OpenCode Go. Chat history stays in the panel's memory and
-          is not stored.
+          sent to the configured AI provider (OpenCode Go or your custom
+          endpoint). Chat history stays in the panel's memory and is not stored.
         </li>
         <li>
           <strong>On-device translation and speech.</strong> Translation through
@@ -212,8 +217,16 @@
           definitions for text you select.
         </li>
         <li>
-          <strong><code>opencode.ai</code></strong> — AI translation and
-          <code>/btw</code> with your own key.
+          <strong><code>opencode.ai</code></strong> — AI translation, lookup
+          gloss and <code>/btw</code> with your own key.
+        </li>
+        <li>
+          <strong>Custom OpenAI-compatible endpoint (optional)</strong> —
+          declared through <code>optional_host_permissions</code> for HTTPS
+          hosts and local HTTP (<code>localhost</code>,
+          <code>127.0.0.1</code>). Riff asks for one origin when you press
+          <strong>Lưu endpoint</strong>; nothing is requested until you approve
+          it.
         </li>
         <li>
           <strong>Content script on all sites</strong> — optional page-wide
@@ -229,10 +242,11 @@
 
       <h2>Third parties</h2>
       <p>
-        YouTube (Google), <code>dictionaryapi.dev</code>, and OpenCode Go have
-        their own privacy policies. Riff does not control them. If you use AI
-        features, your text and key are processed by OpenCode Go under your
-        account.
+        YouTube (Google), <code>dictionaryapi.dev</code>, and your configured AI
+        provider have their own privacy policies. Riff does not control them. If
+        you use AI features, your text and credentials are processed by that
+        provider (OpenCode Go under your account, or the endpoint you chose) to
+        return the result you requested.
       </p>
 
       <h2>Children</h2>
@@ -271,8 +285,9 @@
         đã lưu, progress, cache, API key) nằm trên máy. Riff chỉ gửi text ra ngoài
         khi bạn chủ động dùng: tra từ (<code>dictionaryapi.dev</code>; nghĩa VI
         chạy on-device hoặc qua AI khi bật), dịch AI hoặc <code>/btw</code>
-        (OpenCode Go bằng key của bạn). Không
-        analytics, không quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc
+        (OpenCode Go bằng key của bạn, hoặc endpoint OpenAI-compatible bạn tự
+        cấu hình và cấp quyền). Không analytics, không quảng cáo, không bán dữ
+        liệu. Tra từ toàn trang bật mặc
         định và có thể tắt trong <strong>Cài đặt → Tra từ</strong>.
       </p>
 

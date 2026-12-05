@@ -18,6 +18,13 @@ export default defineConfig({
       // AI adapter: model catalog, usage and OpenAI-compatible chat.
       'https://opencode.ai/*',
     ],
+    // The manual AI provider asks for one origin at a time when the learner
+    // saves its base URL; nothing is granted until that gesture.
+    optional_host_permissions: [
+      'https://*/*',
+      'http://localhost/*',
+      'http://127.0.0.1/*',
+    ],
     action: {
       default_title: 'Open Riff',
     },
