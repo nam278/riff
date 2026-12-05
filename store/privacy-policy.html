@@ -77,7 +77,7 @@
     <main>
       <div class="brand">RIFF!</div>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: 3 December 2026</p>
+      <p class="updated">Last updated: 5 December 2026</p>
 
       <p>
         Riff is a Chrome extension for practising English with YouTube videos.
@@ -113,7 +113,7 @@
         <li>saved videos, progress, riff status, and loop marks;</li>
         <li>
           cached transcripts (up to 7 days) and the current video/transcript
-          state used by the open side panel;
+          state used by the open panel;
         </li>
         <li>
           your own OpenCode Go API key, if you add one, in the extension's
@@ -125,7 +125,7 @@
         </li>
       </ul>
       <p>
-        Dictation sessions stay in the side panel's memory and are not written to
+        Dictation sessions stay in the panel's memory and are not written to
         storage. You can delete saved videos/progress in the extension, clear the
         AI cache in Settings, remove the API key, or uninstall the extension to
         remove its local data.
@@ -162,7 +162,7 @@
           <strong><code>/btw</code> chat (optional).</strong> When enabled and
           configured, your question, the context you choose (current sentence or
           full transcript, truncated), and an optional custom system prompt are
-          sent to OpenCode Go. Chat history stays in the side panel's memory and
+          sent to OpenCode Go. Chat history stays in the panel's memory and
           is not stored.
         </li>
         <li>
@@ -186,7 +186,18 @@
         </li>
         <li>
           <strong><code>sidePanel</code></strong> — show Riff's main UI in
-          Chrome's side panel.
+          Chrome's side panel. On a YouTube watch page you can instead dock the
+          same panel beside the video from the toolbar popup
+          (<strong>Hiện trên trang</strong>); only one panel runs at a time.
+        </li>
+        <li>
+          <strong><code>sidepanel.html</code> as a web-accessible resource on
+          <code>youtube.com</code></strong> — lets the in-page panel host load
+          Riff's own panel document as a cross-origin iframe. The page cannot
+          read the iframe's contents or Riff's extension storage; the host uses
+          a closed shadow root and mounts only after you choose
+          <strong>Hiện trên trang</strong>. This adds no host permission and no
+          outbound data path.
         </li>
         <li>
           <strong><code>youtube.com</code></strong> — read captions and player
