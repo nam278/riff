@@ -48,7 +48,7 @@ export function resolveAiSelection(input: {
 export type AiSettingsView = {
   /** Catalog select, refresh, prices and catalog errors. */
   showCatalog: boolean;
-  /** Free-text model ID for manual providers or an empty/failed catalog. */
+  /** Free-text model ID when the catalog is empty or failed (non-manual). */
   showModelIdInput: boolean;
   /** OpenCode usage/quota card. */
   showUsage: boolean;
