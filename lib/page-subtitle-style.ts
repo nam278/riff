@@ -272,6 +272,13 @@ export const PAGE_SUBTITLE_AUTO_EDGE: Record<
   below: 'none',
 };
 
+/**
+ * Auto intensity for a concrete edge. Unlike the surface-based `auto` edge,
+ * a chosen edge should be visible on the under-player row too, where the
+ * surface default would be 0.
+ */
+export const PAGE_SUBTITLE_EDGE_SEED = PAGE_SUBTITLE_AUTO_SHADOW['in-video'];
+
 export type ResolvedPageSubtitleLine = {
   color: string;
   fontFamily: string;
@@ -360,12 +367,14 @@ function resolveLine(
       : role === 'primary'
         ? ROW_PRIMARY_TEXT_COLOR[theme]
         : ROW_SECONDARY_TEXT_COLOR[theme];
-  const shadow =
-    line.shadow === 'auto'
-      ? PAGE_SUBTITLE_AUTO_SHADOW[surface]
-      : line.shadow;
   const edge =
     line.edge === 'auto' ? PAGE_SUBTITLE_AUTO_EDGE[surface] : line.edge;
+  const shadow =
+    line.shadow === 'auto'
+      ? line.edge === 'auto'
+        ? PAGE_SUBTITLE_AUTO_SHADOW[surface]
+        : PAGE_SUBTITLE_EDGE_SEED
+      : line.shadow;
 
   return {
     color: line.color === 'auto' ? autoColor : line.color,

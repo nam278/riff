@@ -444,7 +444,8 @@ const pageSubtitleBackgroundSchema = z
 
 /**
  * v1.17 style. Every nested field defaults so older indexes and partial
- * patches get the v1.16 look; `en` and `vi` keep their own weights.
+ * patches get the v1.17 look (v1.23 adds the overlay Drop Shadow edge);
+ * `en` and `vi` keep their own weights.
  */
 const pageSubtitleStyleSchema = z
   .object({

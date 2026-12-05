@@ -9,6 +9,7 @@
 
 import {
   PAGE_SUBTITLE_AUTO_SHADOW,
+  PAGE_SUBTITLE_EDGE_SEED,
   PAGE_SUBTITLE_OPACITY_MAX,
   PAGE_SUBTITLE_OPACITY_MIN,
   PAGE_SUBTITLE_SHADOW_MAX,
@@ -65,9 +66,7 @@ export const PAGE_SUBTITLE_EDGE_OPTIONS: ReadonlyArray<{
 ];
 
 export const PAGE_SUBTITLE_EDGE_HINT =
-  'Tự động dùng Đổ bóng trong video và Không ở thanh dưới; chọn một kiểu để áp cho cả hai surface.';
-
-export const PAGE_SUBTITLE_EDGE_SEED = PAGE_SUBTITLE_AUTO_SHADOW['in-video'];
+  'Tự động dùng Đổ bóng trong video và Không ở thanh dưới; chọn một kiểu để áp cho cả overlay lẫn thanh dưới.';
 
 export const PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS: ReadonlyArray<{
   value: PageSubtitleCustomMode;

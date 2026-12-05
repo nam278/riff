@@ -317,6 +317,17 @@ describe('pageSubtitleEdgeShadow', () => {
     expect(row.vi.edge).toBe('raised');
     expect(row.vi.textShadow).toContain('0.05em');
   });
+
+  it('seeds auto intensity for a concrete edge on the row', () => {
+    const custom = style();
+    custom.en = { ...custom.en, edge: 'raised' };
+
+    const row = resolvePageSubtitleStyle(custom, 'below', 'light');
+
+    expect(row.en.edge).toBe('raised');
+    expect(row.en.textShadow).toContain('0.05em');
+    expect(row.en.textShadow).not.toBe('none');
+  });
 });
 
 describe('hexToRgba', () => {
