@@ -67,6 +67,9 @@ describe('page lookup settings bridge', () => {
     ).toBe(false);
     expect(isPageLookupSettings(SETTINGS)).toBe(true);
     expect(
+      isPageLookupSettings({ ...SETTINGS, themeStyle: 'studio' }),
+    ).toBe(true);
+    expect(
       samePageLookupSettings(SETTINGS, { ...SETTINGS, theme: 'dark' }),
     ).toBe(false);
     expect(

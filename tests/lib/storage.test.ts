@@ -583,10 +583,23 @@ describe('index migration', () => {
 
     await storage.saveIndex({
       ...index,
-      settings: { ...index.settings, themeStyle: 'minimal' },
+      settings: { ...index.settings, themeStyle: 'cassette' },
     });
 
-    expect((await storage.getIndex()).settings.themeStyle).toBe('minimal');
+    expect((await storage.getIndex()).settings.themeStyle).toBe('cassette');
+  });
+
+  it('migrates the retired Gọn skin to Studio', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: { ...DEFAULT_SETTINGS, themeStyle: 'minimal' },
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.themeStyle).toBe('studio');
   });
 
   it('defaults the translation source to auto for older indexes', async () => {

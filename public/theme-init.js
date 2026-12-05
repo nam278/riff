@@ -19,7 +19,16 @@
   var style = 'comic';
   try {
     var storedStyle = window.localStorage.getItem('riff-theme-style');
-    if (storedStyle === 'comic' || storedStyle === 'minimal') {
+    if (storedStyle === 'minimal') {
+      // Retired Gọn skin: paint Studio while storage migrates the value.
+      style = 'studio';
+    } else if (
+      storedStyle === 'comic' ||
+      storedStyle === 'studio' ||
+      storedStyle === 'notebook' ||
+      storedStyle === 'editorial' ||
+      storedStyle === 'cassette'
+    ) {
       style = storedStyle;
     }
   } catch (error) {

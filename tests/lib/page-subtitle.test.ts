@@ -32,7 +32,7 @@ const SETTINGS = pickPageSubtitleSettings({
   pageSubtitleInVideo: true,
   practiceMode: 'watch',
   theme: 'dark',
-  themeStyle: 'minimal',
+  themeStyle: 'studio',
   translationEnabled: true,
   translationSource: 'ai',
   lookupEnabled: true,
@@ -131,7 +131,7 @@ describe('pickPageSubtitleSettings', () => {
       inVideo: true,
       practiceMode: 'watch',
       theme: 'dark',
-      themeStyle: 'minimal',
+      themeStyle: 'studio',
       translationEnabled: true,
       translationSource: 'ai',
       preferVietnameseCaptions: true,
@@ -144,7 +144,7 @@ describe('pickPageSubtitleSettings', () => {
         lookupAutoOpen: false,
         lookupPage: false,
         theme: 'dark',
-        themeStyle: 'minimal',
+        themeStyle: 'studio',
       },
     });
   });
@@ -253,6 +253,9 @@ describe('samePageSubtitleSettings', () => {
 describe('isPageSubtitleSettings', () => {
   it('accepts a complete settings slice', () => {
     expect(isPageSubtitleSettings(SETTINGS)).toBe(true);
+    expect(
+      isPageSubtitleSettings({ ...SETTINGS, themeStyle: 'studio' }),
+    ).toBe(true);
     expect(isPageSubtitleSettings({ ...SETTINGS, translationSource: 'youtube' })).toBe(
       true,
     );

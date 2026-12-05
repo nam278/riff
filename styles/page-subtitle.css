@@ -84,9 +84,17 @@
   );
 }
 
-/* Keep the 16px-equivalent minimal-skin radius instead of comic's 8px. */
-.riff-page-subtitle[data-theme-style="minimal"] {
-  --radius: 10px;
+/* Skin radii at the panel's 16px baseline, not the pinned 8px Comic base. */
+.riff-page-subtitle[data-theme-style="studio"] {
+  --radius: 6px;
+}
+
+.riff-page-subtitle[data-theme-style="notebook"] {
+  --radius: 4px;
+}
+
+.riff-page-subtitle[data-theme-style="editorial"] {
+  --radius: 0px;
 }
 
 .riff-page-subtitle__bar {

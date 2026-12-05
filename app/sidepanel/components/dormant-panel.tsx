@@ -20,7 +20,10 @@ export function DormantPanel({
   onSwitchToSidePanel,
 }: DormantPanelProps) {
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-background">
+    <div
+      className="flex h-dvh w-full flex-col overflow-hidden bg-background"
+      data-skin-surface=""
+    >
       <header className="shrink-0 px-3 pt-2.5">
         <h1 className="comic-title text-3xl leading-none">RIFF!</h1>
       </header>
