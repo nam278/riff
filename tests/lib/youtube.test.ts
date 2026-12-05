@@ -10,6 +10,7 @@ import {
   hasCaptionPot,
   isCaptionContentType,
   isTrackTranslatable,
+  isYouTubeWatchUrl,
   mergeCuesIntoSegments,
   mergeTranslationFlags,
   normalizeRuntimeCaptionTracks,
@@ -63,6 +64,40 @@ describe('parseYouTubeUrl', () => {
     expect(parseYouTubeUrl('https://www.youtube.com/watch')).toBeNull();
     expect(parseYouTubeUrl('not a url')).toBeNull();
     expect(parseYouTubeUrl('')).toBeNull();
+  });
+});
+
+describe('isYouTubeWatchUrl', () => {
+  it('accepts only /watch on YouTube', () => {
+    expect(isYouTubeWatchUrl(`https://www.youtube.com/watch?v=${VIDEO_ID}`)).toBe(
+      true,
+    );
+    expect(
+      isYouTubeWatchUrl(
+        `https://www.youtube.com/watch?app=desktop&v=${VIDEO_ID}`,
+      ),
+    ).toBe(true);
+    expect(isYouTubeWatchUrl(`/watch?v=${VIDEO_ID}`)).toBe(true);
+    expect(isYouTubeWatchUrl(`https://youtube.com/watch?v=${VIDEO_ID}`)).toBe(
+      true,
+    );
+  });
+
+  it('rejects shorts, embeds, the home feed and other hosts', () => {
+    expect(isYouTubeWatchUrl(`https://www.youtube.com/shorts/${VIDEO_ID}`)).toBe(
+      false,
+    );
+    expect(isYouTubeWatchUrl(`https://www.youtube.com/embed/${VIDEO_ID}`)).toBe(
+      false,
+    );
+    expect(isYouTubeWatchUrl('https://www.youtube.com/')).toBe(false);
+    expect(isYouTubeWatchUrl('https://www.youtube.com/@channel')).toBe(false);
+    expect(isYouTubeWatchUrl(`https://youtu.be/${VIDEO_ID}`)).toBe(false);
+    expect(isYouTubeWatchUrl(`https://example.com/watch?v=${VIDEO_ID}`)).toBe(
+      false,
+    );
+    expect(isYouTubeWatchUrl('')).toBe(false);
+    expect(isYouTubeWatchUrl('not a url')).toBe(false);
   });
 });
 

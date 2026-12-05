@@ -203,6 +203,77 @@ describe('routeMessage', () => {
     });
   });
 
+  it('routes an in-page panel open to an explicit watch tab', async () => {
+    const sendToTab = vi.fn(async () => ({ ok: true }));
+    const getTab = vi.fn(async () => tab(YOUTUBE_URL, 42));
+    const ports = createPorts({ sendToTab, getTab });
+
+    await expect(
+      routeMessage({ type: 'OPEN_IN_PAGE_PANEL', tabId: 42 }, ports),
+    ).resolves.toEqual({ ok: true });
+
+    expect(getTab).toHaveBeenCalledWith(42);
+    expect(ports.queryActiveTab).not.toHaveBeenCalled();
+    expect(sendToTab).toHaveBeenCalledWith(42, {
+      type: 'OPEN_IN_PAGE_PANEL',
+      tabId: 42,
+    });
+  });
+
+  it('routes an in-page panel close to the active watch tab', async () => {
+    const sendToTab = vi.fn(async () => ({ ok: true }));
+    const ports = createPorts({ sendToTab });
+
+    await expect(
+      routeMessage({ type: 'CLOSE_IN_PAGE_PANEL' }, ports),
+    ).resolves.toEqual({ ok: true });
+
+    expect(ports.queryActiveTab).toHaveBeenCalledTimes(1);
+    expect(sendToTab).toHaveBeenCalledWith(TAB_ID, {
+      type: 'CLOSE_IN_PAGE_PANEL',
+    });
+  });
+
+  it('refuses panel commands on a YouTube page that is not /watch', async () => {
+    for (const url of [
+      'https://www.youtube.com/',
+      `https://www.youtube.com/shorts/${VIDEO_ID}`,
+      `https://www.youtube.com/embed/${VIDEO_ID}`,
+    ]) {
+      const ports = createPorts({
+        queryActiveTab: vi.fn(async () => tab(url)),
+      });
+
+      await expect(
+        routeMessage({ type: 'OPEN_IN_PAGE_PANEL' }, ports),
+      ).resolves.toEqual({ ok: false, error: 'not-watch-page' });
+      expect(ports.sendToTab).not.toHaveBeenCalled();
+    }
+  });
+
+  it('refuses panel commands on a non-YouTube tab', async () => {
+    const ports = createPorts({
+      queryActiveTab: vi.fn(async () => tab('https://example.com/watch?v=x')),
+    });
+
+    await expect(
+      routeMessage({ type: 'CLOSE_IN_PAGE_PANEL' }, ports),
+    ).resolves.toEqual({ ok: false, error: 'no-youtube-tab' });
+    expect(ports.sendToTab).not.toHaveBeenCalled();
+  });
+
+  it('reports a missing in-page host as content-unavailable', async () => {
+    const ports = createPorts({
+      sendToTab: vi.fn(async () => {
+        throw new Error('Receiving end does not exist');
+      }),
+    });
+
+    await expect(
+      routeMessage({ type: 'OPEN_IN_PAGE_PANEL' }, ports),
+    ).resolves.toEqual({ ok: false, error: 'content-unavailable' });
+  });
+
   it('returns a validated GET_VIDEO_STATE with the resolved tabId', async () => {
     const ports = createPorts({
       sendToTab: vi.fn(async () => CONTENT_STATE),

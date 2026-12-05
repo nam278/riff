@@ -73,6 +73,7 @@ describe('side-panel route guards', () => {
 
   it('distinguishes route errors from command errors', () => {
     expect(isRouteError({ ok: false, error: 'no-youtube-tab' })).toBe(true);
+    expect(isRouteError({ ok: false, error: 'not-watch-page' })).toBe(true);
     expect(isRouteError({ ok: false, error: 'ad' })).toBe(false);
 
     expect(isCommandResponse({ ok: true })).toBe(true);

@@ -75,6 +75,8 @@ export type ContentVideoState = Omit<VideoState, 'tabId'>;
 /** Background router failures the side panel can render (design spec §4.2, §5). */
 export type RouteErrorCode =
   | 'no-youtube-tab'
+  /** The tab is YouTube, but the in-page panel only exists on `/watch`. */
+  | 'not-watch-page'
   | 'content-unavailable'
   | 'invalid-message'
   | 'route-failed';
@@ -138,7 +140,15 @@ export type Msg =
       translateTo?: 'vi';
       /** v1.14: use an existing VI track before `tlang=vi` auto-translation. */
       preferNativeVi?: boolean;
-    };
+    }
+  /**
+   * v1.24: mount the in-page host. Only an explicit open counts; the content
+   * script re-checks the stored surface and `/watch`, and a routed open is
+   * never an auto-mount.
+   */
+  | { type: 'OPEN_IN_PAGE_PANEL'; tabId?: number }
+  /** v1.24: unmount the host; leave the remembered surface and width alone. */
+  | { type: 'CLOSE_IN_PAGE_PANEL'; tabId?: number };
 
 /** Content script → side panel events (design spec §5). */
 export type LoopEvent =

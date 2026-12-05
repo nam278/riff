@@ -12,6 +12,8 @@
  * host down, and returning waits for another explicit open.
  */
 
+import { isYouTubeWatchUrl } from './youtube';
+
 export const PANEL_SURFACES = ['side', 'in-page'] as const;
 
 export type PanelSurface = (typeof PANEL_SURFACES)[number];
@@ -41,35 +43,6 @@ export function clampInPagePanelWidth(width: number): number {
     IN_PAGE_PANEL_WIDTH_MAX,
     Math.max(IN_PAGE_PANEL_WIDTH_MIN, Math.round(width)),
   );
-}
-
-const YOUTUBE_WATCH_HOSTS = new Set(['www.youtube.com', 'youtube.com']);
-
-/**
- * The panel is watch-only: Shorts, `/embed`, `/live`, the home feed and every
- * other YouTube page stay out. A relative pathname is accepted because the
- * content script can pass `location.href` and the popup a tab URL into the
- * same check.
- */
-export function isYouTubeWatchUrl(url: string): boolean {
-  if (url.length === 0) {
-    return false;
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(url, 'https://www.youtube.com');
-  } catch {
-    return false;
-  }
-
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    return false;
-  }
-  if (!YOUTUBE_WATCH_HOSTS.has(parsed.hostname.toLowerCase())) {
-    return false;
-  }
-  return parsed.pathname === '/watch';
 }
 
 export type InPagePanelMountInput = {
@@ -174,4 +147,126 @@ export function reduceInPagePanelHost(
       // A surface change can close the host but never opens it.
       return event.surface === 'in-page' ? state : { mounted: false };
   }
+}
+
+/** The only settings the host needs; both live in the shared index. */
+export type InPagePanelSettings = {
+  surface: PanelSurface;
+  width: number;
+};
+
+/**
+ * Pick a usable slice from a raw index. Old profiles may miss both fields and
+ * a hand-edited index may carry junk, so the host falls back instead of
+ * mounting at an unusable size.
+ */
+export function pickInPagePanelSettings(
+  settings:
+    | { panelSurface?: unknown; inPagePanelWidth?: unknown }
+    | null
+    | undefined,
+): InPagePanelSettings {
+  const surface = settings?.panelSurface;
+  const width = settings?.inPagePanelWidth;
+  return {
+    surface: isPanelSurface(surface) ? surface : DEFAULT_PANEL_SURFACE,
+    width:
+      typeof width === 'number'
+        ? clampInPagePanelWidth(width)
+        : DEFAULT_IN_PAGE_PANEL_WIDTH,
+  };
+}
+
+export function sameInPagePanelSettings(
+  left: InPagePanelSettings,
+  right: InPagePanelSettings,
+): boolean {
+  return left.surface === right.surface && left.width === right.width;
+}
+
+export function isInPagePanelSettings(
+  value: unknown,
+): value is InPagePanelSettings {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    isPanelSurface(value.surface) &&
+    typeof value.width === 'number' &&
+    Number.isInteger(value.width) &&
+    value.width >= IN_PAGE_PANEL_WIDTH_MIN &&
+    value.width <= IN_PAGE_PANEL_WIDTH_MAX
+  );
+}
+
+/**
+ * The host content script cannot read the trusted storage area, so it asks the
+ * background for this slice when an explicit open arrives and then follows the
+ * broadcast below. `chrome.storage.onChanged` in the worker drives it.
+ */
+export type InPagePanelSettingsRequest = {
+  type: 'GET_IN_PAGE_PANEL_SETTINGS';
+};
+
+export const IN_PAGE_PANEL_SETTINGS_REQUEST: InPagePanelSettingsRequest = {
+  type: 'GET_IN_PAGE_PANEL_SETTINGS',
+};
+
+/** Background broadcast after any index change; a surface can close, never open. */
+export type InPagePanelSettingsMessage = {
+  type: 'IN_PAGE_PANEL_SETTINGS_CHANGED';
+  settings: InPagePanelSettings;
+};
+
+export type InPagePanelSettingsResponse =
+  | { ok: true; settings: InPagePanelSettings }
+  | { ok: false; error: 'unavailable' };
+
+/** The host clamps first; background clamps again before persisting. */
+export type InPagePanelWidthRequest = {
+  type: 'SET_IN_PAGE_PANEL_WIDTH';
+  width: number;
+};
+
+export function isInPagePanelSettingsRequest(
+  value: unknown,
+): value is InPagePanelSettingsRequest {
+  return isRecord(value) && value.type === 'GET_IN_PAGE_PANEL_SETTINGS';
+}
+
+export function isInPagePanelSettingsMessage(
+  value: unknown,
+): value is InPagePanelSettingsMessage {
+  return (
+    isRecord(value) &&
+    value.type === 'IN_PAGE_PANEL_SETTINGS_CHANGED' &&
+    isInPagePanelSettings(value.settings)
+  );
+}
+
+export function isInPagePanelSettingsResponse(
+  value: unknown,
+): value is InPagePanelSettingsResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.ok === true) {
+    return isInPagePanelSettings(value.settings);
+  }
+  return value.ok === false && value.error === 'unavailable';
+}
+
+export function isInPagePanelWidthRequest(
+  value: unknown,
+): value is InPagePanelWidthRequest {
+  return (
+    isRecord(value) &&
+    value.type === 'SET_IN_PAGE_PANEL_WIDTH' &&
+    typeof value.width === 'number' &&
+    Number.isFinite(value.width)
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }

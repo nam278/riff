@@ -42,6 +42,35 @@ export type ParsedYouTubeUrl = {
   startMs: number | null;
 };
 
+const WATCH_HOSTS = new Set(['www.youtube.com', 'youtube.com']);
+
+/**
+ * The in-page panel is watch-only: Shorts, `/embed`, `/live`, the home feed and
+ * every other YouTube page stay out. A relative pathname is accepted because
+ * the content script can pass `location.href` and the popup a tab URL into the
+ * same check.
+ */
+export function isYouTubeWatchUrl(url: string): boolean {
+  if (url.length === 0) {
+    return false;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url, 'https://www.youtube.com');
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return false;
+  }
+  if (!WATCH_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return false;
+  }
+  return parsed.pathname === '/watch';
+}
+
 export type CaptionTrack = {
   baseUrl: string;
   languageCode: string;

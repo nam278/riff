@@ -3,16 +3,23 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_IN_PAGE_PANEL_WIDTH,
   DEFAULT_PANEL_SURFACE,
+  IN_PAGE_PANEL_SETTINGS_REQUEST,
   IN_PAGE_PANEL_WIDTH_MAX,
   IN_PAGE_PANEL_WIDTH_MIN,
   PANEL_SURFACES,
   clampInPagePanelWidth,
   createInPagePanelHostState,
   decideInPagePanelMount,
+  isInPagePanelSettings,
+  isInPagePanelSettingsMessage,
+  isInPagePanelSettingsRequest,
+  isInPagePanelSettingsResponse,
+  isInPagePanelWidthRequest,
   isPanelSurface,
-  isYouTubeWatchUrl,
   panelSurfaceTransition,
+  pickInPagePanelSettings,
   reduceInPagePanelHost,
+  sameInPagePanelSettings,
 } from '@/lib/in-page-panel';
 
 const WATCH = 'https://www.youtube.com/watch?v=aaaaaaaaaaa';
@@ -59,33 +66,135 @@ describe('clampInPagePanelWidth', () => {
   });
 });
 
-describe('watch-page gating', () => {
-  it('accepts only /watch on YouTube', () => {
-    expect(isYouTubeWatchUrl(WATCH)).toBe(true);
+describe('settings slice', () => {
+  it('defaults missing or invalid settings to side/360', () => {
+    expect(pickInPagePanelSettings(null)).toEqual({
+      surface: 'side',
+      width: DEFAULT_IN_PAGE_PANEL_WIDTH,
+    });
     expect(
-      isYouTubeWatchUrl('https://www.youtube.com/watch?app=desktop&v=aaaaaaaaaaa'),
-    ).toBe(true);
-    expect(isYouTubeWatchUrl('/watch?v=aaaaaaaaaaa')).toBe(true);
-    expect(isYouTubeWatchUrl('https://youtube.com/watch?v=aaaaaaaaaaa')).toBe(
-      true,
-    );
+      pickInPagePanelSettings({
+        panelSurface: 'overlay',
+        inPagePanelWidth: Number.NaN,
+      }),
+    ).toEqual({ surface: 'side', width: DEFAULT_IN_PAGE_PANEL_WIDTH });
   });
 
-  it('rejects shorts, embeds, the home feed and other hosts', () => {
-    expect(isYouTubeWatchUrl('https://www.youtube.com/shorts/aaaaaaaaaaa')).toBe(
+  it('keeps a stored surface and clamps the width', () => {
+    expect(
+      pickInPagePanelSettings({
+        panelSurface: 'in-page',
+        inPagePanelWidth: 480,
+      }),
+    ).toEqual({ surface: 'in-page', width: 480 });
+    expect(
+      pickInPagePanelSettings({
+        panelSurface: 'in-page',
+        inPagePanelWidth: 99,
+      }),
+    ).toEqual({ surface: 'in-page', width: IN_PAGE_PANEL_WIDTH_MIN });
+    expect(
+      pickInPagePanelSettings({
+        panelSurface: 'in-page',
+        inPagePanelWidth: 10_000,
+      }),
+    ).toEqual({ surface: 'in-page', width: IN_PAGE_PANEL_WIDTH_MAX });
+  });
+
+  it('compares settings for the broadcast dedupe', () => {
+    expect(
+      sameInPagePanelSettings(
+        { surface: 'in-page', width: 420 },
+        { surface: 'in-page', width: 420 },
+      ),
+    ).toBe(true);
+    expect(
+      sameInPagePanelSettings(
+        { surface: 'in-page', width: 420 },
+        { surface: 'in-page', width: 421 },
+      ),
+    ).toBe(false);
+    expect(
+      sameInPagePanelSettings(
+        { surface: 'in-page', width: 420 },
+        { surface: 'side', width: 420 },
+      ),
+    ).toBe(false);
+  });
+
+  it('validates the settings shape broadcast to the host', () => {
+    expect(isInPagePanelSettings({ surface: 'in-page', width: 420 })).toBe(true);
+    expect(isInPagePanelSettings({ surface: 'side', width: 320 })).toBe(true);
+    expect(isInPagePanelSettings({ surface: 'in-page', width: 319 })).toBe(false);
+    expect(isInPagePanelSettings({ surface: 'in-page', width: 420.5 })).toBe(
       false,
     );
-    expect(isYouTubeWatchUrl('https://www.youtube.com/embed/aaaaaaaaaaa')).toBe(
+    expect(isInPagePanelSettings({ surface: 'overlay', width: 420 })).toBe(
       false,
     );
-    expect(isYouTubeWatchUrl(HOME)).toBe(false);
-    expect(isYouTubeWatchUrl('https://www.youtube.com/@channel')).toBe(false);
-    expect(isYouTubeWatchUrl('https://youtu.be/aaaaaaaaaaa')).toBe(false);
-    expect(isYouTubeWatchUrl('https://example.com/watch?v=aaaaaaaaaaa')).toBe(
-      false,
-    );
-    expect(isYouTubeWatchUrl('')).toBe(false);
-    expect(isYouTubeWatchUrl('not a url')).toBe(false);
+    expect(isInPagePanelSettings({ surface: 'in-page' })).toBe(false);
+  });
+});
+
+describe('host messages', () => {
+  it('guards the settings request and response', () => {
+    expect(IN_PAGE_PANEL_SETTINGS_REQUEST).toEqual({
+      type: 'GET_IN_PAGE_PANEL_SETTINGS',
+    });
+    expect(
+      isInPagePanelSettingsRequest({ type: 'GET_IN_PAGE_PANEL_SETTINGS' }),
+    ).toBe(true);
+    expect(isInPagePanelSettingsRequest({ type: 'GET_VIDEO_STATE' })).toBe(false);
+    expect(isInPagePanelSettingsRequest(null)).toBe(false);
+
+    expect(
+      isInPagePanelSettingsResponse({
+        ok: true,
+        settings: { surface: 'in-page', width: 420 },
+      }),
+    ).toBe(true);
+    expect(
+      isInPagePanelSettingsResponse({ ok: false, error: 'unavailable' }),
+    ).toBe(true);
+    expect(
+      isInPagePanelSettingsResponse({ ok: true, settings: { width: 420 } }),
+    ).toBe(false);
+  });
+
+  it('guards the settings broadcast', () => {
+    expect(
+      isInPagePanelSettingsMessage({
+        type: 'IN_PAGE_PANEL_SETTINGS_CHANGED',
+        settings: { surface: 'side', width: 360 },
+      }),
+    ).toBe(true);
+    expect(
+      isInPagePanelSettingsMessage({
+        type: 'PAGE_SUBTITLE_SETTINGS_CHANGED',
+        settings: { surface: 'side', width: 360 },
+      }),
+    ).toBe(false);
+    expect(
+      isInPagePanelSettingsMessage({
+        type: 'IN_PAGE_PANEL_SETTINGS_CHANGED',
+        settings: { surface: 'side', width: 999 },
+      }),
+    ).toBe(false);
+  });
+
+  it('guards the debounced width write', () => {
+    expect(
+      isInPagePanelWidthRequest({ type: 'SET_IN_PAGE_PANEL_WIDTH', width: 420 }),
+    ).toBe(true);
+    expect(
+      isInPagePanelWidthRequest({
+        type: 'SET_IN_PAGE_PANEL_WIDTH',
+        width: Number.NaN,
+      }),
+    ).toBe(false);
+    expect(
+      isInPagePanelWidthRequest({ type: 'SET_IN_PAGE_PANEL_WIDTH', width: '420' }),
+    ).toBe(false);
   });
 });
 
