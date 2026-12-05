@@ -16,7 +16,7 @@ Turn YouTube videos into short speaking drills with bilingual subtitles, dictati
 ```text
 Riff turns any YouTube video with English captions into a speaking drill.
 
-Watch the video with a bilingual subtitle row under the player, or open the side panel to work sentence by sentence. Click the Riff icon for a quick Settings popup, then **Open side panel**:
+Watch the video with a bilingual subtitle row under the player, or open the side panel to work sentence by sentence. Click the Riff icon for a quick Settings popup, then **Mở side panel**:
 
 • Luyện (repeat-after) — play one 4–12 second riff, record yourself, then compare with the original.
 • Xem (watch) — play continuously with transcript highlight and click-to-seek.
