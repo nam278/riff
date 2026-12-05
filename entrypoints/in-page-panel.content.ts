@@ -217,7 +217,10 @@ export default defineContentScript({
       const iframe = document.createElement('iframe');
       iframe.id = 'riff-in-page-panel-frame';
       iframe.src = chrome.runtime.getURL(PANEL_PATH);
-      iframe.allow = 'microphone';
+      // Cross-origin iframes get neither the mic nor the Translator API by
+      // default; without `translator` here `Translator.availability()`
+      // silently reports `unavailable` and on-device translation looks broken.
+      iframe.allow = 'microphone; translator';
       iframe.title = 'Riff — panel luyện';
 
       const handle = document.createElement('div');
