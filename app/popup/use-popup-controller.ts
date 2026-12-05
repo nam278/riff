@@ -40,12 +40,13 @@ export function usePopupController() {
     }
 
     chrome.windows.getCurrent((currentWindow) => {
-      if (currentWindow.id === undefined) {
+      const windowId = currentWindow?.id;
+      if (chrome.runtime.lastError || windowId === undefined) {
         setSidePanelError(SIDE_PANEL_FAILED);
         return;
       }
       void chrome.sidePanel
-        .open({ windowId: currentWindow.id })
+        .open({ windowId })
         .then(() => {
           window.close();
         })

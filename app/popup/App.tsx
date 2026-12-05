@@ -1,5 +1,6 @@
 import { PanelRight } from 'lucide-react';
 
+import { Toaster } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
 import { SettingsContent } from '@/features/settings/components/SettingsContent';
 
@@ -48,6 +49,7 @@ export default function App() {
           visitedTabs={tabs.visitedTabs}
         />
       </main>
+      <Toaster position="top-center" />
     </div>
   );
 }
