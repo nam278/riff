@@ -5,6 +5,8 @@ import {
   PAGE_SUBTITLE_BANGERS_HINT,
   PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT,
   PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS,
+  PAGE_SUBTITLE_EDGE_HINT,
+  PAGE_SUBTITLE_EDGE_OPTIONS,
   PAGE_SUBTITLE_FONT_OPTIONS,
   PAGE_SUBTITLE_LINE_LABELS,
   PAGE_SUBTITLE_OPACITY_STEP,
@@ -23,12 +25,15 @@ import {
   patchLineStyle,
   resetLineStyle,
   resetPageSubtitleStyle,
+  resolveLineEdge,
   setBackgroundMode,
   setLineColorMode,
+  setLineEdge,
   setLineShadowMode,
 } from '@/features/page-subtitle/page-subtitle-settings-view';
 import {
   PAGE_SUBTITLE_AUTO_SHADOW,
+  PAGE_SUBTITLE_EDGE_SEED,
   PAGE_SUBTITLE_FONT_FAMILIES,
   PAGE_SUBTITLE_OPACITY_MAX,
   PAGE_SUBTITLE_OPACITY_MIN,
@@ -265,6 +270,16 @@ describe('shadow mode transitions', () => {
     ).toBe(0);
   });
 
+  it('seeds the concrete-edge baseline on the row', () => {
+    const raised = patchLineStyle(setLineEdge(style(), 'en', 'raised'), 'en', {
+      shadow: 'auto',
+    });
+
+    expect(
+      setLineShadowMode(raised, 'en', 'custom', 'below').en.shadow,
+    ).toBe(PAGE_SUBTITLE_EDGE_SEED);
+  });
+
   it('stores auto again and keeps an existing custom level', () => {
     const custom = patchLineStyle(style(), 'en', { shadow: 35 });
     expect(
@@ -273,6 +288,56 @@ describe('shadow mode transitions', () => {
     expect(
       setLineShadowMode(custom, 'en', 'custom', 'in-video').en.shadow,
     ).toBe(35);
+  });
+});
+
+describe('edge style transitions', () => {
+  it('lists the YouTube-style edge presets in schema order', () => {
+    expect(PAGE_SUBTITLE_EDGE_OPTIONS).toEqual([
+      { value: 'auto', label: 'Tự động' },
+      { value: 'none', label: 'Không' },
+      { value: 'drop-shadow', label: 'Đổ bóng' },
+      { value: 'raised', label: 'Nổi' },
+      { value: 'depressed', label: 'Chìm' },
+      { value: 'outline', label: 'Viền' },
+    ]);
+    expect(PAGE_SUBTITLE_EDGE_HINT).toContain('Đổ bóng');
+    expect(PAGE_SUBTITLE_EDGE_SEED).toBe(60);
+  });
+
+  it('resolves auto to Drop Shadow in-video and None on the row', () => {
+    expect(resolveLineEdge(style(), 'en', 'in-video', 'light')).toBe(
+      'drop-shadow',
+    );
+    expect(resolveLineEdge(style(), 'en', 'below', 'light')).toBe('none');
+  });
+
+  it('stores a custom edge and seeds a visible intensity for both surfaces', () => {
+    const raised = setLineEdge(style(), 'en', 'raised');
+
+    expect(raised.en.edge).toBe('raised');
+    expect(raised.en.shadow).toBe(PAGE_SUBTITLE_EDGE_SEED);
+    expect(raised.vi.edge).toBe('auto');
+  });
+
+  it('keeps the stored intensity for none and auto', () => {
+    const custom = patchLineStyle(style(), 'en', {
+      edge: 'raised',
+      shadow: 35,
+    });
+    const none = setLineEdge(custom, 'en', 'none');
+    const auto = setLineEdge(none, 'en', 'auto');
+
+    expect(none.en.edge).toBe('none');
+    expect(none.en.shadow).toBe(35);
+    expect(auto.en.edge).toBe('auto');
+    expect(auto.en.shadow).toBe(35);
+  });
+
+  it('ignores an invalid edge patch', () => {
+    expect(
+      patchLineStyle(style(), 'en', { edge: 'neon' as never }).en.edge,
+    ).toBe('auto');
   });
 });
 

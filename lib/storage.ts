@@ -32,6 +32,7 @@ import {
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
 import { PRACTICE_MODES, type PracticeMode } from './modes';
 import {
+  PAGE_SUBTITLE_EDGE_STYLES,
   PAGE_SUBTITLE_FONT_FAMILIES,
   PAGE_SUBTITLE_HEX_COLOR_PATTERN,
   PAGE_SUBTITLE_OPACITY_MAX,
@@ -421,6 +422,7 @@ function pageSubtitleLineStyleSchema(defaultWeight: number) {
             .max(PAGE_SUBTITLE_SHADOW_MAX),
         ])
         .default('auto'),
+      edge: z.enum(PAGE_SUBTITLE_EDGE_STYLES).default('auto'),
     })
     .strict();
 }
@@ -442,7 +444,8 @@ const pageSubtitleBackgroundSchema = z
 
 /**
  * v1.17 style. Every nested field defaults so older indexes and partial
- * patches get the v1.16 look; `en` and `vi` keep their own weights.
+ * patches get the v1.17 look (v1.23 adds the overlay Drop Shadow edge);
+ * `en` and `vi` keep their own weights.
  */
 const pageSubtitleStyleSchema = z
   .object({
@@ -493,7 +496,7 @@ const settingsSchema = z
     pageSubtitle: z.boolean().default(true),
     // Optional so pre-v1.16 indexes default below; explicit v1.16 values survive.
     pageSubtitleInVideo: z.boolean().default(false),
-    // Optional so indexes written before v1.17 keep the v1.16 look.
+    // Optional so pre-v1.17 indexes get the v1.17 defaults; v1.23 edge auto.
     pageSubtitleStyle: pageSubtitleStyleSchema,
     // Optional so indexes written before v1.4 default lookup on with drag select.
     lookupEnabled: z.boolean().default(true),

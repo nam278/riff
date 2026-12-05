@@ -978,6 +978,7 @@ describe('index migration', () => {
         color: '#ffcc00',
         sizePercent: 140,
         shadow: 20,
+        edge: 'outline',
       },
       vi: {
         fontFamily: 'serif',
@@ -986,6 +987,7 @@ describe('index migration', () => {
         color: 'auto',
         sizePercent: 90,
         shadow: 'auto',
+        edge: 'auto',
       },
       background: { mode: 'custom', color: '#112233', opacity: 75 },
     };
@@ -1011,6 +1013,7 @@ describe('index migration', () => {
       { en: { fontWeight: 250 } },
       { en: { color: 'red' } },
       { en: { sizePercent: 200 } },
+      { en: { edge: 'neon' } },
       { vi: { shadow: 101 } },
       { background: { mode: 'off' } },
       { background: { color: '#12345' } },
